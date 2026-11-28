@@ -14,6 +14,7 @@ import {
   verificarPalabraOnline,
   autorizarSinPalabra,
   historialPedidosOnline,
+  guardarWhatsAppPedido,
   type FilaHistorial,
   type Historial,
   type ItemEquipo,
@@ -77,16 +78,59 @@ const IconoWhatsApp = ({ apagado = false }: { apagado?: boolean }) => (
   </svg>
 );
 function BotonWhatsApp({ p, texto = "Avisar" }: { p: PedidoOnlineEquipo; texto?: string }) {
-  if (!p.telefono)
+  const router = useRouter();
+  const [cargando, setCargando] = useState(false);
+  const [numero, setNumero] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [guardado, setGuardado] = useState<string | null>(null);
+  const telefono = p.telefono ?? guardado;
+  // Sin WhatsApp (28/11): se puede cargar a mano y queda en la ficha del cliente.
+  if (!telefono) {
+    if (!cargando)
+      return (
+        <button
+          type="button"
+          onClick={() => setCargando(true)}
+          title="No dejó su WhatsApp en la tienda: cargalo y queda guardado"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-dashed border-stone-300 px-2.5 py-1.5 text-[13px] font-semibold text-stone-500 hover:border-stone-500 hover:text-stone-800"
+        >
+          <IconoWhatsApp apagado />
+          Cargar WhatsApp
+        </button>
+      );
     return (
-      <span title="No dejó su WhatsApp en la tienda" className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-1.5 text-[13px] font-semibold text-stone-400">
-        <IconoWhatsApp apagado />
-        Sin WhatsApp
-      </span>
+      <form
+        className="inline-flex shrink-0 flex-wrap items-center gap-1.5"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setError(null);
+          const r = await guardarWhatsAppPedido(p.idPedido, numero);
+          if (r.error) return setError(r.error);
+          setGuardado(r.telefono ?? null);
+          setCargando(false);
+          router.refresh();
+        }}
+      >
+        <input
+          autoFocus
+          value={numero}
+          onChange={(e) => setNumero(e.target.value)}
+          inputMode="tel"
+          placeholder="261 555-1234"
+          aria-label="WhatsApp del cliente"
+          className="h-8 w-32 rounded-lg border border-stone-300 px-2 text-[13px]"
+        />
+        <button className="h-8 rounded-lg bg-stone-900 px-2.5 text-[12.5px] font-semibold text-white">Guardar</button>
+        <button type="button" onClick={() => setCargando(false)} className="h-8 px-1 text-[12.5px] text-stone-500">
+          Cancelar
+        </button>
+        {error && <span className="w-full text-[12px] text-red-700">{error}</span>}
+      </form>
     );
+  }
   return (
     <a
-      href={linkWhatsApp(p.telefono, mensajeListo(p))}
+      href={linkWhatsApp(telefono, mensajeListo(p))}
       target="_blank"
       rel="noopener noreferrer"
       className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[13px] font-semibold text-stone-800 hover:border-stone-500"

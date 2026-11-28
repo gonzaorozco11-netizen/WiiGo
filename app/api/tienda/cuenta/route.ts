@@ -14,6 +14,7 @@ import {
   verificarCodigo,
 } from "@/lib/tiendaCuenta";
 import { guardarOpiniones } from "@/lib/opinionesProducto";
+import { telefonoArgentino } from "@/lib/telefonoArgentino";
 
 /**
  * La cuenta WiiGo Club de la tienda online (public/tienda/app.js).
@@ -75,6 +76,10 @@ export async function POST(req: NextRequest) {
       const cumple = String(b.cumple ?? "").trim() || null;
       if (cumple && (!/^\d{4}-\d{2}-\d{2}$/.test(cumple) || cumple < "1900-01-01" || cumple > new Date().toISOString().slice(0, 10))) return mal("Revisá la fecha de cumpleaños.");
       const promos = b.promos === true;
+      // Su WhatsApp (28/11): opcional, para avisarle cuando el pedido está listo.
+      const telCrudo = String(b.tel ?? "").trim();
+      const tel = telCrudo ? telefonoArgentino(telCrudo) : null;
+      if (telCrudo && !tel) return mal("Revisá tu WhatsApp: con la característica, por ejemplo 261 555-1234.");
 
       const { data: c } = await supabase.from("clientes").select("nombre, apellido, email, estado").eq("dni", dni).maybeSingle();
       if (c && c.estado === "INACTIVO") return mal("Esa cuenta está dada de baja. Consultá en la estación.");
@@ -89,14 +94,14 @@ export async function POST(req: NextRequest) {
         if (!comparable(b.apellidoConf) || comparable(b.apellidoConf) !== comparable(c.apellido)) {
           return mal("El apellido no coincide con el de la estación. Si es tuyo, completalo la próxima vez que compres.");
         }
-        const err = await mandarCodigo(supabase, dni, email, c.nombre as string, { cumple, promos, nuevo: false });
+        const err = await mandarCodigo(supabase, dni, email, c.nombre as string, { cumple, promos, nuevo: false, tel });
         if (err) return mal(err, 429);
         return NextResponse.json({ paso: "codigo", mail: ocultarMail(email) }, { headers: sinCache });
       }
       const nombre = conMayuscula(String(b.nombre ?? "")).slice(0, 60);
       const apellido = conMayuscula(String(b.apellido ?? "")).slice(0, 60);
       if (!nombre || !apellido) return mal("Completá tu nombre y apellido.");
-      const err = await mandarCodigo(supabase, dni, email, nombre, { nombre, apellido, cumple, promos, nuevo: true });
+      const err = await mandarCodigo(supabase, dni, email, nombre, { nombre, apellido, cumple, promos, nuevo: true, tel });
       if (err) return mal(err, 429);
       return NextResponse.json({ paso: "codigo", mail: ocultarMail(email) }, { headers: sinCache });
     }
@@ -118,6 +123,7 @@ export async function POST(req: NextRequest) {
         if (!c.email) cambios.email = v.fila.email; // del Club sin mail: queda el que confirmó
         if (d?.cumple && !c.fecha_nacimiento) cambios.fecha_nacimiento = d.cumple;
         if (d?.promos) Object.assign(cambios, { acepta_novedades: true, acepta_novedades_en: ahora });
+        if (d?.tel) cambios.telefono = d.tel;
         await supabase.from("clientes").update(cambios).eq("id_cliente", idCliente);
       } else {
         if (!d?.nuevo || !d.nombre || !d.apellido) return mal("El código venció. Pedí uno nuevo.");
@@ -127,6 +133,7 @@ export async function POST(req: NextRequest) {
           dni,
           email: v.fila.email,
           fecha_nacimiento: d.cumple ?? null,
+          telefono: d.tel ?? null,
           puntos: 0,
           estado: "ACTIVO",
           email_verificado_en: ahora,
@@ -166,6 +173,13 @@ export async function POST(req: NextRequest) {
         const { data: c } = await supabase.from("clientes").select("fecha_nacimiento").eq("id_cliente", id).maybeSingle();
         if (c?.fecha_nacimiento) return mal("Tu cumpleaños ya está cargado. Para cambiarlo, consultá en la estación.");
         cambios.fecha_nacimiento = cumple;
+      }
+      // Su WhatsApp (28/11): lo puede cargar o cambiar desde «Mi WiiGo». Vacío = lo borra.
+      if (b.tel !== undefined) {
+        const crudo = String(b.tel ?? "").trim();
+        const tel = crudo ? telefonoArgentino(crudo) : null;
+        if (crudo && !tel) return mal("Revisá tu WhatsApp: con la característica, por ejemplo 261 555-1234.");
+        cambios.telefono = tel;
       }
       if (Object.keys(cambios).length) await supabase.from("clientes").update(cambios).eq("id_cliente", id);
       return NextResponse.json({ usuario: await perfilCliente(supabase, id) }, { headers: sinCache });

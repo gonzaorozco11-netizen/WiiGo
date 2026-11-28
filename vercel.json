@@ -52,6 +52,10 @@
     {
       "path": "/api/cron/avisos-solicitudes",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/recordatorios-online",
+      "schedule": "10 * * * *"
     }
   ]
 }

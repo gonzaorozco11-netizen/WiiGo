@@ -6,6 +6,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import { esRolInterno } from "@/lib/rolesInternos";
 import { friendlyDbError } from "@/lib/errors";
+import { telefonoArgentino } from "@/lib/telefonoArgentino";
 import { cargarGondola, nombreCortoZona, ubicacionDe } from "@/lib/gondola";
 import { insertarRenglonesVenta } from "@/lib/costoAlVender";
 import { confirmarCobro, cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
@@ -235,6 +236,23 @@ export async function autorizarSinPalabra(idPedido: string): Promise<{ error: st
 
 function refrescar() {
   revalidatePath("/pedidos-online");
+}
+
+/**
+ * «Cargar WhatsApp» (Gonzalo, 28/11): el cliente no lo dejó en la tienda (pedidos de antes, o
+ * llamó por teléfono). Queda en su ficha de cliente, para este pedido y los que vengan.
+ */
+export async function guardarWhatsAppPedido(idPedido: string, crudo: string): Promise<{ error: string | null; telefono?: string }> {
+  if (!(await sesionQueVe())) return { error: SIN_PERMISO };
+  const telefono = telefonoArgentino(crudo);
+  if (!telefono) return { error: "Revisá el número: con la característica, por ejemplo 261 555-1234." };
+  const supabase = getSupabaseServerClient();
+  const { fila } = await traer(supabase, idPedido);
+  if (!fila?.id_cliente) return { error: "No se encontró el cliente de ese pedido." };
+  const { error } = await supabase.from("clientes").update({ telefono }).eq("id_cliente", fila.id_cliente);
+  if (error) return { error: friendlyDbError(error) };
+  refrescar();
+  return { error: null, telefono };
 }
 
 /** «Llegó la transferencia»: el equipo la vio en la cuenta de Mercado Pago. */

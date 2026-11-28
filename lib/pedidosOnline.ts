@@ -86,13 +86,27 @@ export function palabraCoincide(codigo: string, dicha: string): boolean {
   return limpia.length > 0 && limpia === palabraSecreta(codigo);
 }
 
-/** Sin pagar se guarda hasta el día siguiente a las 21 de Argentina. */
+/**
+ * Sin pagar se guarda hasta el día siguiente a las 21 de Argentina. Si ese día es domingo
+ * (el local está cerrado), hasta el lunes a las 21 (28/11: un pedido del sábado vencía el
+ * domingo y se cancelaba sin que el cliente pudiera ir a buscarlo).
+ */
 export function venceDe(desde = new Date()) {
   const hoy = fechaHoraArgentina(desde).fecha;
-  return new Date(new Date(`${hoy}T21:00:00-03:00`).getTime() + 24 * 3600_000).toISOString();
+  let vence = new Date(new Date(`${hoy}T21:00:00-03:00`).getTime() + 24 * 3600_000);
+  if (fechaHoraArgentina(vence).diaSemanaISO === 7) vence = new Date(vence.getTime() + 24 * 3600_000);
+  return vence.toISOString();
 }
 
 export const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
+
+const DIAS_SEMANA = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+/** «mañana» o «el lunes»: hasta cuándo se guarda (para los mails). */
+export function hastaCuando(vence: string, ahora = new Date()) {
+  const v = fechaHoraArgentina(vence);
+  const manana = fechaHoraArgentina(new Date(ahora.getTime() + 24 * 3600_000)).fecha;
+  return v.fecha === manana ? "mañana" : v.fecha === fechaHoraArgentina(ahora).fecha ? "hoy" : `el ${DIAS_SEMANA[v.diaSemanaISO]}`;
+}
 
 export type ItemOnline = {
   idItem: string;
@@ -292,6 +306,60 @@ export async function vencerPedidosOnline(supabase: SupabaseClient): Promise<num
   return todos.length + (pagando?.length ?? 0);
 }
 
+/**
+ * Los recordatorios al cliente de un pedido listo que no vino a buscar (Gonzalo, 28/11):
+ *   · «Tu pedido te espera»: a las 3 h de estar listo, entre las 9 y las 20:30 (si queda fuera,
+ *     sale a la mañana siguiente).
+ *   · «Último día»: el día que vence (los que pagan al retirar), entre las 17 y las 21.
+ * Uno de cada uno por pedido (sql/pedidos-online-recordatorios.sql: recordado_at, ultimo_dia_at).
+ * Se marca antes de mandar: si dos corridas se pisan, sale uno solo. Lo corre el cron
+ * recordatorios-online cada hora. Los domingos no (el local está cerrado).
+ */
+export async function recordarPedidosOnline(supabase: SupabaseClient): Promise<{ recordatorios: number; ultimoDia: number; error?: string }> {
+  const a = fechaHoraArgentina();
+  const salida = { recordatorios: 0, ultimoDia: 0 };
+  if (a.diaSemanaISO === 7) return salida;
+  const ahora = new Date();
+  const marcar = async (id: string, columna: "recordado_at" | "ultimo_dia_at") => {
+    const { data } = await supabase.from("pedidos_online").update({ [columna]: ahora.toISOString() }).eq("id_pedido", id).is(columna, null).select("id_pedido");
+    return (data ?? []).length > 0;
+  };
+
+  if (a.minutosDelDia >= 17 * 60 && a.minutosDelDia < 21 * 60) {
+    const { data, error } = await supabase
+      .from("pedidos_online")
+      .select("id_pedido")
+      .eq("estado", "LISTO")
+      .is("pago_ok_at", null)
+      .is("ultimo_dia_at", null)
+      .gte("vence", new Date(`${a.fecha}T00:00:00-03:00`).toISOString())
+      .lte("vence", new Date(`${a.fecha}T23:59:59-03:00`).toISOString());
+    if (error) return { ...salida, error: "Falta correr sql/pedidos-online-recordatorios.sql" };
+    for (const p of (data ?? []) as { id_pedido: string }[]) {
+      if (!(await marcar(p.id_pedido, "ultimo_dia_at"))) continue;
+      await avisarCliente(supabase, p.id_pedido, "ULTIMO_DIA");
+      salida.ultimoDia++;
+    }
+  }
+
+  if (a.minutosDelDia >= 9 * 60 && a.minutosDelDia < 20 * 60 + 30) {
+    const { data, error } = await supabase
+      .from("pedidos_online")
+      .select("id_pedido, ultimo_dia_at")
+      .eq("estado", "LISTO")
+      .is("recordado_at", null)
+      .lte("listo_at", new Date(ahora.getTime() - 3 * 3600_000).toISOString());
+    if (error) return { ...salida, error: "Falta correr sql/pedidos-online-recordatorios.sql" };
+    for (const p of (data ?? []) as { id_pedido: string; ultimo_dia_at: string | null }[]) {
+      // Si ya le llegó el del último día, este sobra: se marca y no se manda.
+      if (!(await marcar(p.id_pedido, "recordado_at")) || p.ultimo_dia_at) continue;
+      await avisarCliente(supabase, p.id_pedido, "RECORDATORIO");
+      salida.recordatorios++;
+    }
+  }
+  return salida;
+}
+
 /** El motivo con que se cancela solo un pedido con tarjeta que no se pagó (ver arriba). */
 export const MOTIVO_TARJETA_SIN_PAGAR = "No se pagó con tarjeta a tiempo";
 /** Un pago con tarjeta que se empezó y no se terminó (PAGANDO): no se muestra en ningún lado. */
@@ -302,7 +370,7 @@ export const esPagoIncompleto = (p: Pick<FilaPedidoOnline, "estado" | "motivo_ca
 
 /* ---------------- mails ---------------- */
 
-export type AvisoCliente = "RECIBIDO" | "PAGO_OK" | "ACEPTADO" | "LISTO" | "ENTREGADO" | "CANCELADO";
+export type AvisoCliente = "RECIBIDO" | "PAGO_OK" | "ACEPTADO" | "LISTO" | "RECORDATORIO" | "ULTIMO_DIA" | "ENTREGADO" | "CANCELADO";
 
 const PIE = "WiiGo · Estaciones de Bienestar · Arístides Villanueva 256, Mendoza · Lunes a sábado de 9 a 13 y de 17 a 21";
 /** La estación en Google Maps (la misma búsqueda que usa la tienda en public/tienda/app.js). */
@@ -343,7 +411,7 @@ export async function avisarCliente(supabase: SupabaseClient, idPedido: string, 
         destacado: palabraSecreta(p.codigo),
         detalle: ["Tu palabra secreta para retirar. En la estación decí tu DNI y esta palabra."],
         franja: pagaAlRetirar
-          ? { titulo: "Pagás al retirar", texto: `En efectivo ${pesos(t.efectivo)} · con tarjeta o QR ${pesos(t.lista)}. Te lo guardamos hasta mañana a las 21.` }
+          ? { titulo: "Pagás al retirar", texto: `En efectivo ${pesos(t.efectivo)} · con tarjeta o QR ${pesos(t.lista)}. Te lo guardamos hasta ${hastaCuando(p.vence)} a las 21.` }
           : conTarjeta && p.pago_ok_at
             ? { titulo: `Pagaste ${pesos(t.lista)} con tarjeta ✓`, texto: "Ya está pago. Te avisamos apenas esté listo para retirar." }
             : conTarjeta
@@ -393,6 +461,26 @@ export async function avisarCliente(supabase: SupabaseClient, idPedido: string, 
         base,
       });
       texto = `Tu pedido #${p.numero} está listo. Para retirar: tu DNI y la palabra secreta ${palabraSecreta(p.codigo)}.${faltaron.length ? ` Faltó: ${faltaron.map((i) => i.nombre).join(", ")}.` : ""} ${boton.url}`;
+    } else if (tipo === "RECORDATORIO" || tipo === "ULTIMO_DIA") {
+      // Recordatorios (Gonzalo, 28/11: «así el cliente no se olvida»): a las 3 h de listo y, si
+      // vence, el último día a las 17. Los manda el cron recordatorios-online, una vez cada uno.
+      const ultimo = tipo === "ULTIMO_DIA";
+      asunto = ultimo ? `Último día para retirar tu pedido #${p.numero}` : `Tu pedido #${p.numero} te espera`;
+      html = plantilla({
+        titulo: ultimo ? "¡Hoy es el último día!" : `${nombre}, tu pedido te espera`,
+        emoji: ultimo ? "⏰" : "🛍️",
+        bajada: ultimo ? `Tu pedido #${p.numero} te espera hasta hoy a las 21. Después se cancela.` : `Tu pedido #${p.numero} está listo en la estación.`,
+        destacado: palabraSecreta(p.codigo),
+        detalle: ["En la estación decí tu DNI y esta palabra secreta.", pagaAlRetirar ? `A pagar: efectivo ${pesos(t.efectivo)} · tarjeta o QR ${pesos(t.lista)}` : "Ya está pago."],
+        tono: ultimo ? "ambar" : "verde",
+        boton,
+        nota: `<a href="${MAPA_ESTACION}" style="color:#3f5536;font-weight:bold">📍 Arístides Villanueva 256 · Cómo llegar</a><br>Lunes a sábado de 9 a 13 y de 17 a 21.`,
+        pie: PIE,
+        base,
+      });
+      texto = ultimo
+        ? `Hoy es el último día para retirar tu pedido #${p.numero}: te espera hasta las 21. Tu DNI y la palabra secreta ${palabraSecreta(p.codigo)}. ${boton.url}`
+        : `Tu pedido #${p.numero} te espera en Arístides Villanueva 256 (lunes a sábado de 9 a 13 y de 17 a 21). Tu DNI y la palabra secreta ${palabraSecreta(p.codigo)}. ${boton.url}`;
     } else if (tipo === "ENTREGADO") {
       const { data: venta } = p.id_venta ? await supabase.from("ventas").select("puntos_generados").eq("id_venta", p.id_venta).maybeSingle() : { data: null };
       const puntos = Number(venta?.puntos_generados ?? 0);

@@ -105,7 +105,8 @@ function codigoNuevo() {
   return String(n).padStart(6, "0");
 }
 
-export type DatosPendientes = { nombre?: string; apellido?: string; cumple?: string | null; promos?: boolean; nuevo?: boolean };
+/** `tel`: su WhatsApp ya normalizado (lib/telefonoArgentino.ts), si lo dejó al crear la cuenta (28/11). */
+export type DatosPendientes = { nombre?: string; apellido?: string; cumple?: string | null; promos?: boolean; nuevo?: boolean; tel?: string | null };
 
 /** Crea un código, lo guarda (solo la huella) y lo manda. Devuelve un error para mostrar, o null. */
 export async function mandarCodigo(supabase: SupabaseClient, dni: string, email: string, nombre: string | null, datos: DatosPendientes | null): Promise<string | null> {

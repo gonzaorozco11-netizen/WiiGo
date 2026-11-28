@@ -623,6 +623,8 @@
         : '<div class="dos"><label class="campo">Nombre<input id="c-nombre" autocomplete="given-name"></label><label class="campo">Apellido<input id="c-apellido" autocomplete="family-name"></label></div>') +
       '<label class="campo">DNI<input value="' + esc(d.dni) + '" readonly></label><label class="campo">Mail<input id="c-mail" type="email" autocomplete="email" placeholder="tu@mail.com"></label>' +
       '<label class="campo">Cumpleaños<input id="c-cumple" type="date"></label>' +
+      // Su WhatsApp (Gonzalo, 28/11): opcional, queda para todos sus pedidos.
+      '<label class="campo">Tu WhatsApp<input id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="261 555-1234" maxlength="20"><small style="font-weight:500">Opcional. Para avisarte cuando tu pedido esté listo.</small></label>' +
       '<label class="tilde"><input id="c-promos" type="checkbox"><span>Quiero recibir novedades y promos por mail<small>Es opcional. Te das de baja cuando quieras.</small></span></label>' +
       '<button class="cta" data-a="c-datos"' + espera + '>' + (S.enviando ? 'Mandando…' : 'Mandame el código') + '</button><button class="ver-mas" style="margin-top:0" data-a="c-volver">Usar otro DNI</button></div>';
     else cuerpo = t2('Revisá tu mail') + '<p class="texto-cuenta">Te mandamos un código de 6 números a <b>' + esc(d.mail || 'tu mail') + '</b>. Vence en 15 minutos. Si no lo ves, mirá en «Spam» o «Promociones».</p>' +
@@ -668,13 +670,16 @@
     }).join('') : '<p class="texto-cuenta">Todavía no hay compras. Las que hagas acá o en la estación (dando tu DNI) aparecen solas.</p>';
     var cumple = u.cumple ? '<div class="dato"><span>Cumpleaños</span><b>' + esc(new Date(u.cumple + 'T12:00:00').toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })) + '</b></div>'
       : '<div class="dato" style="align-items:center"><span>Cumpleaños</span><span style="display:flex;gap:6px"><input id="c-cumple2" type="date" aria-label="Tu cumpleaños" style="height:40px;border:1.5px solid var(--linea);border-radius:10px;padding:0 8px;font:600 14px var(--texto);background:var(--carta)"><button class="acceso" data-a="c-cumple">Guardar</button></span></div>';
+    // Su WhatsApp (28/11): lo ve y lo cambia acá. Se muestra como 261 555-1234.
+    var telLindo = u.tel && u.tel.length === 10 ? u.tel.slice(0, 3) + ' ' + u.tel.slice(3, 6) + '-' + u.tel.slice(6) : (u.tel || '');
+    var whatsapp = '<div class="dato" style="align-items:center"><span>WhatsApp</span><span style="display:flex;gap:6px"><input id="c-tel2" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="261 555-1234" value="' + esc(telLindo) + '" aria-label="Tu WhatsApp" style="height:40px;width:150px;border:1.5px solid var(--linea);border-radius:10px;padding:0 8px;font:600 14px var(--texto);background:var(--carta)"><button class="acceso" data-a="c-tel">Guardar</button></span></div>';
     // Recién registrado: la bienvenida al Club con cómo funciona, una sola vez (Gonzalo, 16/11).
     var bienv = S.bienvenida ? '<div class="bienvenida"><b>¡Bienvenido/a a WiiGo Club, ' + esc(u.nombre) + '!</b>' +
       '<ul><li>Sumás <b>5 puntos cada $1.000</b> que comprás, acá o en la estación (dando tu DNI).</li><li>Cada punto vale <b>$1</b> para pagar productos WiiGo Dietética, hasta el 10 % de la compra.</li><li>Ves tus puntos y tus compras acá, en tu cuenta.</li></ul>' +
       '<button class="cta" data-a="c-bienv">Empezar a comprar</button></div>' : '';
     return bienv + '<div class="club"><small>Hola, ' + esc(u.nombre) + ' · WiiGo Club</small><b>' + u.puntos.toLocaleString('es-AR') + ' puntos</b><span>Sumás 5 puntos cada $1.000 de compra, online o en la estación. Los canjeás en productos WiiGo Dietética.</span></div>' +
       '<h3 class="sub-cuenta">Mis pedidos</h3>' + compras +
-      '<h3 class="sub-cuenta">Mis datos</h3><div class="dato"><span>Nombre</span><b>' + esc((u.nombre + ' ' + u.apellido).trim()) + '</b></div><div class="dato"><span>DNI</span><b>' + esc(u.dni) + '</b></div><div class="dato"><span>Mail</span><b>' + esc(u.email) + '</b></div>' + cumple +
+      '<h3 class="sub-cuenta">Mis datos</h3><div class="dato"><span>Nombre</span><b>' + esc((u.nombre + ' ' + u.apellido).trim()) + '</b></div><div class="dato"><span>DNI</span><b>' + esc(u.dni) + '</b></div><div class="dato"><span>Mail</span><b>' + esc(u.email) + '</b></div>' + whatsapp + cumple +
       '<label class="tilde" style="margin:14px 2px"><input type="checkbox" data-a="c-promos"' + (u.promos ? ' checked' : '') + '><span>Recibir novedades y promos por mail</span></label>' +
       '<button class="ver-mas" data-a="c-salir">Salir de mi cuenta</button>';
   }
@@ -1034,6 +1039,15 @@
       if (JSON.stringify(r.pedidos) !== antes) pintar(false);
     });
   }
+  // «hoy», «mañana» o «el lunes»: hasta cuándo se guarda un pedido sin pagar (si vence domingo, pasa al lunes).
+  function hastaCuandoPed(vence) {
+    if (!vence) return 'mañana';
+    var dia = function (d) { return d.toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }); };
+    var v = new Date(vence), ahora = new Date();
+    if (dia(v) === dia(ahora)) return 'hoy';
+    if (dia(v) === dia(new Date(ahora.getTime() + 864e5))) return 'mañana';
+    return 'el ' + v.toLocaleDateString('es-AR', { weekday: 'long', timeZone: 'America/Argentina/Buenos_Aires' });
+  }
   // El WhatsApp que escribió en esta compra o, si no tocó nada, el que ya tenía guardado.
   function telCheckout() {
     if (S.co && typeof S.co.tel === 'string') return S.co.tel;
@@ -1156,7 +1170,7 @@
       (cancelado ? '' : pasosAnimados(p.codigo, e)) +
       '<div class="seg-items">' + p.items.map(function (it) { var n = it.hay == null ? it.q : it.hay; return '<div class="total" style="font-size:14px;font-weight:600"><span>' + (n === 0 ? '<s>' : '') + (n === it.q ? it.q : n + ' de ' + it.q) + ' × ' + esc(titulo(it.n)) + (it.v ? ' — ' + esc(it.v) : '') + (n === 0 ? '</s>' : '') + '</span><b style="font-size:14px;font-family:var(--texto)">' + plata(it.p * n) + '</b></div>'; }).join('') +
       '<div class="total" style="border-top:1px solid var(--linea);padding-top:8px;margin-top:2px"><span>Total</span><b>' + plata(p.total) + '</b></div></div>' +
-      '<p class="f-chico">Te avisamos por mail en cada paso.' + (abiertoPed(p) && !p.pagoOk ? ' Te lo guardamos hasta mañana a las 21.' : '') + '</p>' +
+      '<p class="f-chico">Te avisamos por mail en cada paso.' + (abiertoPed(p) && !p.pagoOk ? ' Te lo guardamos hasta ' + hastaCuandoPed(p.vence) + ' a las 21.' : '') + '</p>' +
       (otros.length ? '<h3 class="sub-cuenta">Tus otros pedidos</h3>' + otros.map(function (x) { return '<button class="ver-mas" style="margin-top:6px" data-a="ver-pedido" data-c="' + esc(x.codigo) + '">Pedido #' + x.num + ' · ' + (x.estado === 'CANCELADO' ? 'Cancelado' : ESTADOS_PED[Math.max(0, x.paso)].t) + '</button>'; }).join('') : '');
   }
 
@@ -1498,7 +1512,9 @@
       if (!d.encontrado && (!v('c-nombre') || !v('c-apellido'))) return aviso('Completá tu nombre y apellido');
       if (d.encontrado && !v('c-apellido-conf')) return aviso('Escribí tu apellido');
       if (!/^\S+@\S+\.\S+$/.test(v('c-mail'))) return aviso('Revisá el mail');
-      pasoCuenta({ accion: 'datos', dni: d.dni, nombre: v('c-nombre'), apellido: v('c-apellido'), apellidoConf: v('c-apellido-conf'), email: v('c-mail'), cumple: v('c-cumple'), promos: document.getElementById('c-promos').checked },
+      var digTel = v('c-tel').replace(/\D/g, '');
+      if (v('c-tel') && (digTel.length < 10 || digTel.length > 13)) return aviso('Revisá tu WhatsApp: con la característica, por ejemplo 261 555-1234');
+      pasoCuenta({ accion: 'datos', dni: d.dni, nombre: v('c-nombre'), apellido: v('c-apellido'), apellidoConf: v('c-apellido-conf'), email: v('c-mail'), cumple: v('c-cumple'), tel: v('c-tel'), promos: document.getElementById('c-promos').checked },
         function (r) { S.datos.mail = r.mail; S.paso = 'codigo'; });
     },
     'c-bienv': function () { S.bienvenida = false; S.cuenta = false; pintar(false); },
@@ -1542,6 +1558,11 @@
     },
     banner: function (d) { var p = document.getElementById('b-pista'); S.banner = Number(d.i); S.bannerQuieto = Date.now(); if (p) p.scrollTo({ left: S.banner * p.clientWidth, behavior: 'smooth' }); marcarPuntos(); },
     'c-cumple': function () { var v = document.getElementById('c-cumple2').value; if (!v) return aviso('Elegí la fecha'); pasoCuenta({ accion: 'actualizar', cumple: v }, function (r) { S.usuario = r.usuario; aviso('Guardado'); }); },
+    'c-tel': function () {
+      var v = document.getElementById('c-tel2').value.trim(), dig = v.replace(/\D/g, '');
+      if (v && (dig.length < 10 || dig.length > 13)) return aviso('Revisá tu WhatsApp: con la característica, por ejemplo 261 555-1234');
+      pasoCuenta({ accion: 'actualizar', tel: v }, function (r) { S.usuario = r.usuario; aviso(v ? 'Guardado: te avisamos por WhatsApp' : 'Listo, lo borramos'); });
+    },
     'c-promos': function () {
       var quiere = !S.usuario.promos;
       api({ accion: 'actualizar', promos: quiere }).then(function (r) {
