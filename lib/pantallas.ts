@@ -82,6 +82,9 @@ export const PANTALLAS_DISPONIBLES: PantallaDisponible[] = [
   // Lo que escriben los clientes sobre lo que compraron: se publica cuando un
   // operativo lo aprueba (Gonzalo, 18/11). Borrar, solo el Dueño.
   { clave: "comentarios", label: "Comentarios de clientes", grupo: "Operaciones" },
+  // Las historias de Instagram con la compra (28/11): quien maneja el Instagram
+  // ve la mención y acredita los 200 puntos.
+  { clave: "historias", label: "Historias de Instagram", grupo: "Operaciones" },
   { clave: "ficha-asistencia", label: "Ficha Asistencia", grupo: "Operaciones" },
   { clave: "ventas", label: "Ventas", grupo: "Operaciones" },
   { clave: "cobros-efectivo", label: "Cobros en efectivo", grupo: "Operaciones" },

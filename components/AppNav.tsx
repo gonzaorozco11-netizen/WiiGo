@@ -240,6 +240,7 @@ function itemActivo(pathname: string): { grupo: string | null; item: NavItem } |
     { grupo: null, item: { href: "/aparatos", label: "Tablets del local" } },
     { grupo: null, item: { href: "/pedidos-online", label: "Pedidos online" } },
     { grupo: null, item: { href: "/comentarios", label: "Comentarios" } },
+    { grupo: null, item: { href: "/historias", label: "Historias" } },
   ];
   for (const c of candidatos) {
     const coincide = pathname === c.item.href || pathname.startsWith(`${c.item.href}/`);
@@ -411,6 +412,13 @@ export default function AppNav({
           <Link href="/comentarios" className={`mt-0.5 ${claseLink(pathname === "/comentarios")}`}>
             <Icono nombre="operaciones" className={pathname === "/comentarios" ? "text-accent" : "text-neutral-500"} />
             Comentarios
+          </Link>
+        )}
+        {/* Las historias de Instagram de los clientes: acreditar los 200 puntos (28/11). */}
+        {puedeVer("/historias") && (
+          <Link href="/historias" className={`mt-0.5 ${claseLink(pathname === "/historias")}`}>
+            <Icono nombre="operaciones" className={pathname === "/historias" ? "text-accent" : "text-neutral-500"} />
+            Historias
           </Link>
         )}
         {/* Solo el Dueño: los seis encargados con IA ven todos los números. */}

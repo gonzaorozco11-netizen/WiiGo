@@ -1201,6 +1201,22 @@ html, body { margin: 0; padding: 0; height: 100%; background: #fafafa; }
   padding: 12px 16px;
   width: 100%;
 }
+/* La historia para Instagram (28/11): está dentro del comprobante del celular.
+   Sin gap ni inset: WebView 83. */
+.sc-historia-aviso {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  background: #2d2d2d;
+  color: #ededed;
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  text-align: left;
+}
+.sc-historia-aviso-ic { font-size: 28px; margin-right: 12px; flex-shrink: 0; }
+.sc-historia-aviso p { font-size: 15px; line-height: 1.35; margin: 0; }
+.sc-historia-aviso b { color: #b6bca2; }
 .sc-btn-nueva {
   margin-top: 28px;
   background: transparent;
@@ -3439,6 +3455,13 @@ export default function SelfCheckoutApp({
                   {facturada
                     ? "Factura electrónica autorizada por ARCA · no hace falta instalar nada"
                     : "Se abre el detalle de tu compra · no hace falta instalar nada"}
+                </p>
+              </div>
+              {/* La historia para Instagram va dentro del comprobante (28/11): el mismo QR. */}
+              <div className="sc-historia-aviso">
+                <span className="sc-historia-aviso-ic">📸</span>
+                <p>
+                  Adentro te espera <b>tu historia para Instagram</b>. Subila, etiquetanos y sumá <b>200 puntos</b>.
                 </p>
               </div>
               {/* Control de salida: mientras no haya impresora, lo que el

@@ -135,6 +135,23 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
   const esperandoFactura =
     !esFactura && venta.estado === "PAGADA" && (await debeFacturarseAutomatico(venta.medio_pago as string));
 
+  // La historia para Instagram con la compra (Gonzalo, 28/11): si la sube y nos
+  // etiqueta, 200 puntos. Va en las dos caras, abajo de todo.
+  const historia =
+    venta.estado === "PAGADA" ? (
+      <a
+        href={`/comprobante/${idVenta}/historia`}
+        className="max-w-md mx-auto mt-4 flex items-center gap-3.5 rounded-2xl bg-[#2d2d2d] px-4 py-4 text-white no-underline"
+      >
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#b6bca2] text-2xl">📸</span>
+        <span className="min-w-0">
+          <b className="block text-[15.5px] leading-tight">Subí esta historia a Instagram y ganá 200 puntos</b>
+          <span className="mt-1 block text-[12.5px] leading-snug text-[#d6d6d0]">Te la armamos con tu compra. Etiquetanos con @wiigo.arg así se te acreditan.</span>
+          <span className="mt-2 inline-block rounded-full bg-[#b6bca2] px-3 py-1 text-[12.5px] font-extrabold text-[#2d2d2d]">Ver mi historia ›</span>
+        </span>
+      </a>
+    ) : null;
+
   // ===================== CARA "COMPROBANTE" =====================
   if (!esFactura) {
     return (
@@ -235,6 +252,7 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
             </p>
           </footer>
         </div>
+        {historia}
       </main>
     );
   }
@@ -377,6 +395,7 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
         Esta es tu factura. Guardá la página o sacale una captura — también podés volver a abrirla escaneando el
         mismo código.
       </p>
+      {historia}
     </main>
   );
 }
