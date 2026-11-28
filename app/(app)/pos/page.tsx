@@ -90,10 +90,16 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   const [localesRes, productosRes, variantesRes, marcasRes, stockRes, configRes, marcasFabrica, combos] = await Promise.all([
     supabase.from("locales").select("*").eq("estado", "ACTIVO").order("nombre", { ascending: true }),
     // Sin precio todavía (lo pone la marca y lo aprueba WiiGo) no se vende.
-    supabase.from("productos").select("*").eq("estado", "ACTIVO").gt("precio_venta", 0),
-    supabase.from("variantes_producto").select("*").eq("estado", "ACTIVO"),
+    // Solo las columnas que usa la caja (rapidez, 28/11: la página pesaba ~700 KB
+    // con descripciones, traducciones, alérgenos… que acá no se muestran).
+    supabase
+      .from("productos")
+      .select("id_producto, id_marca, id_subcategoria, nombre, precio_venta, precio_efectivo, descuento_porcentaje, descuento_efectivo, imagen, estado, puntos, iva_porcentaje")
+      .eq("estado", "ACTIVO")
+      .gt("precio_venta", 0),
+    supabase.from("variantes_producto").select("id_variante, id_producto, nombre, precio_venta, precio_efectivo, estado, codigo_barras, sku, orden").eq("estado", "ACTIVO"),
     supabase.from("marcas").select("*").eq("estado", "ACTIVA"),
-    supabase.from("stock").select("*"),
+    supabase.from("stock").select("id_variante, id_local, cantidad"),
     supabase.from("configuracion").select("parametro, valor").in("parametro", ["IVA_GENERAL_PORCENTAJE", "MP_ALIAS_TRANSFERENCIA", ...CLAVES_POSNET]),
     // «(Entre Nuts)» después del nombre, igual que lo ve el cliente (lib/marcaFabrica.ts).
     cargarMarcasFabrica(supabase).catch(() => new Map<string, string>()),
@@ -131,10 +137,10 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   return (
     <PosApp
       locales={(localesRes.data ?? []) as Local[]}
-      productos={nombresConMarca((productosRes.data ?? []) as Producto[], marcasFabrica)}
-      variantes={(variantesRes.data ?? []) as VarianteProducto[]}
+      productos={nombresConMarca((productosRes.data ?? []) as unknown as Producto[], marcasFabrica)}
+      variantes={(variantesRes.data ?? []) as unknown as VarianteProducto[]}
       marcas={(marcasRes.data ?? []) as Marca[]}
-      stock={(stockRes.data ?? []) as Stock[]}
+      stock={(stockRes.data ?? []) as unknown as Stock[]}
       ivaGeneralPorcentaje={ivaGeneralPorcentaje}
       pedido={pedido}
       aliasTransferencia={aliasTransferencia}

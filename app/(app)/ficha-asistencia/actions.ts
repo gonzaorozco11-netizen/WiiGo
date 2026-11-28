@@ -577,14 +577,19 @@ export type AvisoSalida = { debeRecordar: boolean; horaSalida: string | null };
 // entrada de hoy quedó ligada a un horario (si fichó sin elegir ninguno, no
 // hay una "hora de salida esperada" contra la cual avisar).
 export async function verificarAvisoSalida(): Promise<AvisoSalida> {
-  const persona = await personaActual();
-  if (!persona) return { debeRecordar: false, horaSalida: null };
-
+  // Va en el menú de TODAS las pantallas (rapidez, 28/11): solo el id de la persona,
+  // sin traer su ficha entera (eran 4 consultas en fila antes de dibujar nada).
+  const cookieStore = await cookies();
+  const sesion = await readSessionToken(cookieStore.get(SESSION_COOKIE)?.value, process.env.AUTH_SECRET ?? "");
+  if (!sesion) return { debeRecordar: false, horaSalida: null };
   const supabase = getSupabaseServerClient();
+  const { data: usuario } = await supabase.from("usuarios").select("id_persona").eq("id_usuario", sesion.sub).maybeSingle();
+  if (!usuario?.id_persona) return { debeRecordar: false, horaSalida: null };
+
   const { data: ultimoFichaje } = await supabase
     .from("fichajes")
     .select("tipo, fecha_hora, id_horario")
-    .eq("id_persona", persona.id_persona as string)
+    .eq("id_persona", usuario.id_persona as string)
     .order("fecha_hora", { ascending: false })
     .limit(1)
     .maybeSingle();

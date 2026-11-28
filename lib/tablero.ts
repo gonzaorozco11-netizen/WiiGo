@@ -94,6 +94,58 @@ export async function armarTablero(): Promise<Tablero | null> {
   // ya es un olvido y no una espera razonable.
   const haceUnaSemana = new Date(Date.now() - 7 * 86400000).toISOString();
 
+  // Rapidez (Gonzalo, 28/11: «el sistema anda muy lento»): las partes de abajo
+  // (avisos de caja, profesionales, Alifrut, conteo, recibos, el número del
+  // Dueño…) no dependen de los contadores ni entre sí, pero iban una atrás de
+  // la otra: el Inicio hacía 30 tandas de consultas en fila. Ahora arrancan
+  // todas acá, juntas, y más abajo solo se espera el resultado. Cada una cae a
+  // su valor «nada» si falla, como antes.
+  const contar = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
+    const r = await q;
+    return r.error ? 0 : (r.count ?? 0);
+  };
+  const pAvisosCaja = esAdmin
+    ? avisosCajaYLlamados(supabase).catch((e) => {
+        console.error("No se pudieron armar los avisos de caja:", e);
+        return null;
+      })
+    : Promise.resolve(null);
+  const pProfesionales = puede("aprobaciones")
+    ? Promise.all([
+        contar(supabase.from("cambios_profesional").select("id_cambio", { count: "exact", head: true }).eq("estado", "PENDIENTE")),
+        contar(supabase.from("publicaciones_profesional").select("id_publicacion", { count: "exact", head: true }).eq("estado", "PENDIENTE")),
+        contar(supabase.from("opiniones_profesional").select("id_opinion", { count: "exact", head: true }).eq("origen", "PACIENTE").eq("estado", "PENDIENTE")),
+      ])
+    : Promise.resolve([0, 0, 0] as const);
+  const pPrestados = esAdmin ? cargarPreciosPrestados(supabase).catch(() => ({})) : Promise.resolve({});
+  const pAlifrut = puede("compras")
+    ? (async () => {
+        const [proveedor, idLocal] = await Promise.all([proveedorDelPedido(supabase).catch(() => null), localDeSesion(supabase, sesion.idUsuario).catch(() => null)]);
+        const paraPedir = proveedor && idLocal ? await cuantosParaPedir(supabase, proveedor.id, idLocal).catch(() => 0) : 0;
+        return { proveedor, paraPedir };
+      })()
+    : Promise.resolve({ proveedor: null, paraPedir: 0 });
+  const pEsperando = puede("compras") ? pedidosEsperando(supabase).catch(() => []) : Promise.resolve([]);
+  const pFaltanContar = puede("conteo") ? faltanContar(supabase, sesion.idUsuario).catch(() => 0) : Promise.resolve(0);
+  const pRecibos = recibosSinFirmar(supabase, sesion.idUsuario).catch(() => ({ n: 0, ultimo: null as string | null }));
+  const pDiferencias = puede("stock-conteos")
+    ? contar(supabase.from("diferencias_stock").select("id_diferencia", { count: "exact", head: true }).neq("estado", "RESUELTA"))
+    : Promise.resolve(0);
+  // El negocio entero, solo para el Dueño (lo más pesado: arranca primero que nada).
+  const pDueno = esAdmin
+    ? Promise.all([
+        armarInicioDueno(supabase),
+        equipoDeHoy(supabase).catch(() => null),
+        ventasDelDia(supabase).catch((e) => {
+          console.error("Ventas de hoy:", e);
+          return null;
+        }),
+      ]).then(
+        (r) => ({ r, error: null as string | null }),
+        (e) => ({ r: null, error: e instanceof Error ? e.message : "No se pudieron calcular las ventas." })
+      )
+    : Promise.resolve({ r: null, error: null as string | null });
+
   // Todo junto: son independientes entre sí, y encadenarlas sumaría un viaje
   // a la base por cada una.
   const [
@@ -260,13 +312,11 @@ export async function armarTablero(): Promise<Tablero | null> {
   }
 
   // ---------- Caja y llamados de atención (solo el Dueño) ----------
-  if (esAdmin) {
-    try {
-      const avisos = await avisosCajaYLlamados(supabase);
+  {
+    const avisos = await pAvisosCaja;
+    if (avisos) {
       urgentes.push(...avisos.urgentes);
       seguimiento.push(...avisos.seguimiento);
-    } catch (e) {
-      console.error("No se pudieron armar los avisos de caja:", e);
     }
   }
 
@@ -319,15 +369,7 @@ export async function armarTablero(): Promise<Tablero | null> {
   // reels, opiniones de pacientes). El contador del menú ya los sumaba y acá no
   // aparecían: decía «2 pendientes» y Mis Tareas, nada (2026-11-12).
   if (puede("aprobaciones")) {
-    const cuenta = async (q: PromiseLike<{ count: number | null; error: unknown }>) => {
-      const r = await q;
-      return r.error ? 0 : (r.count ?? 0);
-    };
-    const [cambios, publicaciones, opiniones] = await Promise.all([
-      cuenta(supabase.from("cambios_profesional").select("id_cambio", { count: "exact", head: true }).eq("estado", "PENDIENTE")),
-      cuenta(supabase.from("publicaciones_profesional").select("id_publicacion", { count: "exact", head: true }).eq("estado", "PENDIENTE")),
-      cuenta(supabase.from("opiniones_profesional").select("id_opinion", { count: "exact", head: true }).eq("origen", "PACIENTE").eq("estado", "PENDIENTE")),
-    ]);
+    const [cambios, publicaciones, opiniones] = await pProfesionales;
     const deProfesionales = cambios + publicaciones + opiniones;
     if (deProfesionales > 0) {
       const partes = [
@@ -358,7 +400,7 @@ export async function armarTablero(): Promise<Tablero | null> {
   // Productos con el costo de otro de la lista del proveedor (lib/preciosPrestados.ts):
   // quedan a la vista hasta que el proveedor los sume y se vinculen al suyo.
   if (esAdmin) {
-    const conId = Object.entries(await cargarPreciosPrestados(supabase).catch(() => ({})));
+    const conId = Object.entries(await pPrestados);
     const prestados = conId.map(([, p]) => p);
     if (prestados.length > 0) {
       seguimiento.push({
@@ -407,9 +449,7 @@ export async function armarTablero(): Promise<Tablero | null> {
   // Lo que se va juntando para el próximo pedido: Gonzalo pide cuando quiere
   // (2026-11-12), así que no es urgente, es un número que crece.
   if (puede("compras")) {
-    const proveedor = await proveedorDelPedido(supabase).catch(() => null);
-    const idLocal = proveedor ? await localDeSesion(supabase, sesion.idUsuario).catch(() => null) : null;
-    const paraPedir = proveedor && idLocal ? await cuantosParaPedir(supabase, proveedor.id, idLocal).catch(() => 0) : 0;
+    const { proveedor, paraPedir } = await pAlifrut;
     if (proveedor && paraPedir > 0) {
       seguimiento.push({
         color: "azul",
@@ -422,7 +462,7 @@ export async function armarTablero(): Promise<Tablero | null> {
   }
   // Un pedido que armó alguien del equipo espera que lo cargues en el proveedor.
   if (puede("compras")) {
-    const esperando = await pedidosEsperando(supabase).catch(() => []);
+    const esperando = await pEsperando;
     if (esperando.length > 0) {
       urgentes.push({
         color: "ambar",
@@ -508,7 +548,7 @@ export async function armarTablero(): Promise<Tablero | null> {
 
   // ---------- Conteo de stock del turno ----------
   if (puede("conteo")) {
-    const faltan = await faltanContar(supabase, sesion.idUsuario);
+    const faltan = await pFaltanContar;
     if (faltan > 0) {
       urgentes.push({
         color: "ambar",
@@ -521,7 +561,7 @@ export async function armarTablero(): Promise<Tablero | null> {
   }
   // El recibo de sueldo de cada uno, para firmar desde su usuario (Mis recibos).
   {
-    const sinFirmar = await recibosSinFirmar(supabase, sesion.idUsuario).catch(() => ({ n: 0, ultimo: null as string | null }));
+    const sinFirmar = await pRecibos;
     if (sinFirmar.n > 0) {
       seguimiento.push({
         color: "azul",
@@ -533,7 +573,7 @@ export async function armarTablero(): Promise<Tablero | null> {
     }
   }
   if (puede("stock-conteos")) {
-    const { count } = await supabase.from("diferencias_stock").select("id_diferencia", { count: "exact", head: true }).neq("estado", "RESUELTA");
+    const count = await pDiferencias;
     if ((count ?? 0) > 0) {
       urgentes.push({
         color: "ambar",
@@ -580,18 +620,9 @@ export async function armarTablero(): Promise<Tablero | null> {
   let equipo: EquipoHoy | null = null;
   let ventasDelDiaDueno: VentasDelDia | null = null;
   if (esAdmin) {
-    try {
-      [dueno, equipo, ventasDelDiaDueno] = await Promise.all([
-        armarInicioDueno(supabase),
-        equipoDeHoy(supabase).catch(() => null),
-        ventasDelDia(supabase).catch((e) => {
-          console.error("Ventas de hoy:", e);
-          return null;
-        }),
-      ]);
-    } catch (e) {
-      errorDueno = e instanceof Error ? e.message : "No se pudieron calcular las ventas.";
-    }
+    const d = await pDueno;
+    if (d.r) [dueno, equipo, ventasDelDiaDueno] = d.r;
+    errorDueno = d.error;
   }
 
   // El inicio del local para el equipo: botón grande con lo que toca ahora y

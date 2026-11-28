@@ -39,6 +39,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // a eso y no se consultan los avisos (en la casa no tienen que sonar). Una
   // tablet dada de baja no abre nada.
   const atado = Boolean(session) && rolAtadoALaTablet(session?.rol);
+  // Rapidez (28/11): el aviso de salida y los pendientes solo necesitan la sesión,
+  // así que arrancan ya, a la par de leer el usuario (antes esperaban a eso).
+  // Si después resulta que es un operativo fuera de la tablet, no se usan.
+  const pAvisoSalida = session ? verificarAvisoSalida().catch(() => ({ debeRecordar: false, horaSalida: null })) : null;
+  const pPendientes = session ? contarPendientes().catch(() => ({ solicitudes: 0, etiquetas: 0, etiquetasVencidas: 0 })) : null;
   const { estado: aparato } = atado ? await estadoAparato() : { estado: "local" as const };
   if (atado && aparato === "baja") redirect("/solo-tablet?baja=1");
   const soloCelular = atado && aparato !== "local";
@@ -70,9 +75,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Los avisos y contadores del menú, todos a la par (20/11): eran 6 consultas en fila
   // en cada pantalla que se abría. Cada uno sigue cayendo a su valor «nada» si no corresponde.
   const [avisoSalida, pendientes, pedidosNuevos, pedidosOnlineNuevos, cartelesUrgentes, preguntasGuia] = await Promise.all([
-    session && !soloCelular ? verificarAvisoSalida() : Promise.resolve({ debeRecordar: false, horaSalida: null }),
+    pAvisoSalida && !soloCelular ? pAvisoSalida : Promise.resolve({ debeRecordar: false, horaSalida: null }),
     // Contador del menú: lo que las marcas mandaron y las etiquetas vencidas.
-    session && !soloCelular ? contarPendientes() : Promise.resolve({ solicitudes: 0, etiquetas: 0, etiquetasVencidas: 0 }),
+    pPendientes && !soloCelular ? pPendientes : Promise.resolve({ solicitudes: 0, etiquetas: 0, etiquetasVencidas: 0 }),
     vePedidos ? contarPedidosNuevosSinSesion().catch(() => 0) : Promise.resolve(0),
     // Cuántos hay en «1 · Nuevos»: el número que late en el menú (sin la tabla, 0).
     vePedidosOnline

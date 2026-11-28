@@ -13,25 +13,51 @@ import CobrosEfectivoApp from "@/components/CobrosEfectivoApp";
 
 export const dynamic = "force-dynamic";
 
+/** La fecha de hace N días (ISO), para traer solo lo reciente. */
+function haceDias(n: number) {
+  return new Date(Date.now() - n * 86400000).toISOString();
+}
+
 export default async function CobrosEfectivoPage() {
   const sesion = await obtenerSesionConPantallas();
   if (!puedeVerPantalla(sesion, "cobros-efectivo")) return <PantallaBloqueada />;
 
   const supabase = getSupabaseServerClient();
 
-  const [localesRes, ventasRes, detalleRes, productosRes, variantesRes, clientesRes] = await Promise.all([
+  // Rapidez (Gonzalo, 28/11: «el sistema anda muy lento»): antes traía TODOS los
+  // renglones de todas las ventas de la historia, todos los productos y todos los
+  // clientes, y la pantalla se recarga sola cada 10 s mientras hay un cobro
+  // pendiente (~800 KB cada vez en la tablet). Ahora: los pendientes y lo de los
+  // últimos 62 días (los filtros llegan hasta «Este mes» o un rango), y de cada
+  // tabla solo lo de esas ventas.
+  const desde = haceDias(62);
+  const [localesRes, ventasRes] = await Promise.all([
     supabase.from("locales").select("*").eq("estado", "ACTIVO").order("nombre", { ascending: true }),
     supabase
       .from("ventas")
       .select("*")
       .eq("canal", "SELF_CHECKOUT")
       .eq("medio_pago", "EFECTIVO")
+      .or(`estado.eq.PENDIENTE_PAGO,fecha.gte.${desde}`)
       .order("fecha", { ascending: false }),
-    supabase.from("detalle_ventas").select("*"),
-    supabase.from("productos").select("*"),
-    supabase.from("variantes_producto").select("*"),
-    supabase.from("clientes").select("*"),
   ]);
+  const ventasLista = (ventasRes.data ?? []) as Venta[];
+  const idsVenta = ventasLista.map((v) => v.id_venta);
+  const idsCliente = [...new Set(ventasLista.map((v) => v.id_cliente).filter(Boolean))] as string[];
+  const enTandas = async <T,>(ids: string[], pedir: (tanda: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>) => {
+    const tandas: string[][] = [];
+    for (let i = 0; i < ids.length; i += 300) tandas.push(ids.slice(i, i + 300));
+    const r = await Promise.all(tandas.map((t) => pedir(t)));
+    return { data: r.flatMap((x) => x.data ?? []), error: r.find((x) => x.error)?.error ?? null };
+  };
+  const [detalleRes, clientesRes] = await Promise.all([
+    enTandas<DetalleVenta>(idsVenta, (t) => supabase.from("detalle_ventas").select("*").in("id_venta", t)),
+    enTandas<Cliente>(idsCliente, (t) => supabase.from("clientes").select("*").in("id_cliente", t)),
+  ]);
+  const idsVariante = [...new Set(detalleRes.data.map((d) => d.id_variante).filter(Boolean))] as string[];
+  const variantesRes = await enTandas<VarianteProducto>(idsVariante, (t) => supabase.from("variantes_producto").select("*").in("id_variante", t));
+  const idsProducto = [...new Set(variantesRes.data.map((v) => v.id_producto).filter(Boolean))] as string[];
+  const productosRes = await enTandas<Producto>(idsProducto, (t) => supabase.from("productos").select("*").in("id_producto", t));
 
   const error =
     localesRes.error || ventasRes.error || detalleRes.error || productosRes.error || variantesRes.error || clientesRes.error;

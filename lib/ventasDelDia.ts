@@ -88,20 +88,28 @@ export async function ventasDelDia(supabase: SupabaseClient, fecha = fechaHoraAr
   // Consignación: el motor de Liquidaciones, marca por marca (solo las de hoy).
   const lineaConsig = new Map<string, LineaRendicion>();
   const ventasMin = lista.map((v) => ({ id_venta: v.id_venta as string, numero: v.numero as number, fecha: v.fecha as string, medio_pago: v.medio_pago as string | null, id_pago: v.id_pago as string | null }));
-  for (const idMarca of idsMarca.filter((m) => !esPropia(m))) {
-    const deLaMarca = ventasMin.filter((v) => renglones.some((d) => d.id_venta === v.id_venta && d.id_marca === idMarca));
-    try {
-      const { lineas } = await construirLineas(supabase, idMarca, deLaMarca);
-      for (const l of lineas) lineaConsig.set(l.idDetalle, l);
-    } catch {
-      // Si una marca no se puede calcular, sus renglones quedan sin descuentos (no rompe el Inicio).
-    }
-  }
-  // Marca propia: lo real de Mercado Pago o Nave, si ya llegó.
-  const reales = await descuentosRealesPorVenta(
-    supabase,
-    lista.filter((v) => v.medio_pago === "MERCADO_PAGO" || v.medio_pago === "POSNET").map((v) => v.id_venta as string)
-  ).catch(() => new Map());
+  // Todas las marcas a la par, y a la par lo real de Mercado Pago o Nave (28/11, rapidez:
+  // antes iba marca por marca, cada una con sus consultas en fila).
+  const [porMarca, reales] = await Promise.all([
+    Promise.all(
+      idsMarca
+        .filter((m) => !esPropia(m))
+        .map((idMarca) => {
+          const deLaMarca = ventasMin.filter((v) => renglones.some((d) => d.id_venta === v.id_venta && d.id_marca === idMarca));
+          // Si una marca no se puede calcular, sus renglones quedan sin descuentos (no rompe el Inicio).
+          return construirLineas(supabase, idMarca, deLaMarca).then(
+            (r) => r.lineas,
+            () => []
+          );
+        })
+    ),
+    // Marca propia: lo real de Mercado Pago o Nave, si ya llegó.
+    descuentosRealesPorVenta(
+      supabase,
+      lista.filter((v) => v.medio_pago === "MERCADO_PAGO" || v.medio_pago === "POSNET").map((v) => v.id_venta as string)
+    ).catch(() => new Map()),
+  ]);
+  for (const lineas of porMarca) for (const l of lineas) lineaConsig.set(l.idDetalle, l);
 
   const filas: FilaVentaDia[] = lista.map((v) => {
     const id = v.id_venta as string;

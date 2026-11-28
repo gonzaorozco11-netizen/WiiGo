@@ -127,6 +127,29 @@ export async function armarInicioDueno(supabase: SupabaseClient): Promise<Inicio
   const hace56 = fechaHoraArgentina(new Date(Date.now() - 56 * 86400000)).fecha;
   const desde = hace56 < inicioMesAnt ? hace56 : inicioMesAnt;
 
+  // Rapidez (28/11): lo que no depende de las ventas arranca ya, a la par.
+  const pMarcas = supabase
+    .from("marcas")
+    .select("id_marca, nombre, estado, tipo_comercializacion, royalty_porcentaje, iva_royalty_porcentaje, trasladar_iva_comision, trasladar_iva_comision_efectivo");
+  const pProductosActivos = supabase.from("productos").select("id_marca").eq("estado", "ACTIVO");
+  const pDeLaWeb = supabase
+    .from("pedidos_online")
+    .select("id_venta")
+    .not("id_venta", "is", null)
+    .gte("creado", `${inicioMesAnt}T00:00:00-03:00`)
+    .range(0, 4999);
+  const pFichajes = supabase
+    .from("fichajes")
+    .select("fecha_hora, tipo, personas(nombre)")
+    .eq("tipo", "ENTRADA")
+    .gte("fecha_hora", `${hoyISO}T00:00:00-03:00`);
+  const pClientes = (async () => {
+    const conCol = await supabase.from("clientes").select("nombre, apellido, fecha_alta, origen_alta").gte("fecha_alta", inicioMes).range(0, 4999);
+    if (!conCol.error) return { filas: conCol.data ?? [], conOrigen: true };
+    const sinCol = await supabase.from("clientes").select("nombre, apellido, fecha_alta").gte("fecha_alta", inicioMes).range(0, 4999);
+    return { filas: sinCol.data ?? [], conOrigen: false };
+  })();
+
   const ventas = await todas<{ id_venta: string; fecha: string; total: number | null; medio_pago: string | null; canal: string | null }>((a, b) =>
     supabase
       .from("ventas")
@@ -139,28 +162,29 @@ export async function armarInicioDueno(supabase: SupabaseClient): Promise<Inicio
   const idsVenta = ventas.map((v) => v.id_venta);
 
   type Renglon = { id_detalle: string; id_venta: string; id_marca: string | null; id_variante: string | null; cantidad: number | null; subtotal: number | null; precio_unitario: number | null };
-  const renglones: Renglon[] = [];
-  for (let i = 0; i < idsVenta.length; i += TANDA) {
-    const tanda = idsVenta.slice(i, i + TANDA);
-    renglones.push(
-      ...(await todas<Renglon>((a, b) =>
-        supabase
-          .from("detalle_ventas")
-          .select("id_detalle, id_venta, id_marca, id_variante, cantidad, subtotal, precio_unitario")
-          .in("id_venta", tanda)
-          .order("id_detalle", { ascending: true })
-          .range(a, b)
-      ))
-    );
-  }
+  // Las tandas de renglones, todas a la par (antes, una atrás de la otra).
+  const tandas: string[][] = [];
+  for (let i = 0; i < idsVenta.length; i += TANDA) tandas.push(idsVenta.slice(i, i + TANDA));
+  const renglones: Renglon[] = (
+    await Promise.all(
+      tandas.map((tanda) =>
+        todas<Renglon>((a, b) =>
+          supabase
+            .from("detalle_ventas")
+            .select("id_detalle, id_venta, id_marca, id_variante, cantidad, subtotal, precio_unitario")
+            .in("id_venta", tanda)
+            .order("id_detalle", { ascending: true })
+            .range(a, b)
+        )
+      )
+    )
+  ).flat();
 
   const [devPorVenta, devPorRenglon, marcasRes, productosActivosRes] = await Promise.all([
     devueltoParcialPorVenta(supabase, idsVenta),
     devueltoPorDetalle(supabase, renglones.map((r) => r.id_detalle)),
-    supabase
-      .from("marcas")
-      .select("id_marca, nombre, estado, tipo_comercializacion, royalty_porcentaje, iva_royalty_porcentaje, trasladar_iva_comision, trasladar_iva_comision_efectivo"),
-    supabase.from("productos").select("id_marca").eq("estado", "ACTIVO"),
+    pMarcas,
+    pProductosActivos,
   ]);
   if (marcasRes.error) throw new Error(marcasRes.error.message);
   const marcas = marcasRes.data ?? [];
@@ -169,12 +193,7 @@ export async function armarInicioDueno(supabase: SupabaseClient): Promise<Inicio
 
   // Las ventas que vinieron de la tienda online: canal ONLINE, o las de un pedido de la
   // web que se cobró en la caja al retirar (pedidos_online.id_venta).
-  const { data: deLaWeb } = await supabase
-    .from("pedidos_online")
-    .select("id_venta")
-    .not("id_venta", "is", null)
-    .gte("creado", `${inicioMesAnt}T00:00:00-03:00`)
-    .range(0, 4999);
+  const { data: deLaWeb } = await pDeLaWeb;
   const ventaOnline = new Set((deLaWeb ?? []).map((p) => p.id_venta as string));
   for (const v of ventas) if (v.canal === "ONLINE") ventaOnline.add(v.id_venta);
 
@@ -310,11 +329,12 @@ export async function armarInicioDueno(supabase: SupabaseClient): Promise<Inicio
   const top = [...porVariante.entries()].filter(([, p]) => p.vendido > 0).sort((a, b) => b[1].vendido - a[1].vendido).slice(0, 8);
   let productos: InicioDueno["productos"] = [];
   if (top.length) {
-    const { data: vars } = await supabase.from("variantes_producto").select("id_variante, id_producto, nombre").in("id_variante", top.map(([id]) => id));
-    const { data: prods } = await supabase
-      .from("productos")
-      .select("id_producto, nombre")
-      .in("id_producto", [...new Set((vars ?? []).map((v) => v.id_producto as string))]);
+    // Una sola consulta: la variante con el nombre de su producto (antes, dos en fila).
+    const { data: vars } = await supabase.from("variantes_producto").select("id_variante, id_producto, nombre, productos(nombre)").in("id_variante", top.map(([id]) => id));
+    const prods = (vars ?? []).map((v) => {
+      const p = v.productos as unknown as { nombre: string } | { nombre: string }[] | null;
+      return { id_producto: v.id_producto as string, nombre: (Array.isArray(p) ? p[0]?.nombre : p?.nombre) ?? "Producto" };
+    });
     const varPorId = new Map((vars ?? []).map((v) => [v.id_variante as string, v]));
     const prodPorId = new Map((prods ?? []).map((p) => [p.id_producto as string, p.nombre as string]));
     productos = top.map(([idVariante, p]) => {
@@ -339,11 +359,7 @@ export async function armarInicioDueno(supabase: SupabaseClient): Promise<Inicio
   const online = deHoy.filter((v) => ventaOnline.has(v.id));
   const horaAhora = Number(ahora.hora.slice(0, 2));
   // Quién estuvo en cada turno: los que ficharon entrada antes o después del corte.
-  const { data: fichajes } = await supabase
-    .from("fichajes")
-    .select("fecha_hora, tipo, personas(nombre)")
-    .eq("tipo", "ENTRADA")
-    .gte("fecha_hora", `${hoyISO}T00:00:00-03:00`);
+  const { data: fichajes } = await pFichajes;
   const quienes = { manana: new Set<string>(), tarde: new Set<string>() };
   for (const f of fichajes ?? []) {
     const p = f.personas as unknown as { nombre: string | null } | { nombre: string | null }[] | null;
@@ -361,14 +377,9 @@ export async function armarInicioDueno(supabase: SupabaseClient): Promise<Inicio
   // ---------- Clientes nuevos del Club (21/11) ----------
   // origen_alta lo agrega sql/clientes-origen.sql: sin él, se cuentan igual pero sin separar.
   type FilaCliente = { nombre: string | null; apellido: string | null; fecha_alta: string; origen_alta?: string | null };
-  let clientes: FilaCliente[] = [];
-  let conOrigen = true;
-  const conCol = await supabase.from("clientes").select("nombre, apellido, fecha_alta, origen_alta").gte("fecha_alta", inicioMes).range(0, 4999);
-  if (conCol.error) {
-    conOrigen = false;
-    const sinCol = await supabase.from("clientes").select("nombre, apellido, fecha_alta").gte("fecha_alta", inicioMes).range(0, 4999);
-    clientes = (sinCol.data ?? []) as FilaCliente[];
-  } else clientes = (conCol.data ?? []) as FilaCliente[];
+  const cli = await pClientes;
+  const clientes = cli.filas as FilaCliente[];
+  const conOrigen = cli.conOrigen;
   const origenDe = (c: FilaCliente) => (conOrigen ? (c.origen_alta === "ONLINE" ? "ONLINE" : "LOCAL") : null);
   const clientesNuevos = {
     hoy: clientes
