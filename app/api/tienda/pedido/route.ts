@@ -25,6 +25,7 @@ import { aplicarCombos } from "@/lib/combos";
 import { traerCombos } from "@/lib/combosServidor";
 import { naveConfigurado, naveParaClientes } from "@/lib/nave";
 import { abandonarPagoTarjeta, linkDePagoTarjeta, revisarPagoTarjeta } from "@/lib/pagoTarjetaOnline";
+import { telefonoArgentino } from "@/lib/telefonoArgentino";
 
 /**
  * Comprar en la tienda online (public/tienda/app.js). Ver lib/pedidosOnline.ts.
@@ -172,8 +173,14 @@ export async function POST(req: NextRequest) {
 
   const supabase = getSupabaseServerClient();
   try {
-    const { data: cliente } = await supabase.from("clientes").select("id_cliente, nombre, apellido, dni, email, estado").eq("id_cliente", idCliente).maybeSingle();
+    const { data: cliente } = await supabase.from("clientes").select("id_cliente, nombre, apellido, dni, email, telefono, estado").eq("id_cliente", idCliente).maybeSingle();
     if (!cliente || cliente.estado === "INACTIVO") return mal("Volvé a entrar con tu DNI.", 401);
+    // Su WhatsApp (28/11): no es obligatorio; si lo escribió y es válido, queda en su ficha.
+    if (typeof b.tel === "string" && b.tel.trim()) {
+      const tel = telefonoArgentino(b.tel);
+      if (!tel) return mal("Revisá tu WhatsApp: con la característica, por ejemplo 261 555-1234.");
+      if (tel !== cliente.telefono) await supabase.from("clientes").update({ telefono: tel }).eq("id_cliente", idCliente);
+    }
     const email = ((cliente.email as string | null) ?? "").trim();
     if (!email) return mal("Tu cuenta no tiene mail. Volvé a entrar con tu DNI.", 401);
 

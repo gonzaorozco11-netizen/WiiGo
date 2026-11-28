@@ -591,6 +591,11 @@ html.pn-abierto,html.pn-abierto body{overflow:hidden}
 .fc-retiro{display:flex;gap:10px;align-items:center;font-size:14px}.fc-retiro b{display:block}.fc-retiro small{color:var(--gris)}
 .fc-caja .opciones{margin:0}
 .fc-monto{font-weight:800;color:var(--tinta)}
+/* Su WhatsApp, para avisarle cuando el pedido está listo (28/11) */
+label.fc-t{display:block}
+.fc-tel{height:48px;border:1.5px solid var(--linea);border-radius:14px;background:var(--carta);padding:0 14px;font:600 16px var(--texto);color:var(--tinta);width:100%}
+.fc-tel:focus{border-color:var(--bosque);outline:none}
+.fc-tel-ayuda{display:block;margin-top:6px;font-size:12.5px;color:var(--gris)}
 .fc-det summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;font-size:14px;padding:2px 0 6px}
 .fc-det summary::-webkit-details-marker{display:none}
 .fc-det summary span{color:var(--energia);font-weight:800}
@@ -795,6 +800,6 @@ html.pn-abierto,html.pn-abierto body{overflow:hidden}
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=46"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>

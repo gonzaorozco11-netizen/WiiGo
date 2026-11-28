@@ -184,7 +184,7 @@ const DONDE: Record<string, string> = { POS: "En la estación", SELF_CHECKOUT: "
 export async function perfilCliente(supabase: SupabaseClient, idCliente: string) {
   const { data: c } = await supabase
     .from("clientes")
-    .select("id_cliente, nombre, apellido, dni, email, fecha_nacimiento, puntos, acepta_novedades, estado")
+    .select("id_cliente, nombre, apellido, dni, email, telefono, fecha_nacimiento, puntos, acepta_novedades, estado")
     .eq("id_cliente", idCliente)
     .maybeSingle();
   if (!c || c.estado === "INACTIVO") return null;
@@ -220,6 +220,8 @@ export async function perfilCliente(supabase: SupabaseClient, idCliente: string)
     apellido: (c.apellido as string | null) ?? "",
     dni: c.dni as string,
     email: (c.email as string | null) ?? "",
+    /** Su WhatsApp, para avisarle cuando el pedido está listo (28/11). */
+    tel: (c.telefono as string | null) ?? "",
     cumple: (c.fecha_nacimiento as string | null) ?? null,
     promos: !!c.acepta_novedades,
     puntos: Number(c.puntos ?? 0),

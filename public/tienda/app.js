@@ -1034,6 +1034,11 @@
       if (JSON.stringify(r.pedidos) !== antes) pintar(false);
     });
   }
+  // El WhatsApp que escribió en esta compra o, si no tocó nada, el que ya tenía guardado.
+  function telCheckout() {
+    if (S.co && typeof S.co.tel === 'string') return S.co.tel;
+    return (S.usuario && S.usuario.tel) || '';
+  }
   function checkout() {
     // Sin link de Mercado Pago (comisión cara): transferencia al alias a precio de góndola, o pagás al retirar.
     // Con Nave en producción no hay transferencia (20/11): arranca en tarjeta.
@@ -1047,6 +1052,8 @@
     var hr = horario();
     return '<div class="filtro-cab"><button class="redondo" data-a="abrir-pedido" aria-label="Volver al pedido">' + ic('atras') + '</button><span><b>Finalizar compra</b></span></div>' +
       '<div class="fc-caja"><p class="fc-t">Retirás en</p><div class="fc-retiro"><span>📍</span><span><b>Arístides Villanueva 256</b><small>Listo en 15 min · gratis' + (hr[0] ? '' : ' · ' + hr[1]) + '</small></span></div></div>' +
+      // Su WhatsApp (Gonzalo, 28/11): para avisarle desde el local si el pedido listo no lo vino a buscar.
+      '<div class="fc-caja"><label class="fc-t" for="ck-tel">Tu WhatsApp</label><input id="ck-tel" class="fc-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="261 555-1234" maxlength="20" value="' + esc(telCheckout()) + '"><small class="fc-tel-ayuda">Solo para avisarte cuando tu pedido esté listo.</small></div>' +
       '<div class="fc-caja"><p class="fc-t">¿Cómo pagás?</p><div class="opciones">' +
       // Tarjeta por Nave (18/11): solo si las credenciales están cargadas (D.pagos.tarjeta).
       (TARJETA_ONLINE ? op('pago', 'tarjeta', co.pago === 'tarjeta', 'Tarjeta de débito o crédito', '<span class="fc-monto">' + plata(t.g) + '</span> · también en cuotas') : '') +
@@ -1556,11 +1563,16 @@
     pago: function (d) { S.co = S.co || {}; S.co.pago = d.v; pintar(false); },
     confirmar: function () {
       if (S.enviando || !carrito.length) return;
+      // Su WhatsApp: no es obligatorio, pero si lo escribe tiene que tener la característica.
+      var tel = telCheckout().trim();
+      var digitos = tel.replace(/\D/g, '');
+      if (tel && (digitos.length < 10 || digitos.length > 13)) { aviso('Revisá tu WhatsApp: con la característica, por ejemplo 261 555-1234'); var campo = document.getElementById('ck-tel'); if (campo) campo.focus(); return; }
       S.enviando = true; pintar(false);
       var elegido = S.co && S.co.pago;
       var pago = elegido === 'retiro' ? 'AL_RETIRAR' : elegido === 'tarjeta' && TARJETA_ONLINE ? 'TARJETA' : 'TRANSFERENCIA';
-      apiPedido({ pago: pago, probarTarjeta: PROBAR_TARJETA, items: carrito.map(function (l) { return { id: l.id, v: l.v, q: l.q }; }) }).then(function (r) {
+      apiPedido({ pago: pago, tel: tel, probarTarjeta: PROBAR_TARJETA, items: carrito.map(function (l) { return { id: l.id, v: l.v, q: l.q }; }) }).then(function (r) {
         S.enviando = false;
+        if (!r.error && S.usuario && tel) S.usuario.tel = tel;
         if (r.error) {
           // Se terminó algo mientras armaba el pedido: se ajusta solo a lo que queda.
           (r.faltan || []).forEach(function (f) { carrito.forEach(function (l) { if (l.id === f.id && (l.v || null) === (f.v || null)) l.q = f.quedan; }); });
@@ -1690,6 +1702,7 @@
       tecleo = setTimeout(function () { pintarCuerpo(false); }, 140);
     }
     if (e.target.id === 'mq') { S.menuQ = e.target.value; pintar(false); }
+    if (e.target.id === 'ck-tel') { S.co = S.co || {}; S.co.tel = e.target.value; }
     // El comentario de Opinar se guarda mientras escribe (tocar una estrella redibuja la hoja).
     if (e.target.dataset && e.target.dataset.op) { S.opCom = S.opCom || {}; S.opCom[e.target.dataset.op] = e.target.value; }
   });

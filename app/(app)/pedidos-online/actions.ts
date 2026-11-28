@@ -9,14 +9,13 @@ import { friendlyDbError } from "@/lib/errors";
 import { cargarGondola, nombreCortoZona, ubicacionDe } from "@/lib/gondola";
 import { insertarRenglonesVenta } from "@/lib/costoAlVender";
 import { confirmarCobro, cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
-import { fechaHoraArgentina } from "@/lib/horarios";
 import {
   COLUMNAS_PEDIDO,
   ESTADOS_ABIERTOS,
   FALTA_SQL_ONLINE,
   avisarCliente,
   cuantosHay,
-  esPagoIncompleto,
+  MOTIVO_PAGO_INCOMPLETO,
   itemsDe,
   palabraCoincide,
   totalesDe,
@@ -59,9 +58,13 @@ export type PedidoOnlineEquipo = {
   devuelto: boolean;
   motivo: string | null;
   entregadoAt: string | null;
+  canceladoAt: string | null;
+  listoAt: string | null;
+  /** Su WhatsApp (10 dígitos), si lo dejó en la tienda (28/11). */
+  telefono: string | null;
 };
 
-function armar(f: FilaPedidoOnline, ubicacion: (idProducto: string) => string | null): PedidoOnlineEquipo {
+function armar(f: FilaPedidoOnline, ubicacion: (idProducto: string) => string | null, telefono: string | null = null): PedidoOnlineEquipo {
   const items = itemsDe(f).map((i) => ({ ...i, ubicacion: ubicacion(i.idProducto) }));
   const t = totalesDe(items);
   return {
@@ -82,31 +85,122 @@ function armar(f: FilaPedidoOnline, ubicacion: (idProducto: string) => string | 
     devuelto: Boolean(f.devuelto_at),
     motivo: f.motivo_cancelacion,
     entregadoAt: f.entregado_at,
+    canceladoAt: f.cancelado_at,
+    listoAt: f.listo_at,
+    telefono,
   };
 }
 
-export async function listarPedidosOnline(): Promise<{ disponible: boolean; activos: PedidoOnlineEquipo[]; cerradosHoy: PedidoOnlineEquipo[] }> {
-  if (!(await sesionQueVe())) return { disponible: true, activos: [], cerradosHoy: [] };
+/** El WhatsApp de cada cliente (lo deja al hacer el pedido en la tienda). */
+async function telefonosDe(supabase: SupabaseClient, filas: FilaPedidoOnline[]) {
+  const ids = [...new Set(filas.map((f) => f.id_cliente).filter(Boolean))];
+  if (!ids.length) return new Map<string, string>();
+  const { data } = await supabase.from("clientes").select("id_cliente, telefono").in("id_cliente", ids);
+  return new Map(((data ?? []) as { id_cliente: string; telefono: string | null }[]).filter((c) => c.telefono).map((c) => [c.id_cliente, c.telefono as string]));
+}
+
+export async function listarPedidosOnline(): Promise<{ disponible: boolean; activos: PedidoOnlineEquipo[]; historial: Historial }> {
+  const vacio: Historial = { error: null, filas: [], total: 0, resumen: { clientes: 0, pedidos: 0, monto: 0 } };
+  if (!(await sesionQueVe())) return { disponible: true, activos: [], historial: vacio };
   const supabase = getSupabaseServerClient();
   await vencerPedidosOnline(supabase);
-  const inicioHoy = new Date(`${fechaHoraArgentina().fecha}T00:00:00-03:00`).toISOString();
-  const [activosRes, cerradosRes] = await Promise.all([
-    supabase.from("pedidos_online").select(COLUMNAS_PEDIDO).in("estado", ESTADOS_ABIERTOS).order("creado"),
-    supabase.from("pedidos_online").select(COLUMNAS_PEDIDO).in("estado", ["ENTREGADO", "CANCELADO"]).gte("creado", new Date(Date.now() - 3 * 24 * 3600_000).toISOString()).order("creado", { ascending: false }).limit(40),
-  ]);
-  if (activosRes.error) return { disponible: false, activos: [], cerradosHoy: [] };
+  const activosRes = await supabase.from("pedidos_online").select(COLUMNAS_PEDIDO).in("estado", ESTADOS_ABIERTOS).order("creado");
+  if (activosRes.error) return { disponible: false, activos: [], historial: vacio };
 
   // El lugar de cada producto en la góndola, para ir directo a buscarlo.
   const activos = (activosRes.data ?? []) as FilaPedidoOnline[];
   const idLocal = activos.find((a) => a.id_local)?.id_local ?? null;
-  const gondola = idLocal ? ((await cargarGondola(supabase, idLocal).catch(() => null)) ?? []) : [];
+  const [gondola, telefonos, historial] = await Promise.all([
+    idLocal ? cargarGondola(supabase, idLocal).catch(() => null) : Promise.resolve(null),
+    telefonosDe(supabase, activos),
+    historialPedidosOnline({}),
+  ]);
   const ubicacion = (idProducto: string) => {
-    const u = ubicacionDe(gondola, idProducto);
-    return u ? `${nombreCortoZona(gondola, u.modulo)} · fila ${u.fila} · lugar ${u.columna}` : null;
+    const u = ubicacionDe(gondola ?? [], idProducto);
+    return u ? `${nombreCortoZona(gondola ?? [], u.modulo)} · fila ${u.fila} · lugar ${u.columna}` : null;
   };
-  // Un pago con tarjeta que se empezó y no se terminó nunca fue un pedido: no se muestra (24/11).
-  const cerrados = ((cerradosRes.data ?? []) as FilaPedidoOnline[]).filter((c) => !esPagoIncompleto(c) && (c.entregado_at ?? c.cancelado_at ?? "") >= inicioHoy);
-  return { disponible: true, activos: activos.map((a) => armar(a, ubicacion)), cerradosHoy: cerrados.map((c) => armar(c, () => null)) };
+  return { disponible: true, activos: activos.map((a) => armar(a, ubicacion, telefonos.get(a.id_cliente) ?? null)), historial };
+}
+
+/* ---------- Historial (Gonzalo, 28/11): todos los pedidos ya cerrados, con buscador ---------- */
+
+export type FilaHistorial = PedidoOnlineEquipo & {
+  /** Lo que se cobró de verdad (la venta); si no hay venta, el total del pedido. */
+  cobrado: number;
+  /** Cómo pagó en la caja, si pagaba al retirar (EFECTIVO, POSNET…). */
+  medioVenta: string | null;
+  /** Qué número de compra online es para ese cliente (1 = la primera). */
+  compraN: number;
+};
+export type Historial = {
+  error: string | null;
+  filas: FilaHistorial[];
+  /** Cuántos hay con ese filtro (para «Ver más»). */
+  total: number;
+  /** De todos los entregados: clientes distintos, pedidos y plata. */
+  resumen: { clientes: number; pedidos: number; monto: number };
+};
+
+export async function historialPedidosOnline(op: { q?: string; estado?: "ENTREGADO" | "CANCELADO"; desde?: number; cantidad?: number }): Promise<Historial> {
+  const vacio: Historial = { error: null, filas: [], total: 0, resumen: { clientes: 0, pedidos: 0, monto: 0 } };
+  if (!(await sesionQueVe())) return { ...vacio, error: SIN_PERMISO };
+  const supabase = getSupabaseServerClient();
+  const estado = op.estado === "CANCELADO" ? "CANCELADO" : "ENTREGADO";
+  const desde = Math.max(0, Math.floor(op.desde ?? 0));
+  const cantidad = Math.min(50, Math.max(1, Math.floor(op.cantidad ?? 10)));
+
+  let consulta = supabase
+    .from("pedidos_online")
+    .select(COLUMNAS_PEDIDO, { count: "exact" })
+    .eq("estado", estado)
+    .order(estado === "ENTREGADO" ? "entregado_at" : "cancelado_at", { ascending: false, nullsFirst: false })
+    .order("creado", { ascending: false });
+  // Un pago con tarjeta empezado y no terminado nunca fue un pedido (24/11).
+  if (estado === "CANCELADO") consulta = consulta.or(`motivo_cancelacion.is.null,motivo_cancelacion.neq."${MOTIVO_PAGO_INCOMPLETO}"`);
+  // Busca por nombre, DNI o número de pedido.
+  const q = (op.q ?? "").trim().replace(/[,()%*]/g, " ").replace(/\s+/g, " ").slice(0, 60);
+  if (q) {
+    const digitos = q.replace(/[#.\s]/g, "");
+    if (/^\d+$/.test(digitos)) consulta = consulta.or(`dni.ilike.%${digitos}%${digitos.length <= 6 ? `,numero.eq.${digitos}` : ""}`);
+    else consulta = consulta.ilike("nombre", `%${q}%`);
+  }
+  const [pagina, entregados] = await Promise.all([
+    consulta.range(desde, desde + cantidad - 1),
+    // Para el resumen y el «3.ª compra»: todos los entregados, livianos.
+    supabase.from("pedidos_online").select("id_pedido, id_cliente, dni, id_venta, total_lista, entregado_at, creado").eq("estado", "ENTREGADO").order("creado"),
+  ]);
+  if (pagina.error) return { ...vacio, error: FALTA_SQL_ONLINE };
+
+  const todos = (entregados.data ?? []) as { id_pedido: string; id_cliente: string | null; dni: string; id_venta: string | null; total_lista: number; creado: string }[];
+  const filas = (pagina.data ?? []) as FilaPedidoOnline[];
+  const idsVenta = [...new Set([...todos.map((t) => t.id_venta), ...filas.map((f) => f.id_venta)].filter((x): x is string => !!x))];
+  const [ventasRes, telefonos] = await Promise.all([
+    idsVenta.length ? supabase.from("ventas").select("id_venta, total, medio_pago").in("id_venta", idsVenta) : Promise.resolve({ data: [] }),
+    telefonosDe(supabase, filas),
+  ]);
+  const venta = new Map(((ventasRes.data ?? []) as { id_venta: string; total: number; medio_pago: string | null }[]).map((v) => [v.id_venta, v]));
+
+  // Qué número de compra es cada pedido entregado para su cliente.
+  const nroCompra = new Map<string, number>();
+  const porCliente = new Map<string, number>();
+  for (const t of todos) {
+    const quien = t.id_cliente ?? t.dni;
+    const n = (porCliente.get(quien) ?? 0) + 1;
+    porCliente.set(quien, n);
+    nroCompra.set(t.id_pedido, n);
+  }
+  const monto = todos.reduce((s, t) => s + (t.id_venta && venta.get(t.id_venta) ? Number(venta.get(t.id_venta)!.total) || 0 : Number(t.total_lista) || 0), 0);
+
+  return {
+    error: null,
+    total: pagina.count ?? filas.length,
+    resumen: { clientes: porCliente.size, pedidos: todos.length, monto },
+    filas: filas.map((f) => {
+      const base = armar(f, () => null, telefonos.get(f.id_cliente) ?? null);
+      const v = f.id_venta ? venta.get(f.id_venta) : undefined;
+      return { ...base, cobrado: v ? Number(v.total) || 0 : base.totalLista, medioVenta: v?.medio_pago ?? null, compraN: nroCompra.get(f.id_pedido) ?? 0 };
+    }),
+  };
 }
 
 async function traer(supabase: SupabaseClient, idPedido: string) {

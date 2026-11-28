@@ -13,16 +13,24 @@ import {
   marcarListoOnline,
   verificarPalabraOnline,
   autorizarSinPalabra,
+  historialPedidosOnline,
+  type FilaHistorial,
+  type Historial,
   type ItemEquipo,
   type PedidoOnlineEquipo,
 } from "@/app/(app)/pedidos-online/actions";
 import { dispararAvisosDeVenta } from "@/lib/dispararAvisos";
+import { linkWhatsApp } from "@/lib/pedidosProfesional";
 
 // La pantalla del equipo para la tienda online (maqueta aprobada por Gonzalo
 // el 2026-11-16, versión 6): «más simple, con no tanta letra»; las columnas
-// son los pasos y cada una tiene su color —1 Nuevos naranja (llegó, atender),
-// 2 Armando azul (lo están juntando), 3 Listos verde—. Las tarjetas son
-// chiquitas: se tocan y se abre una ventana con todo lo de adentro.
+// son los pasos —1 Nuevos ámbar (llegó, atender), 2 Armando azul (lo están
+// juntando), 3 Listos verde—. Las tarjetas son chiquitas: se tocan y se abre
+// una ventana con todo lo de adentro.
+// 28/11 (maqueta aprobada, «más profesional» con «los colores un poquito más
+// marcados»): tarjetas blancas, cada columna con su línea y encabezado de
+// color suave; el historial de todos los pedidos con buscador, y «Avisar por
+// WhatsApp» en los listos que no vinieron a buscar.
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
@@ -33,14 +41,71 @@ const corto = (nombre: string) => {
 const hayDe = (i: ItemEquipo) => (i.hay == null ? i.cantidad : i.hay);
 
 // Los colores de cada etapa. Con estilo en línea porque se arman por paso.
+// fuerte: la línea, el número y el botón; suave: el encabezado; texto: las notas.
 const ETAPA = {
-  1: { titulo: "Nuevos", fuerte: "#ea580c", suave: "#fff4ec", borde: "#fed7aa" },
-  2: { titulo: "Armando", fuerte: "#2563eb", suave: "#eff5ff", borde: "#bfdbfe" },
-  3: { titulo: "Listos para entregar", fuerte: "#047857", suave: "#ecfdf5", borde: "#a7f3d0" },
+  1: { titulo: "Nuevos", fuerte: "#d97706", suave: "#fef3c7", borde: "#fde68a", texto: "#92400e" },
+  2: { titulo: "Armando", fuerte: "#2563eb", suave: "#dbeafe", borde: "#bfdbfe", texto: "#1e40af" },
+  3: { titulo: "Listos para entregar", fuerte: "#16a34a", suave: "#dcfce7", borde: "#bbf7d0", texto: "#166534" },
 } as const;
+
+// «Avisar por WhatsApp» (28/11): a partir de estas horas sin retirar la tarjeta lo marca.
+const HORAS_SIN_RETIRAR = 2;
+const DIRECCION = "Arístides Villanueva 256";
+const haceCuanto = (desde: string, ahora: number) => {
+  const min = Math.max(0, Math.round((ahora - new Date(desde).getTime()) / 60000));
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h} h`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? "hace 1 día" : `hace ${d} días`;
+};
+/** El mensaje que se abre en WhatsApp (se puede cambiar antes de mandarlo). */
+function mensajeListo(p: PedidoOnlineEquipo) {
+  const nombre = p.nombre.trim().split(/\s+/)[0] ?? "";
+  const nombreLindo = nombre ? nombre.charAt(0).toUpperCase() + nombre.slice(1).toLowerCase() : "";
+  const pago =
+    p.pago === "AL_RETIRAR" ? `\n\nLo pagás al retirar: ${pesos(p.totalEfectivo)} en efectivo o ${pesos(p.totalLista)} con tarjeta o QR.` : "";
+  return (
+    `¡Hola${nombreLindo ? ` ${nombreLindo}` : ""}! 👋 Te escribimos de WiiGo. Tu pedido #${p.numero} ya está listo para retirar en ${DIRECCION}.` +
+    pago +
+    `\n\nTe esperamos de lunes a sábado de 9 a 13 y de 17 a 21. Al retirar decinos tu DNI y tu palabra secreta.\n\n¡Gracias! 🌿`
+  );
+}
+const IconoWhatsApp = ({ apagado = false }: { apagado?: boolean }) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" fill={apagado ? "#a8a29e" : "#16a34a"}>
+    <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .1-3.3-.8-2.7-1.1-4.4-3.9-4.6-4.1-.1-.2-1.1-1.4-1.1-2.7s.7-1.9.9-2.2c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.8 2c.1.2.1.4 0 .5l-.3.5-.4.4c-.1.1-.3.3-.1.6.1.3.7 1.1 1.4 1.8.9.8 1.7 1.1 2 1.2.2.1.4.1.6-.1l.8-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.4.2.5.3.1.2.1.7-.1 1.3Z" />
+  </svg>
+);
+function BotonWhatsApp({ p, texto = "Avisar" }: { p: PedidoOnlineEquipo; texto?: string }) {
+  if (!p.telefono)
+    return (
+      <span title="No dejó su WhatsApp en la tienda" className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 px-2.5 py-1.5 text-[13px] font-semibold text-stone-400">
+        <IconoWhatsApp apagado />
+        Sin WhatsApp
+      </span>
+    );
+  return (
+    <a
+      href={linkWhatsApp(p.telefono, mensajeListo(p))}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-[13px] font-semibold text-stone-800 hover:border-stone-500"
+    >
+      <IconoWhatsApp />
+      {texto}
+    </a>
+  );
+}
 const pasoDe = (p: PedidoOnlineEquipo): 1 | 2 | 3 => (p.estado === "NUEVO" ? 1 : p.estado === "ARMANDO" ? 2 : 3);
 
 const MOTIVOS = ["Sin stock", "El cliente lo pidió", "No llegó la transferencia", "Otro motivo"];
+
+/** La nota de la tarjeta mientras se arma: cuánto llevan juntado. */
+function notaDe(p: PedidoOnlineEquipo) {
+  if (p.estado !== "ARMANDO" || !p.items.length) return null;
+  const juntados = p.items.filter((i) => i.armado || i.hay != null).length;
+  return `${juntados} de ${p.items.length} juntados`;
+}
 
 function PagoPill({ p }: { p: PedidoOnlineEquipo }) {
   const clase = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold whitespace-nowrap";
@@ -69,13 +134,13 @@ type Modal = {
 export default function PedidosOnlineApp({
   disponible,
   activos,
-  cerradosHoy,
+  historial,
   puedeCobrar,
   esDueno = false,
 }: {
   disponible: boolean;
   activos: PedidoOnlineEquipo[];
-  cerradosHoy: PedidoOnlineEquipo[];
+  historial: Historial;
   puedeCobrar: boolean;
   /** El Dueño puede entregar sin la palabra secreta (21/11). */
   esDueno?: boolean;
@@ -87,6 +152,12 @@ export default function PedidosOnlineApp({
   const [aviso, setAviso] = useState<string | null>(null);
   const [recien, setRecien] = useState<string | null>(null);
   const [codigo, setCodigo] = useState("");
+  // Para «Listo hace 2 h»: se actualiza cada minuto.
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAhora(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
 
   // Lo que viene del servidor manda (después de cada acción se recarga).
   const [delServidor, setDelServidor] = useState(activos);
@@ -160,104 +231,117 @@ export default function PedidosOnlineApp({
 
   return (
     <div className="max-w-6xl">
-      {nuevos.length > 0 && (
-        <div role="alert" className="mb-4 flex items-center gap-3 rounded-2xl bg-red-600 px-4 py-3 text-white">
-          <span aria-hidden="true">🔔</span>
-          <b className="text-[17px]">{nuevos.length === 1 ? `Pedido nuevo #${nuevos[0].numero}` : `${nuevos.length} pedidos nuevos`}</b>
-          <button type="button" onClick={() => setModal({ tipo: "ver", id: nuevos[0].idPedido })} className="ml-auto rounded-xl bg-white px-4 py-2 text-sm font-extrabold text-red-700">
-            Atender
-          </button>
-        </div>
-      )}
-
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-extrabold text-neutral-900">Pedidos online</h1>
-        <form onSubmit={buscarDni} className="flex items-center gap-2 rounded-2xl border border-neutral-200 bg-white py-2 pl-3.5 pr-2">
-          <label htmlFor="codigo-retiro" className="text-[13px] font-extrabold text-neutral-500">
-            Retira
+        <h1 className="text-[26px] font-bold tracking-tight text-stone-900">Pedidos online</h1>
+        <form onSubmit={buscarDni} className="flex items-center gap-2">
+          <label htmlFor="codigo-retiro" className="sr-only">
+            DNI de quien retira
           </label>
           <input
             id="codigo-retiro"
             value={codigo}
             onChange={(e) => setCodigo(e.target.value)}
-            placeholder="DNI"
+            placeholder="DNI de quien retira"
             inputMode="numeric"
             maxLength={11}
             autoComplete="off"
-            className="h-10 w-36 rounded-lg border border-neutral-200 px-3 font-mono text-[17px] font-bold tracking-wider"
+            className="h-10 w-52 rounded-lg border border-stone-300 bg-white px-3 text-[15px] font-semibold tracking-wide"
           />
-          <button className="rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-extrabold text-white">Buscar</button>
+          <button className="h-10 rounded-lg bg-stone-900 px-4 text-sm font-semibold text-white">Buscar</button>
         </form>
       </div>
 
+      {nuevos.length > 0 && (
+        <div role="alert" className="mb-3 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5">
+          <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-amber-600" />
+          <b className="text-[15px] text-stone-900">
+            {nuevos.length === 1 ? `1 pedido nuevo para aceptar: #${nuevos[0].numero}` : `${nuevos.length} pedidos nuevos para aceptar`}
+          </b>
+          <button type="button" onClick={() => setModal({ tipo: "ver", id: nuevos[0].idPedido })} className="ml-auto rounded-lg bg-stone-900 px-3.5 py-1.5 text-sm font-semibold text-white">
+            Atender
+          </button>
+        </div>
+      )}
+
       {/* Las columnas son los pasos: todo pedido nuevo entra en el 1 y con su botón pasa al 2 y al 3. */}
-      <div className="grid gap-2 lg:grid-cols-[minmax(0,1fr)_22px_minmax(0,1fr)_22px_minmax(0,1fr)]">
+      <div className="grid items-start gap-3 lg:grid-cols-3">
         {([1, 2, 3] as const).map((paso) => {
           const e = ETAPA[paso];
           const lista = porPaso[paso];
-          return [
-            <section key={paso} className="overflow-hidden rounded-[20px] border-[1.5px]" style={{ background: e.suave, borderColor: e.borde }}>
-              <h2 className="flex items-center gap-2 px-3.5 py-2.5 text-[15px] font-extrabold uppercase tracking-wide text-white" style={{ background: e.fuerte }}>
-                <span className="grid h-6 w-6 place-items-center rounded-full bg-white text-[13px]" style={{ color: e.fuerte }}>
+          return (
+            <section key={paso} className="overflow-hidden rounded-xl border border-stone-200 bg-white" style={{ borderTop: `4px solid ${e.fuerte}` }}>
+              <h2
+                className="flex items-center gap-2 border-b px-4 py-3 text-[13px] font-bold uppercase tracking-wider"
+                style={{ background: e.suave, color: e.texto, borderColor: e.borde }}
+              >
+                <span className="grid h-6 w-6 place-items-center rounded-full text-[12px] text-white" style={{ background: e.fuerte }}>
                   {paso}
                 </span>
                 {e.titulo}
-                <span className="ml-auto rounded-full bg-white/25 px-2.5 text-[13px] leading-[22px]">{lista.length}</span>
+                <span className="ml-auto rounded-md px-2 py-0.5 tabular-nums text-white" style={{ background: e.fuerte }}>
+                  {lista.length}
+                </span>
               </h2>
-              <div className="grid gap-2.5 p-2.5">
-                {lista.length === 0 && (
-                  <div className="rounded-2xl border-2 border-dashed bg-white/50 p-5 text-center text-sm opacity-70" style={{ borderColor: e.borde, color: e.fuerte }}>
-                    Nada por acá
-                  </div>
-                )}
-                {lista.map((p) => (
-                  <button
-                    key={p.idPedido}
-                    type="button"
-                    onClick={() => {
-                      setRecien(null);
-                      setModal({ tipo: "ver", id: p.idPedido });
-                    }}
-                    className={`grid w-full gap-1.5 rounded-2xl border bg-white px-3 py-2.5 text-left hover:shadow-sm ${p.idPedido === recien ? "animate-pulse motion-reduce:animate-none" : ""}`}
-                    style={{ borderColor: p.estado === "NUEVO" ? "#fca5a5" : e.borde, boxShadow: p.estado === "NUEVO" ? "0 0 0 3px #fee2e2" : undefined }}
-                  >
-                    <span className="flex items-baseline gap-1.5 text-[15px]">
-                      <b className="text-base">#{p.numero}</b> {corto(p.nombre)}
-                      <b className="ml-auto text-base tabular-nums">{pesos(p.totalLista)}</b>
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <PagoPill p={p} />
-                      <span className="ml-auto text-[12.5px] font-semibold text-neutral-500">
-                        {totalItems(p)} {totalItems(p) === 1 ? "producto" : "productos"} · {hora(p.creado)}
-                      </span>
-                    </span>
-                  </button>
-                ))}
+              <div className="grid gap-2 p-2.5">
+                {lista.length === 0 && <p className="py-5 text-center text-sm text-stone-400">Sin pedidos</p>}
+                {lista.map((p) => {
+                  const nota = notaDe(p);
+                  const esperando = p.estado === "LISTO" && p.listoAt ? (ahora - new Date(p.listoAt).getTime()) / 3600_000 : null;
+                  const sinRetirar = esperando != null && esperando >= HORAS_SIN_RETIRAR;
+                  return (
+                    <div
+                      key={p.idPedido}
+                      className={`rounded-lg border bg-white hover:border-stone-400 ${p.idPedido === recien ? "animate-pulse motion-reduce:animate-none" : ""}`}
+                      style={{ borderColor: p.estado === "NUEVO" ? "#fbbf24" : undefined, boxShadow: p.estado === "NUEVO" ? "0 0 0 2px #fef3c7" : undefined }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecien(null);
+                          setModal({ tipo: "ver", id: p.idPedido });
+                        }}
+                        className="grid w-full gap-1 px-3 py-2.5 text-left"
+                      >
+                        <span className="flex items-baseline gap-1.5 text-[15px]">
+                          <b>#{p.numero}</b>
+                          <span className="text-stone-700">{corto(p.nombre)}</span>
+                          <b className="ml-auto tabular-nums">{pesos(p.totalLista)}</b>
+                        </span>
+                        <span className="flex items-center gap-2">
+                          <PagoPill p={p} />
+                          <span className="ml-auto text-[12.5px] text-stone-500">
+                            {totalItems(p)} {totalItems(p) === 1 ? "producto" : "productos"} · {hora(p.creado)}
+                          </span>
+                        </span>
+                        {nota && (
+                          <span className="text-[12.5px] font-semibold" style={{ color: e.texto }}>
+                            {nota}
+                          </span>
+                        )}
+                      </button>
+                      {esperando != null && p.listoAt && (
+                        <div className="mx-3 flex items-center gap-2 border-t border-stone-100 py-2">
+                          <span suppressHydrationWarning className={`text-[12.5px] font-semibold ${sinRetirar ? "text-amber-700" : "text-stone-500"}`}>
+                            Listo {haceCuanto(p.listoAt, ahora)}
+                            {sinRetirar ? " · sin retirar" : ""}
+                          </span>
+                          {sinRetirar && (
+                            <span className="ml-auto">
+                              <BotonWhatsApp p={p} />
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            </section>,
-            paso < 3 ? (
-              <span key={`f${paso}`} aria-hidden="true" className="mt-2.5 hidden text-center text-xl font-extrabold text-stone-400 lg:block">
-                →
-              </span>
-            ) : null,
-          ];
+            </section>
+          );
         })}
       </div>
 
-      <details className="mt-5 rounded-2xl border border-neutral-200 bg-white">
-        <summary className="cursor-pointer px-4 py-3 font-extrabold">Entregados y cancelados hoy · {cerradosHoy.length}</summary>
-        {cerradosHoy.map((c) => (
-          <div key={c.idPedido} className="flex flex-wrap gap-2.5 border-t border-neutral-100 px-4 py-2 text-sm">
-            <b>#{c.numero}</b>
-            <span>{c.nombre}</span>
-            <span className="text-neutral-500">
-              {c.estado === "ENTREGADO" ? `Entregado ${c.entregadoAt ? hora(c.entregadoAt) : ""}` : `Cancelado${c.motivo ? ` · ${c.motivo}` : ""}`}
-              {c.devolver > 0 ? ` · devolver ${pesos(c.devolver)}` : ""}
-            </span>
-            <b className="ml-auto tabular-nums">{pesos(c.totalLista)}</b>
-          </div>
-        ))}
-      </details>
+      <HistorialPedidos inicial={historial} />
 
       {abierto && modal?.tipo === "ver" && (
         <Ventana
@@ -483,6 +567,245 @@ export default function PedidosOnlineApp({
   );
 }
 
+/* ---------- Historial (Gonzalo, 28/11, maqueta aprobada) ---------- */
+
+const fechaCorta = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const f = d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", timeZone: "America/Argentina/Buenos_Aires" });
+  return `${f} · ${hora(iso)}`;
+};
+/** El DNI tapado para el equipo (se busca igual escribiéndolo entero). */
+const dniTapado = (dni: string) => {
+  const d = dni.replace(/\D/g, "");
+  return d.length < 4 ? d : `${d.charAt(0)}•••••${d.slice(-2)}`;
+};
+function pagoHistorial(f: FilaHistorial) {
+  if (f.pago === "TARJETA") return "Tarjeta online";
+  if (f.pago === "TRANSFERENCIA") return "Transferencia";
+  const m = (f.medioVenta ?? "").toUpperCase();
+  if (m === "EFECTIVO") return "Al retirar · efectivo";
+  if (/POSNET|TARJETA|DEBITO|CREDITO/.test(m)) return "Al retirar · tarjeta";
+  if (/QR|MERCADO/.test(m)) return "Al retirar · QR";
+  return "Al retirar";
+}
+const POR_PAGINA = 10;
+const MAS = 20;
+const COLUMNAS_HIST = "md:grid-cols-[84px_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_100px]";
+
+function HistorialPedidos({ inicial }: { inicial: Historial }) {
+  const [datos, setDatos] = useState(inicial);
+  const [q, setQ] = useState("");
+  const [estado, setEstado] = useState<"ENTREGADO" | "CANCELADO">("ENTREGADO");
+  const [cargando, setCargando] = useState(false);
+  const [abierto, setAbierto] = useState<FilaHistorial | null>(null);
+
+  // Lo que viene del servidor (después de entregar uno) manda, si no está buscando nada.
+  const [delServidor, setDelServidor] = useState(inicial);
+  if (delServidor !== inicial) {
+    setDelServidor(inicial);
+    if (!q.trim() && estado === "ENTREGADO") setDatos(inicial);
+  }
+
+  // Busca mientras escribe (un instante después de la última letra).
+  const [pedido, setPedido] = useState<{ q: string; estado: "ENTREGADO" | "CANCELADO" } | null>(null);
+  useEffect(() => {
+    if (!pedido) return;
+    let vigente = true;
+    const t = setTimeout(async () => {
+      setCargando(true);
+      const r = await historialPedidosOnline({ q: pedido.q, estado: pedido.estado, desde: 0, cantidad: POR_PAGINA });
+      if (vigente) {
+        setDatos(r);
+        setCargando(false);
+      }
+    }, 280);
+    return () => {
+      vigente = false;
+      clearTimeout(t);
+    };
+  }, [pedido]);
+
+  async function verMas() {
+    setCargando(true);
+    const r = await historialPedidosOnline({ q, estado, desde: datos.filas.length, cantidad: MAS });
+    setDatos((d) => ({ ...r, filas: [...d.filas, ...r.filas.filter((f) => !d.filas.some((x) => x.idPedido === f.idPedido))] }));
+    setCargando(false);
+  }
+
+  const { resumen } = datos;
+  return (
+    <section className="mt-6 rounded-xl border border-stone-200 bg-white">
+      <div className="flex flex-wrap items-center gap-3 px-5 pb-4 pt-4">
+        <div>
+          <h2 className="text-[17px] font-bold text-stone-900">Historial</h2>
+          <p className="text-[13px] text-stone-500">
+            {resumen.clientes} {resumen.clientes === 1 ? "cliente" : "clientes"} · {resumen.pedidos} {resumen.pedidos === 1 ? "pedido entregado" : "pedidos entregados"} ·{" "}
+            <span className="tabular-nums">{pesos(resumen.monto)}</span>
+          </p>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <label className="flex h-10 w-72 max-w-full items-center gap-2 rounded-lg border border-stone-300 px-3 text-stone-400 focus-within:border-stone-600">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <span className="sr-only">Buscar en el historial</span>
+            <input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPedido({ q: e.target.value, estado });
+              }}
+              placeholder="Nombre, DNI o n.º de pedido"
+              className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-stone-900 outline-none placeholder:text-stone-400"
+            />
+          </label>
+          <div className="flex overflow-hidden rounded-lg border border-stone-300 text-sm font-medium" role="group" aria-label="Qué pedidos ver">
+            {(["ENTREGADO", "CANCELADO"] as const).map((e) => (
+              <button
+                key={e}
+                type="button"
+                aria-pressed={estado === e}
+                onClick={() => {
+                  setEstado(e);
+                  setPedido({ q, estado: e });
+                }}
+                className={`px-3.5 py-2 ${estado === e ? "bg-stone-900 text-white" : "text-stone-600 hover:bg-stone-50"}`}
+              >
+                {e === "ENTREGADO" ? "Entregados" : "Cancelados"}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className={`hidden gap-3 border-y border-stone-200 bg-stone-50 px-5 py-2 text-[11.5px] font-semibold uppercase tracking-wider text-stone-500 md:grid ${COLUMNAS_HIST}`}>
+        <span>Pedido</span>
+        <span>Cliente</span>
+        <span>Fecha</span>
+        <span>Productos</span>
+        <span>{estado === "ENTREGADO" ? "Pago" : "Motivo"}</span>
+        <span className="text-right">Total</span>
+      </div>
+
+      <div className={cargando ? "opacity-60" : ""}>
+        {datos.error && <p className="px-5 py-4 text-sm text-red-700">{datos.error}</p>}
+        {!datos.error && datos.filas.length === 0 && (
+          <p className="px-5 py-6 text-center text-sm text-stone-400">{q.trim() ? "No hay pedidos con esa búsqueda." : estado === "ENTREGADO" ? "Todavía no hay pedidos entregados." : "No hay pedidos cancelados."}</p>
+        )}
+        {datos.filas.map((f) => {
+          const unidades = f.items.reduce((t, i) => t + (i.hay == null ? i.cantidad : i.hay), 0);
+          return (
+            <button
+              key={f.idPedido}
+              type="button"
+              onClick={() => setAbierto(f)}
+              className={`grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 border-b border-stone-100 px-5 py-3 text-left text-[15px] last:border-b-0 hover:bg-stone-50 ${COLUMNAS_HIST}`}
+            >
+              <span className="font-semibold tabular-nums">#{f.numero}</span>
+              <span className="min-w-0">
+                <span className="block truncate font-semibold text-stone-900">{f.nombre}</span>
+                <span className="block text-[12.5px] text-stone-500">
+                  DNI {dniTapado(f.dni)}
+                  {f.estado === "ENTREGADO" && f.compraN >= 2 ? ` · ${f.compraN}.ª compra` : ""}
+                </span>
+              </span>
+              <span className="text-stone-700">{fechaCorta(f.estado === "ENTREGADO" ? f.entregadoAt : f.canceladoAt ?? f.creado)}</span>
+              <span className="text-stone-700">
+                {unidades} {unidades === 1 ? "producto" : "productos"}
+              </span>
+              <span className="truncate text-stone-700">{f.estado === "ENTREGADO" ? pagoHistorial(f) : f.motivo ?? "Cancelado"}</span>
+              <span className="text-right font-semibold tabular-nums">{pesos(f.estado === "ENTREGADO" ? f.cobrado : f.original)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {datos.filas.length > 0 && (
+        <div className="flex items-center justify-between border-t border-stone-200 px-5 py-3 text-[13px] text-stone-500">
+          <span>
+            Mostrando {datos.filas.length} de {datos.total}
+          </span>
+          {datos.filas.length < datos.total && (
+            <button type="button" disabled={cargando} onClick={verMas} className="rounded-lg border border-stone-300 px-3.5 py-1.5 font-semibold text-stone-800 hover:border-stone-500 disabled:opacity-50">
+              Ver {Math.min(MAS, datos.total - datos.filas.length)} más
+            </button>
+          )}
+        </div>
+      )}
+
+      {abierto && <DetalleHistorial f={abierto} onCerrar={() => setAbierto(null)} />}
+    </section>
+  );
+}
+
+function DetalleHistorial({ f, onCerrar }: { f: FilaHistorial; onCerrar: () => void }) {
+  const entregado = f.estado === "ENTREGADO";
+  const total = entregado ? f.cobrado : f.original;
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-stone-900/40 p-4" onClick={(ev) => ev.target === ev.currentTarget && onCerrar()}>
+      <div role="dialog" aria-modal="true" aria-label={`Pedido #${f.numero}`} className="max-h-[88vh] w-full max-w-[500px] overflow-auto rounded-2xl bg-white shadow-2xl">
+        <div className="flex items-start gap-3 border-b border-stone-100 px-6 py-5">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-[12.5px] font-semibold uppercase tracking-wider text-stone-500">
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${entregado ? "bg-green-600" : "bg-red-600"}`} />
+              {entregado ? `Entregado · ${fechaCorta(f.entregadoAt)}` : `Cancelado · ${fechaCorta(f.canceladoAt ?? f.creado)}`}
+            </p>
+            <h3 className="mt-1.5 text-[21px] font-bold text-stone-900">Pedido #{f.numero}</h3>
+            <p className="text-[14px] text-stone-600">
+              {f.nombre} · DNI {dniTapado(f.dni)} · {entregado ? pagoHistorial(f) : f.motivo ?? "Cancelado"}
+            </p>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-stone-200 text-stone-500 hover:text-stone-900">
+            ✕
+          </button>
+        </div>
+        <div className="px-6 py-4">
+          <p className="mb-2 text-[12px] font-semibold uppercase tracking-wider text-stone-500">{entregado ? "Se llevó" : "Había pedido"}</p>
+          <div className="grid grid-cols-[minmax(0,1fr)_50px_90px] gap-2 border-b border-stone-200 pb-2 text-[12px] font-semibold uppercase tracking-wider text-stone-400">
+            <span>Producto</span>
+            <span className="text-right">Cant.</span>
+            <span className="text-right">Importe</span>
+          </div>
+          {f.items.map((i) => {
+            const cant = entregado ? (i.hay == null ? i.cantidad : i.hay) : i.cantidad;
+            const noHabia = entregado && cant === 0;
+            return (
+              <div key={i.idItem} className="grid grid-cols-[minmax(0,1fr)_50px_90px] items-center gap-2 border-b border-stone-100 py-2.5 text-[15px] last:border-b-0">
+                <span className="min-w-0">
+                  <span className={`block font-medium ${noHabia ? "text-stone-400 line-through" : "text-stone-900"}`}>
+                    {i.nombre}
+                    {i.variante ? ` — ${i.variante}` : ""}
+                  </span>
+                  <span className="text-[12.5px] text-stone-500">
+                    {pesos(i.precioLista)} c/u
+                    {entregado && i.hay != null ? (i.hay === 0 ? " · no había" : ` · faltó ${i.cantidad - i.hay}`) : ""}
+                  </span>
+                </span>
+                <span className="text-right tabular-nums">{cant}</span>
+                <span className="text-right tabular-nums">{pesos(cant * i.precioLista)}</span>
+              </div>
+            );
+          })}
+          <div className="mt-1 flex items-center justify-between border-t border-stone-200 pt-3">
+            <span className="font-semibold text-stone-900">{entregado ? "Total cobrado" : "Total del pedido"}</span>
+            <b className="text-xl tabular-nums">{pesos(total)}</b>
+          </div>
+          {entregado && f.cobrado !== f.totalLista && f.cobrado > 0 && (
+            <p className="mt-1.5 text-[12.5px] text-stone-500">Con el precio en efectivo o con combos, lo cobrado puede ser menos que la suma de la lista.</p>
+          )}
+          {!entregado && f.devolver > 0 && (
+            <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-800">
+              {f.devuelto ? `✓ Se le devolvieron ${pesos(f.devolver)}` : `Había que devolverle ${pesos(f.devolver)}`}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Fondo({ children, onCerrar }: { children: React.ReactNode; onCerrar: () => void }) {
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" onClick={(e) => e.target === e.currentTarget && onCerrar()}>
@@ -545,7 +868,7 @@ function Ventana({
         // Con tarjeta no se confirma a mano: Nave avisa solo cuando el pago entra.
         <p className="w-full rounded-xl bg-amber-50 px-4 py-3 text-center text-sm font-bold text-amber-800">Esperando el pago con tarjeta: se confirma solo</p>
       ) : (
-        <button type="button" disabled={ocupado} onClick={onAceptar} className={`${grande} bg-orange-600 text-white`}>
+        <button type="button" disabled={ocupado} onClick={onAceptar} className={`${grande} bg-amber-600 text-white`}>
           Aceptar
         </button>
       );
@@ -561,16 +884,26 @@ function Ventana({
     );
   if (p.estado === "LISTO")
     accion = (
-      <button type="button" onClick={onEntregar} className={`${grande} bg-neutral-900 text-white`}>
-        Entregar (DNI y palabra secreta)
-      </button>
+      <div className="grid gap-2">
+        <button type="button" onClick={onEntregar} className={`${grande} bg-neutral-900 text-white`}>
+          Entregar (DNI y palabra secreta)
+        </button>
+        {/* Si no lo vino a buscar (28/11): se le escribe con el mensaje ya armado. */}
+        <div className="flex items-center justify-center gap-2 text-[13px] text-stone-500">
+          ¿No lo vino a buscar?
+          <BotonWhatsApp p={p} texto="Avisar por WhatsApp" />
+        </div>
+      </div>
     );
 
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4" onClick={(ev) => ev.target === ev.currentTarget && onCerrar()}>
       <div role="dialog" aria-modal="true" aria-label={`Pedido #${p.numero}`} className="max-h-[88vh] w-full max-w-[560px] overflow-auto rounded-[20px] bg-white pb-3">
-        <div className="flex items-center gap-2 px-4 py-2.5 text-[13px] font-extrabold uppercase tracking-wider text-white" style={{ background: e.fuerte }}>
-          <span className="grid h-[22px] w-[22px] place-items-center rounded-full bg-white text-xs" style={{ color: e.fuerte }}>
+        <div
+          className="flex items-center gap-2 border-b px-4 py-2.5 text-[13px] font-bold uppercase tracking-wider"
+          style={{ background: e.suave, color: e.texto, borderColor: e.borde, borderTop: `4px solid ${e.fuerte}` }}
+        >
+          <span className="grid h-[22px] w-[22px] place-items-center rounded-full text-xs text-white" style={{ background: e.fuerte }}>
             {paso}
           </span>
           {e.titulo}
