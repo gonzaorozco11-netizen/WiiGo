@@ -31,6 +31,7 @@ import {
 import { esMismoCodigo } from "@/lib/codigoBarras";
 import { esDeNocheSegunSol } from "@/lib/clima";
 import { aplicarCombos, partirEnCombos, type Combo } from "@/lib/combos";
+import { elegirSugerencia, type ConfigSugerencias, type Sugerencia } from "@/lib/sugerenciasTotem";
 
 // El cielo (clima, día o noche) cambia despacio: cada 10 minutos alcanza.
 const CIELO_POLL_MS = 10 * 60 * 1000;
@@ -999,6 +1000,43 @@ html, body { margin: 0; padding: 0; height: 100%; background: #fafafa; }
 .sc-total-box-efvo { background: #ecfdf3; border-color: rgba(5,150,105,.35); }
 .sc-total-box-efvo .sc-total-label { color: #047857; }
 
+/* Sugerencias (lib/sugerenciasTotem.ts, Gonzalo 28/11). Sin gap: márgenes. */
+.sc-sug-pista { display: flex; align-items: center; margin-top: 10px; padding: 10px 12px; border-radius: 16px; background: #fef3c7; border: 2px dashed #d97706; }
+.sc-sug-pista-foto { width: 52px; height: 52px; border-radius: 12px; background: #ffffff; margin-right: 12px; flex-shrink: 0; overflow: hidden; }
+.sc-sug-pista-foto img { width: 52px; height: 52px; object-fit: contain; }
+.sc-sug-pista-tx { flex: 1; min-width: 0; font-size: 15px; line-height: 1.3; color: #44403c; }
+.sc-sug-pista-tx b { display: block; font-size: 16px; color: #1c1917; }
+.sc-sug-pista-btn { margin-left: 10px; border: 0; border-radius: 12px; background: #d97706; color: #ffffff; font-weight: 800; font-size: 16px; padding: 10px 16px; }
+.sc-combo-ok { margin-top: 10px; padding: 10px 14px; border-radius: 16px; background: #dcfce7; border: 2px solid #16a34a; color: #166534; font-weight: 800; font-size: 16px; }
+.sc-item-alcanza { color: #b45309; font-weight: 700; }
+.sc-sug-fondo { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 70; background: rgba(28,25,23,.6); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.sc-sug-caja { width: 100%; max-width: 560px; background: #ffffff; border-radius: 28px; padding: 26px 26px 20px; text-align: center; }
+.sc-sug-eti { display: inline-block; border-radius: 999px; padding: 5px 14px; font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; background: #fef3c7; color: #92400e; }
+.sc-sug-titulo { margin: 14px 0 6px; font-size: 28px; font-weight: 800; line-height: 1.15; color: #1c1917; }
+.sc-sug-frase { margin: 0; font-size: 18px; color: #57534e; }
+.sc-sug-fotos { display: flex; justify-content: center; align-items: center; margin: 18px 0 8px; }
+.sc-sug-foto { position: relative; width: 120px; height: 120px; border-radius: 18px; background: #f7f8f4; margin: 0 6px; overflow: hidden; }
+.sc-sug-foto img { width: 120px; height: 120px; object-fit: contain; }
+.sc-sug-foto-grande { width: 200px; height: 200px; }
+.sc-sug-foto-grande img { width: 200px; height: 200px; }
+.sc-sug-foto-falta { border: 3px solid #d97706; background: #fff7ed; }
+.sc-sug-mas { font-size: 22px; font-weight: 800; color: #a8a29e; }
+.sc-sug-nombre { margin: 6px 0 0; font-size: 19px; font-weight: 800; color: #1c1917; }
+.sc-sug-opciones { display: flex; flex-wrap: wrap; justify-content: center; margin: 10px 0 4px; }
+.sc-sug-opcion { border: 2px solid #d6d3d1; background: #ffffff; border-radius: 999px; padding: 9px 16px; margin: 4px; font-size: 16px; font-weight: 700; color: #1c1917; }
+.sc-sug-opcion-on { border-color: #1c1917; background: #1c1917; color: #ffffff; }
+.sc-sug-precios { margin: 12px 0 16px; }
+.sc-sug-precios s { color: #a8a29e; font-size: 20px; margin-right: 12px; }
+.sc-sug-precios strong { font-size: 34px; color: #1c1917; }
+.sc-sug-ahorro { display: inline-block; margin-left: 12px; border-radius: 999px; padding: 4px 12px; background: #dcfce7; color: #166534; font-weight: 800; font-size: 16px; }
+.sc-sug-si { width: 100%; border: 0; border-radius: 20px; background: #3f6b4f; color: #ffffff; font-weight: 800; font-size: 22px; padding: 18px; }
+.sc-sug-si small { display: block; font-weight: 600; font-size: 15px; opacity: .85; margin-top: 2px; }
+.sc-sug-no { width: 100%; border: 0; background: transparent; color: #57534e; font-weight: 700; font-size: 18px; padding: 14px; margin-top: 6px; }
+.sc-alcanza { position: fixed; left: 24px; right: 24px; bottom: 140px; z-index: 60; display: flex; align-items: center; padding: 18px 20px; border-radius: 22px; background: #1c3a2e; color: #ffffff; box-shadow: 0 16px 40px rgba(0,0,0,.3); }
+.sc-alcanza-av { width: 56px; height: 56px; border-radius: 50%; background: #86efac; color: #14532d; font-size: 28px; display: flex; align-items: center; justify-content: center; margin-right: 16px; flex-shrink: 0; }
+.sc-alcanza b { display: block; font-size: 22px; }
+.sc-alcanza span { font-size: 17px; opacity: .9; }
+
 /* El aviso del carrito: aparece mientras carga productos, antes de decidir. */
 .sc-efvo-aviso {
   display: flex;
@@ -1424,9 +1462,12 @@ export default function SelfCheckoutApp({
   montoPideDni,
   version,
   combos: combosIniciales = [],
+  sugerencias = null,
 }: {
   /** La versión publicada cuando se abrió esta página (ver lib/version.ts). */
   version: string;
+  /** Qué ofrecer antes de pagar (lib/sugerenciasServidor.ts). */
+  sugerencias?: ConfigSugerencias | null;
   /** Combos activos (lib/combos.ts): bajan solos si están sus productos. */
   combos?: Combo[];
   local: Local;
@@ -1710,6 +1751,15 @@ export default function SelfCheckoutApp({
   }, [clima]);
 
   const [carrito, setCarrito] = useState<Record<string, number>>({});
+  // Sugerencias (lib/sugerenciasTotem.ts): una sola vez por compra, al tocar «Ir a pagar».
+  const [sugOfrecida, setSugOfrecida] = useState(false);
+  const [modalSug, setModalSug] = useState<Sugerencia | null>(null);
+  const [opcionSug, setOpcionSug] = useState<string | null>(null);
+  // Lo que sumó por la sugerencia y le alcanza el operativo (por variante).
+  const [alcanzar, setAlcanzar] = useState<Record<string, true>>({});
+  const [avisoAlcanza, setAvisoAlcanza] = useState<string | null>(null);
+  // Rota el impulso entre compras (cambia en cada «volver a empezar»).
+  const [semillaSug, setSemillaSug] = useState(0);
   const [dni, setDni] = useState("");
   // DNI para la factura. Solo se pide cuando la compra supera el monto a
   // partir del cual ARCA obliga a identificar al comprador, y solo si el
@@ -1936,6 +1986,115 @@ export default function SelfCheckoutApp({
     [itemsCarrito, combos]
   );
   const combosAhora = medioPagoElegido === "EFECTIVO" ? combosEfvo : combosLista;
+
+  // La variante con stock de cada producto (para sumar lo sugerido).
+  const varianteConStock = useMemo(() => {
+    const m = new Map<string, Item>();
+    for (const i of items) {
+      if (i.cantidadDisponible <= 0) continue;
+      const ya = m.get(i.producto.id_producto);
+      if (!ya || i.cantidadDisponible > ya.cantidadDisponible) m.set(i.producto.id_producto, i);
+    }
+    return m;
+  }, [items]);
+  const sugerencia = useMemo<Sugerencia | null>(() => {
+    const lineas = itemsCarrito.map((i) => ({
+      idProducto: i.producto.id_producto,
+      idSubcategoria: i.producto.id_subcategoria ?? null,
+      idMarca: i.producto.id_marca ?? null,
+      nombre: i.producto.nombre,
+      cantidad: i.cantidad,
+      precio: i.precio,
+    }));
+    const yaEnCombo = new Set<string>();
+    for (const p of combosLista.porciones) {
+      const it = itemPorVariante.get(p.clave);
+      if (it) yaEnCombo.add(it.producto.id_producto);
+    }
+    return elegirSugerencia(
+      lineas,
+      combos,
+      sugerencias,
+      { precioDe: (id) => varianteConStock.get(id)?.precio ?? 0, hayStock: (id) => varianteConStock.has(id) },
+      yaEnCombo,
+      semillaSug
+    );
+  }, [itemsCarrito, combos, sugerencias, varianteConStock, combosLista, itemPorVariante, semillaSug]);
+
+  /** Anota la sugerencia (sql/sugerencias-totem.sql). Si falla, no pasa nada. */
+  function registrarSugerencia(s: Sugerencia, idProducto: string, aceptada: boolean) {
+    fetch("/api/self-checkout/sugerencia", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ local: local.id_local, tipo: s.tipo, producto: idProducto, aceptada, total: subtotalLista }),
+    }).catch(() => {});
+  }
+  function abrirSugerencia(s: Sugerencia) {
+    setSugOfrecida(true);
+    setModalSug(s);
+    setOpcionSug(s.opciones[0] ?? null);
+  }
+  /** «Ir a pagar»: la primera vez, si hay algo para ofrecer, antes se ofrece. */
+  function irAPagar() {
+    if (sugerencia && !sugOfrecida) {
+      abrirSugerencia(sugerencia);
+      return;
+    }
+    setPaso("identificar");
+  }
+  /** Un pitido corto para que el operativo mire el tótem (el toque del cliente lo habilita). */
+  function sonarAviso() {
+    try {
+      const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      const ctx = new Ctx();
+      const osc = ctx.createOscillator();
+      const vol = ctx.createGain();
+      osc.connect(vol);
+      vol.connect(ctx.destination);
+      vol.gain.value = 0.18;
+      osc.frequency.value = 880;
+      osc.start();
+      setTimeout(() => (osc.frequency.value = 1320), 160);
+      setTimeout(() => {
+        osc.stop();
+        ctx.close().catch(() => {});
+      }, 380);
+    } catch {
+      // sin sonido no pasa nada
+    }
+  }
+  function aceptarSugerencia() {
+    const s = modalSug;
+    const id = opcionSug ?? s?.opciones[0];
+    const item = id ? varianteConStock.get(id) : undefined;
+    setModalSug(null);
+    if (!s || !id || !item) return;
+    const idVariante = item.variante.id_variante;
+    setCarrito((prev) => ({ ...prev, [idVariante]: (prev[idVariante] ?? 0) + 1 }));
+    setAlcanzar((prev) => ({ ...prev, [idVariante]: true }));
+    registrarSugerencia(s, id, true);
+    sonarAviso();
+    setAvisoAlcanza("Te lo alcanzamos al tótem");
+    fetch(`/api/self-checkout/sugerencia?local=${encodeURIComponent(local.id_local)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { nombre?: string | null } | null) => {
+        if (j?.nombre) setAvisoAlcanza(`${j.nombre} te lo alcanza`);
+      })
+      .catch(() => {});
+  }
+  function rechazarSugerencia() {
+    const s = modalSug;
+    setModalSug(null);
+    if (s) registrarSugerencia(s, opcionSug ?? s.opciones[0], false);
+    setPaso("identificar");
+  }
+  // El cartel de «te lo alcanza» se va solo.
+  useEffect(() => {
+    if (!avisoAlcanza) return;
+    const t = setTimeout(() => setAvisoAlcanza(null), 9000);
+    return () => clearTimeout(t);
+  }, [avisoAlcanza]);
   const subtotalLista = itemsCarrito.reduce((acc, i) => acc + i.precio * i.cantidad, 0) - combosLista.descuento;
   const subtotalEfvo = itemsCarrito.reduce((acc, i) => acc + i.precioEfectivo * i.cantidad, 0) - combosEfvo.descuento;
   const ahorroEfectivo = Math.max(subtotalLista - subtotalEfvo, 0);
@@ -2276,6 +2435,11 @@ export default function SelfCheckoutApp({
 
   function volverAEmpezar() {
     setCarrito({});
+    setSugOfrecida(false);
+    setModalSug(null);
+    setAlcanzar({});
+    setAvisoAlcanza(null);
+    setSemillaSug((n) => n + 1);
     setDni("");
     setCodigoProfesional("");
     setPedido(null);
@@ -2732,6 +2896,7 @@ export default function SelfCheckoutApp({
                         {i.precioEfectivo < i.precio && (
                           <span className="sc-item-efvo"> · en efectivo ${formatearMonto(i.precioEfectivo)}</span>
                         )}
+                        {alcanzar[i.variante.id_variante] && <span className="sc-item-alcanza"> · te lo alcanzamos</span>}
                       </p>
                     </div>
                     <div className="sc-item-cant">
@@ -2749,6 +2914,30 @@ export default function SelfCheckoutApp({
                     <p className="sc-item-total">${formatearMonto(i.precio * i.cantidad)}</p>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* Combos: el que ya armó, y el que le falta uno (sin interrumpir: «Ver» abre la oferta). */}
+            {combosLista.aplicados.map((a) => (
+              <div key={a.combo.id} className="sc-combo-ok">
+                🎉 ¡Armaste el {a.combo.nombre}!{a.descuento >= 500 ? ` Ahorrás $${formatearMonto(a.descuento)}` : ""}
+              </div>
+            ))}
+            {sugerencia && sugerencia.tipo === "COMBO" && (
+              <div className="sc-sug-pista">
+                <div className="sc-sug-pista-foto">
+                  {varianteConStock.get(sugerencia.opciones[0])?.producto.imagen && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={varianteConStock.get(sugerencia.opciones[0])?.producto.imagen ?? ""} alt="" />
+                  )}
+                </div>
+                <div className="sc-sug-pista-tx">
+                  <b>{sugerencia.titulo}</b>
+                  {sugerencia.frase}
+                </div>
+                <button type="button" className="sc-sug-pista-btn" onClick={() => abrirSugerencia(sugerencia)}>
+                  Ver
+                </button>
               </div>
             )}
 
@@ -2776,11 +2965,84 @@ export default function SelfCheckoutApp({
                 <p className="sc-footer-label">Total</p>
                 <p className="sc-footer-total">${formatearMonto(subtotalLista)}</p>
               </div>
-              <button onClick={() => setPaso("identificar")} disabled={itemsCarrito.length === 0} className="sc-btn-primary">
+              <button onClick={irAPagar} disabled={itemsCarrito.length === 0} className="sc-btn-primary">
                 Ir a pagar →
               </button>
             </div>
           </div>
+
+          {/* La oferta antes de pagar: una sola vez por compra. */}
+          {modalSug && (
+            <div className="sc-sug-fondo">
+              <div className="sc-sug-caja" role="dialog" aria-modal="true">
+                <span className="sc-sug-eti">{modalSug.tipo === "COMBO" ? "Antes de pagar" : modalSug.tipo === "COMPLEMENTO" ? modalSug.frase : "Antes de pagar"}</span>
+                <h2 className="sc-sug-titulo">{modalSug.titulo}</h2>
+                {modalSug.tipo !== "COMPLEMENTO" && modalSug.frase && <p className="sc-sug-frase">{modalSug.frase}</p>}
+                <div className="sc-sug-fotos">
+                  {(() => {
+                    const it = varianteConStock.get(opcionSug ?? modalSug.opciones[0]);
+                    return (
+                      <div className={`sc-sug-foto sc-sug-foto-grande${modalSug.tipo === "COMBO" ? " sc-sug-foto-falta" : ""}`}>
+                        {it?.producto.imagen && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={it.producto.imagen} alt="" />
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+                <p className="sc-sug-nombre">{varianteConStock.get(opcionSug ?? modalSug.opciones[0])?.producto.nombre}</p>
+                {modalSug.opciones.length > 1 && (
+                  <div className="sc-sug-opciones">
+                    {modalSug.opciones.slice(0, 5).map((id) => {
+                      const nombre = varianteConStock.get(id)?.producto.nombre ?? "";
+                      const comun = modalSug.opciones
+                        .map((o) => varianteConStock.get(o)?.producto.nombre ?? "")
+                        .reduce((a, b) => {
+                          let k = 0;
+                          while (k < a.length && k < b.length && a[k] === b[k]) k++;
+                          return a.slice(0, k);
+                        });
+                      const corto = nombre.slice(comun.length).replace(/\s*x?\d+\s*(g|gr|kg|ml|l|lt)\.?$/i, "").trim() || nombre;
+                      return (
+                        <button key={id} type="button" onClick={() => setOpcionSug(id)} className={`sc-sug-opcion${(opcionSug ?? modalSug.opciones[0]) === id ? " sc-sug-opcion-on" : ""}`}>
+                          {corto}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="sc-sug-precios">
+                  {modalSug.combo ? (
+                    <>
+                      <s>${formatearMonto(modalSug.combo.suelto)}</s>
+                      <strong>${formatearMonto(modalSug.combo.enCombo)}</strong>
+                      {modalSug.combo.ahorro >= 500 && <span className="sc-sug-ahorro">Ahorrás ${formatearMonto(modalSug.combo.ahorro)}</span>}
+                    </>
+                  ) : (
+                    <strong>${formatearMonto(varianteConStock.get(opcionSug ?? modalSug.opciones[0])?.precio ?? 0)}</strong>
+                  )}
+                </div>
+                <button type="button" className="sc-sug-si" onClick={aceptarSugerencia}>
+                  Sí, sumalo
+                  <small>Te lo alcanzamos al tótem</small>
+                </button>
+                <button type="button" className="sc-sug-no" onClick={rechazarSugerencia}>
+                  No, gracias, ir a pagar
+                </button>
+              </div>
+            </div>
+          )}
+
+          {avisoAlcanza && (
+            <div className="sc-alcanza" role="status">
+              <div className="sc-alcanza-av">🙋</div>
+              <div>
+                <b>¡Listo! {avisoAlcanza}</b>
+                <span>Podés seguir con el pago mientras tanto.</span>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

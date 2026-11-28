@@ -16,6 +16,7 @@ import SelfCheckoutApp from "@/components/SelfCheckoutApp";
 import { traerCombos } from "@/lib/combosServidor";
 import { versionActual } from "@/lib/version";
 import { cargarMarcasFabrica, nombresConMarca } from "@/lib/marcaFabrica";
+import { cargarSugerenciasTotem } from "@/lib/sugerenciasServidor";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export default async function SelfCheckoutPage({ params }: { params: Promise<{ i
   // de ingreso y el contacto de cada marca — las condiciones comerciales de los
   // contratos. Todo eso se quedaba en el HTML, al alcance de un cliente o de la
   // competencia.
-  const [productosRes, variantesRes, marcasRes, stockRes, marcasFabrica, combos] = await Promise.all([
+  const [productosRes, variantesRes, marcasRes, stockRes, marcasFabrica, combos, sugerencias] = await Promise.all([
     // Sin precio todavía (lo pone la marca y lo aprueba WiiGo) no se muestra.
     supabase.from("productos").select(COLUMNAS_PRODUCTO_PUBLICO).eq("estado", "ACTIVO").gt("precio_venta", 0),
     supabase.from("variantes_producto").select(COLUMNAS_VARIANTE_TOTEM).eq("estado", "ACTIVO"),
@@ -48,6 +49,8 @@ export default async function SelfCheckoutPage({ params }: { params: Promise<{ i
     cargarMarcasFabrica(supabase).catch(() => new Map<string, string>()),
     // Combos: bajan solos en el carrito (lib/combos.ts). Solo nombres, precios y productos: nada interno.
     traerCombos(supabase),
+    // Qué ofrecer antes de pagar (lib/sugerenciasTotem.ts): complementos, impulso y lo que se compra junto.
+    cargarSugerenciasTotem(supabase),
   ]);
 
   // Si esta consulta falla y no se avisa, la pantalla queda con stock vacío
@@ -85,6 +88,7 @@ export default async function SelfCheckoutPage({ params }: { params: Promise<{ i
       clima={cielo.clima}
       esDeNoche={cielo.esDeNoche}
       combos={combos}
+      sugerencias={sugerencias}
     />
   );
 }
