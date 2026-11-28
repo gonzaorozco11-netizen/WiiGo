@@ -28,6 +28,7 @@ import { CarruselProfesional, ModosAtencion, NumerosProfesional, OpinionesPacien
 import IconoRed, { colorDeRed } from "@/components/IconoRed";
 import type { ClaveRed } from "@/lib/redesProfesional";
 import type { Combo } from "@/lib/combos";
+import MundoAsesor, { productosDelMundo } from "@/components/MundoAsesor";
 
 /** Black Friday de los combos: hasta el lunes 30/11 inclusive (martes 1/12, 0 h de Argentina). */
 const FIN_BLACK_FRIDAY = Date.parse("2026-12-01T03:00:00Z");
@@ -65,7 +66,7 @@ function listaOpciones(opciones: string[], o: string): string {
   return opciones.length < 2 ? opciones.join("") : `${opciones.slice(0, -1).join(", ")} ${o} ${opciones[opciones.length - 1]}`;
 }
 
-type Pantalla = "home" | "objetivo" | "resultado" | "marcas" | "ofertas" | "combos" | "profesionales" | "fichaProfesional" | "conoceme" | "reservarTurno";
+type Pantalla = "home" | "objetivo" | "resultado" | "marcas" | "ofertas" | "combos" | "mundo" | "profesionales" | "fichaProfesional" | "conoceme" | "reservarTurno";
 
 // Una red de la profesional, lista para mostrar: el usuario y el QR en SVG
 // (se arma en el servidor; ver app/asesor/[idLocal]/page.tsx).
@@ -142,6 +143,7 @@ const TEMAS: Record<string, Tema> = {
   resultado: TEMA_PRODUCTOS,
   marcas: TEMA_PRODUCTOS,
   ofertas: TEMA_PRODUCTOS,
+  mundo: TEMA_PRODUCTOS,
   profesionales: { fondo: "#e9f1f2", acento: "#2d585b", barra: "#16262b", barraAcento: "#8fc9cf" },
   fichaProfesional: { fondo: "#e9f1f2", acento: "#2d585b", barra: "#16262b", barraAcento: "#8fc9cf" },
   conoceme: { fondo: "#e9f1f2", acento: "#2d585b", barra: "#16262b", barraAcento: "#8fc9cf" },
@@ -1109,6 +1111,9 @@ export default function AsesorApp({
 
   const t = (key: keyof (typeof HOME_I18N)["es"]) => HOME_I18N[idioma][key];
   const tr = (base: string, en: string | null | undefined, pt: string | null | undefined) => traducir(idioma, base, en, pt);
+  // «Del mundo» (28/11): los productos con su origen en la ficha, por lugar. Con menos de 2 lugares no se muestra.
+  const delMundo = useMemo(() => productosDelMundo(productos, fichaPorProducto), [productos, fichaPorProducto]);
+  const hayMundo = delMundo.claves.length >= 2;
   const [idleWarning, setIdleWarning] = useState(false);
   const [idleCountdown, setIdleCountdown] = useState(IDLE_COUNTDOWN_S);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1519,6 +1524,10 @@ export default function AsesorApp({
     setPantalla("combos");
   }
 
+  function irAlMundo() {
+    setPantalla("mundo");
+  }
+
   function toggleMarca(id: string) {
     setSubcategoriaId(null);
     setMarcaId((actual) => (actual === id ? null : id));
@@ -1786,6 +1795,10 @@ export default function AsesorApp({
           backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
           transition: none !important;
         }
+        .asesor-minitierra { animation: asesorGirar 24s linear infinite; }
+        @keyframes asesorGirar { from { background-position: 0 0, 0 0; } to { background-position: 0 0, -92px 0; } }
+        .asesor-liviano .asesor-minitierra { animation: none; }
+        @media (prefers-reduced-motion: reduce) { .asesor-minitierra { animation: none; } }
       `}</style>
 
       {/* Volver e Inicio quedan a la izquierda (ver Navbar), así este lado
@@ -2085,37 +2098,91 @@ export default function AsesorApp({
                   </span>
                 </button>
 
-                {/* Combos de las marcas (16/11): el descuento lo hace la caja sola al llevarlos juntos. */}
-                {combosVisibles.length > 0 && (
-                  <button
-                    onClick={irACombos}
-                    className="rounded-[24px] px-5 py-4 text-left flex items-center transition-transform active:scale-[.98]"
-                    style={{ background: "#fff1e6", color: "#7a3410", border: "1.5px dashed #f0b48d" }}
-                  >
-                    <span className="w-12 h-12 rounded-2xl grid place-items-center shrink-0 mr-4 text-[26px]" style={{ background: "#ffe0c9" }} aria-hidden>
-                      🎁
-                    </span>
-                    <span className="flex-1 min-w-0">
-                      <span className={`${titular.className} block font-extrabold text-[20px] xl:text-[23px] leading-tight`}>
-                        Combos
-                        {blackFriday && (
-                          <span className="ml-2 align-middle rounded-full px-2.5 py-0.5 text-[12px] font-extrabold tracking-[.04em]" style={{ background: "#111", color: "#ff9a4d" }}>
-                            BLACK FRIDAY
+                {/* Combos de las marcas (16/11) y, al lado, «Del mundo» (28/11): cada uno
+                    media columna, así el inicio sigue entrando en la pantalla de 1280 × 720. */}
+                {(combosVisibles.length > 0 || hayMundo) && (
+                  <div className={combosVisibles.length > 0 && hayMundo ? "grid grid-cols-2 gap-3" : "grid"}>
+                    {combosVisibles.length > 0 && (
+                      <button
+                        onClick={irACombos}
+                        className={`rounded-[24px] ${hayMundo ? "px-3.5 py-3" : "px-5 py-4"} text-left flex items-center min-w-0 transition-transform active:scale-[.98]`}
+                        style={{ background: "#fff1e6", color: "#7a3410", border: "1.5px dashed #f0b48d" }}
+                      >
+                        <span
+                          className={`${hayMundo ? "w-10 h-10 mr-2.5 text-[21px]" : "w-12 h-12 mr-4 text-[26px]"} rounded-2xl grid place-items-center shrink-0`}
+                          style={{ background: "#ffe0c9" }}
+                          aria-hidden
+                        >
+                          🎁
+                        </span>
+                        <span className="flex-1 min-w-0">
+                          <span className={`${titular.className} block font-extrabold ${hayMundo ? "text-[19px]" : "text-[20px] xl:text-[23px]"} leading-tight`}>
+                            Combos
+                            {blackFriday && (
+                              <span
+                                className={`ml-1.5 align-middle rounded-full ${hayMundo ? "px-1.5 text-[9.5px]" : "px-2.5 text-[12px]"} py-0.5 font-extrabold tracking-[.04em] whitespace-nowrap`}
+                                style={{ background: "#111", color: "#ff9a4d" }}
+                              >
+                                BLACK FRIDAY
+                              </span>
+                            )}
+                          </span>
+                          <span className={`block ${hayMundo ? "text-[12.5px]" : "text-[14px]"} font-semibold opacity-90`}>
+                            {hayMundo
+                              ? idioma === "en"
+                                ? `${combosVisibles.length} at a special price`
+                                : idioma === "pt"
+                                  ? `${combosVisibles.length} com preço especial`
+                                  : `${combosVisibles.length} con precio especial`
+                              : idioma === "en"
+                                ? `${combosVisibles.length} bundle${combosVisibles.length === 1 ? "" : "s"} at a special price`
+                                : idioma === "pt"
+                                  ? `${combosVisibles.length} combo${combosVisibles.length === 1 ? "" : "s"} com preço especial`
+                                  : `${combosVisibles.length} combo${combosVisibles.length === 1 ? "" : "s"} con precio especial`}
+                          </span>
+                        </span>
+                        {!hayMundo && (
+                          <span className="text-[26px] font-bold ml-3" aria-hidden>
+                            →
                           </span>
                         )}
-                      </span>
-                      <span className="block text-[14px] font-semibold opacity-90">
-                        {idioma === "en"
-                          ? `${combosVisibles.length} bundle${combosVisibles.length === 1 ? "" : "s"} at a special price`
-                          : idioma === "pt"
-                            ? `${combosVisibles.length} combo${combosVisibles.length === 1 ? "" : "s"} com preço especial`
-                            : `${combosVisibles.length} combo${combosVisibles.length === 1 ? "" : "s"} con precio especial`}
-                      </span>
-                    </span>
-                    <span className="text-[26px] font-bold ml-3" aria-hidden>
-                      →
-                    </span>
-                  </button>
+                      </button>
+                    )}
+                    {hayMundo && (
+                      <button
+                        onClick={irAlMundo}
+                        className="relative overflow-hidden rounded-[24px] px-3.5 py-3 text-left flex items-center min-w-0 transition-transform active:scale-[.98]"
+                        style={{ background: "radial-gradient(ellipse at 20% 40%,#15263b 0%,#05080d 75%)", color: "#e8eef5", boxShadow: "0 16px 30px -18px rgba(5,8,13,.9)" }}
+                      >
+                        {/* La Tierra corriendo dentro de un círculo: casi nada para la placa. */}
+                        <span
+                          className="asesor-minitierra relative w-[46px] h-[46px] rounded-full shrink-0 mr-3"
+                          style={{
+                            backgroundImage:
+                              "radial-gradient(circle at 35% 35%, rgba(255,255,255,0) 45%, rgba(0,0,0,.75) 100%), url(/tienda/img/tierra-liviana.jpg)",
+                            backgroundSize: "auto 100%, auto 100%",
+                            backgroundRepeat: "no-repeat, repeat-x",
+                          }}
+                          aria-hidden
+                        />
+                        <span className="flex-1 min-w-0">
+                          <span className={`${titular.className} block font-extrabold text-[19px] leading-tight`}>
+                            {idioma === "en" ? "Around the world" : idioma === "pt" ? "Do mundo" : "Del mundo"}
+                          </span>
+                          <span className="block text-[12px] font-semibold" style={{ color: "#b9c6d6" }}>
+                            {idioma === "en"
+                              ? `${delMundo.total} products · ${delMundo.claves.length} places`
+                              : idioma === "pt"
+                                ? `${delMundo.total} produtos · ${delMundo.claves.length} lugares`
+                                : `${delMundo.total} productos · ${delMundo.claves.length} lugares`}
+                          </span>
+                        </span>
+                        <span className="absolute top-1.5 right-2 rounded-full px-1.5 py-[1px] text-[9px] font-extrabold tracking-[.08em]" style={{ background: "#e8743b", color: "#2a1406" }}>
+                          {idioma === "en" ? "NEW" : idioma === "pt" ? "NOVO" : "NUEVO"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {/* Solo cuando hay alguna oferta cargada. */}
@@ -2442,6 +2509,26 @@ export default function AsesorApp({
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Del mundo (28/11): el planeta de la tienda; cada producto abre su ficha (y de ahí, dónde está). */}
+      {pantalla === "mundo" && (
+        <div className="flex-1 flex flex-col min-h-0">
+          <Navbar onVolver={volverAInicio} onInicio={volverAInicio} idioma={idioma} />
+          <MundoAsesor
+            productos={productos}
+            fichaPorProducto={fichaPorProducto}
+            idioma={idioma}
+            liviano={liviano}
+            agotados={agotados}
+            textoSinStock={textoSinStock}
+            claseTitular={titular.className}
+            nombreDe={(p) => tr(p.nombre, p.nombre_en, p.nombre_pt)}
+            marcaDe={(p) => marcaPorId[p.id_marca]?.nombre ?? ""}
+            precioDe={(p) => <PrecioTarjeta producto={p} />}
+            onAbrir={setProductoAbierto}
+          />
         </div>
       )}
 
