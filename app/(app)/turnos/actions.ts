@@ -154,6 +154,8 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
   // El vuelto que quedó en la cuenta del cliente (lib/saldoFavor.ts): entró al
   // cajón y se quedó ahí, pero no es venta: es plata de clientes (28/11).
   let totalVueltoGuardado = 0;
+  // El vuelto que el cliente dejó (turistas sin cambio, 28/11): también quedó en el cajón.
+  let totalVueltoDejado = 0;
   let totalMercadoPago = 0;
   let totalPosnetDebito = 0;
   let totalPosnetCredito = 0;
@@ -167,6 +169,7 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
       totalEfectivo += v.total ?? 0;
       totalRecibidoEfectivo += v.total_cobrado ?? v.total ?? 0;
       totalVueltoGuardado += Number(v.vuelto_guardado ?? 0) || 0;
+      totalVueltoDejado += Number(v.vuelto_dejado ?? 0) || 0;
     } else if (v.medio_pago === "POSNET") {
       // Una anulada se anula también en el aparato: no entra al cierre de lote.
       if (v.estado !== "PAGADA") continue;
@@ -237,8 +240,9 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
     totalPosnetCredito,
     cantidadPosnetDebito,
     cantidadPosnetCredito,
-    totalVueltoEntregado: totalRecibidoEfectivo - totalEfectivo - totalVueltoGuardado,
+    totalVueltoEntregado: totalRecibidoEfectivo - totalEfectivo - totalVueltoGuardado - totalVueltoDejado,
     totalVueltoGuardado,
+    totalVueltoDejado,
     totalGastosEfectivo,
     totalPagosProveedorEfectivo,
     totalDevolucionesEfectivo,
@@ -268,7 +272,8 @@ export async function resumenTurnoAbierto(idTurno: string) {
     efectivoEsperado:
       turno.monto_inicial_efectivo +
       resumen.totalEfectivo +
-      resumen.totalVueltoGuardado -
+      resumen.totalVueltoGuardado +
+      resumen.totalVueltoDejado -
       resumen.totalGastosEfectivo -
       resumen.totalPagosProveedorEfectivo -
       resumen.totalDevolucionesEfectivo,
@@ -331,7 +336,8 @@ export async function cerrarTurno(
     const efectivoEsperado =
       turno.monto_inicial_efectivo +
       resumen.totalEfectivo +
-      resumen.totalVueltoGuardado -
+      resumen.totalVueltoGuardado +
+      resumen.totalVueltoDejado -
       resumen.totalGastosEfectivo -
       resumen.totalPagosProveedorEfectivo -
       resumen.totalDevolucionesEfectivo;

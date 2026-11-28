@@ -163,6 +163,14 @@ export default function ArqueoCaja({
               <b>+{pesos(resumen.totalVueltoGuardado ?? 0)}</b>
             </div>
           )}
+          {(resumen.totalVueltoDejado ?? 0) > 0 && (
+            <div className={fila}>
+              <span>
+                Vuelto que dejaron clientes <span className="text-neutral-400">(no había cambio y no lo quisieron)</span>
+              </span>
+              <b>+{pesos(resumen.totalVueltoDejado ?? 0)}</b>
+            </div>
+          )}
           <div className={`${fila} text-neutral-400`}>
             <span>Mercado Pago (no entra a la caja)</span>
             <span>{pesos(resumen.totalMercadoPago)}</span>

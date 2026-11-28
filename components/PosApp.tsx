@@ -217,6 +217,8 @@ export default function PosApp({
     vuelto: number;
     /** El vuelto que quedó en la cuenta del cliente (28/11). */
     vueltoGuardado?: number;
+    /** El vuelto que el cliente dejó, sin cuenta (28/11). */
+    vueltoDejado?: number;
     /** El saldo a favor que se usó para pagar. */
     saldoUsado?: number;
     puntosGenerados: number;
@@ -228,6 +230,8 @@ export default function PosApp({
   const [usarSaldo, setUsarSaldo] = useState(true);
   const [modoVuelto, setModoVuelto] = useState<"EFECTIVO" | "SUGERIDO" | "OTRO">("EFECTIVO");
   const [otroEfectivo, setOtroEfectivo] = useState("");
+  // Lo que no se le da en mano: a su cuenta, o «lo deja» (turistas, sin DNI, 28/11).
+  const [destinoResto, setDestinoResto] = useState<"CUENTA" | "DEJA" | null>(null);
   const [pedidoMp, setPedidoMp] = useState<{ idVenta: string; numero: number; total: number; qrImagen?: string } | null>(null);
   const [cancelandoMp, setCancelandoMp] = useState(false);
   const [clienteEncontrado, setClienteEncontrado] = useState<Awaited<ReturnType<typeof buscarClientePorDni>>>(null);
@@ -472,16 +476,28 @@ export default function PosApp({
   // Sin cambio: cuánto del vuelto va a su cuenta. Nunca solo: lo elige el cajero con el «sí» del cliente.
   const sugerenciaVuelto = sugerirVuelto(vueltoPrevio);
   const otroEfectivoNum = Math.round(Number(otroEfectivo.replace(/[^\d]/g, "")) || 0);
-  const vueltoAGuardar =
-    medioPago !== "EFECTIVO" || vueltoPrevio <= 0 || !clienteEncontrado
+  // Lo que no se le da en mano: a su cuenta (con DNI) o «lo deja» (sin DNI, 28/11).
+  const restoVuelto =
+    medioPago !== "EFECTIVO" || vueltoPrevio <= 0
       ? 0
       : modoVuelto === "SUGERIDO"
         ? sugerenciaVuelto.guardar
         : modoVuelto === "OTRO"
           ? Math.max(0, Math.round(vueltoPrevio) - otroEfectivoNum)
           : 0;
+  const destinoVuelto = destinoResto === "CUENTA" && !clienteEncontrado ? null : (destinoResto ?? (clienteEncontrado ? "CUENTA" : null));
+  const vueltoAGuardar = destinoVuelto === "CUENTA" ? restoVuelto : 0;
+  const vueltoDejado = destinoVuelto === "DEJA" ? restoVuelto : 0;
   const vueltoGuardadoInvalido =
-    vueltoAGuardar > TOPE_VUELTO_GUARDADO ? `A su cuenta van hasta $${formatearMonto(TOPE_VUELTO_GUARDADO)}: dale más en efectivo.` : modoVuelto === "OTRO" && otroEfectivoNum > Math.round(vueltoPrevio) ? "Le estás dando más que el vuelto." : null;
+    modoVuelto === "OTRO" && otroEfectivoNum > Math.round(vueltoPrevio)
+      ? "Le estás dando más que el vuelto."
+      : restoVuelto > 0 && !destinoVuelto
+        ? clienteEncontrado
+          ? `Elegí qué pasa con los $${formatearMonto(restoVuelto)}: a su cuenta o los deja.`
+          : `Sin DNI no puede ir a su cuenta: cargá su DNI arriba, o tocá «Los deja».`
+        : vueltoAGuardar > TOPE_VUELTO_GUARDADO
+          ? `A su cuenta van hasta $${formatearMonto(TOPE_VUELTO_GUARDADO)}: dale más en efectivo.`
+          : null;
 
   // Cuánto puede cubrir el cliente con sus puntos WiiGo sobre lo que queda
   // por pagar después del descuento de referido/canje de profesional — solo
@@ -553,6 +569,7 @@ export default function PosApp({
     setUsarSaldo(true);
     setModoVuelto("EFECTIVO");
     setOtroEfectivo("");
+    setDestinoResto(null);
   }
 
   const esMercadoPago = medioPago === "MERCADO_PAGO";
@@ -616,7 +633,7 @@ export default function PosApp({
           : undefined,
       // Con un pedido no se vuelven a aplicar los combos: sus precios ya vienen del pedido.
       Boolean(pedidoActivo),
-      { usar: usarSaldo && saldoDisponible > 0, guardarVuelto: vueltoAGuardar }
+      { usar: usarSaldo && saldoDisponible > 0, guardarVuelto: vueltoAGuardar, dejaVuelto: vueltoDejado }
     )
       .then((r) => {
         if (r.error) setError(r.error);
@@ -879,6 +896,13 @@ export default function PosApp({
                 {clienteEncontrado?.nombre ?? "su cuenta"}
                 <span className="block text-xs font-semibold text-neutral-600">Ya están en su cuenta: se le descuentan en la próxima compra.</span>
               </p>
+            </>
+          ) : (resultado.vueltoDejado ?? 0) > 0 ? (
+            <>
+              <p className="text-2xl text-emerald-700 font-black mt-2">
+                {resultado.vuelto > 0 ? `Dale $${formatearMonto(resultado.vuelto)}` : "No le des vuelto"}
+              </p>
+              <p className="text-sm font-semibold text-neutral-600 mt-1">Los ${formatearMonto(resultado.vueltoDejado ?? 0)} los dejó: quedan en la caja.</p>
             </>
           ) : (
             resultado.vuelto > 0 && <p className="text-sm text-emerald-600 font-semibold">Vuelto: ${formatearMonto(resultado.vuelto)}</p>
@@ -1440,10 +1464,7 @@ export default function PosApp({
               </span>
             </div>
             {/* Sin cambio (28/11): lo suelto del vuelto queda en su cuenta. Solo con su «sí» y su DNI. */}
-            {vueltoPrevio > 0 && !clienteEncontrado && (
-              <p className="text-xs text-neutral-500 mt-2">¿No tenés cambio? Cargá su DNI arriba y el vuelto puede quedar en su cuenta.</p>
-            )}
-            {vueltoPrevio > 0 && clienteEncontrado && (
+            {vueltoPrevio > 0 && (
               <div className="mt-3 border-t border-dashed border-neutral-200 pt-3">
                 <p className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-2">¿Cómo le das los ${formatearMonto(vueltoPrevio)}?</p>
                 <div className="space-y-1.5">
@@ -1463,10 +1484,10 @@ export default function PosApp({
                     >
                       <b>
                         {sugerenciaVuelto.efectivo > 0
-                          ? `$${formatearMonto(sugerenciaVuelto.efectivo)} en efectivo + $${formatearMonto(sugerenciaVuelto.guardar)} a su cuenta`
-                          : `Los $${formatearMonto(sugerenciaVuelto.guardar)} a su cuenta`}
+                          ? `$${formatearMonto(sugerenciaVuelto.efectivo)} en efectivo (y $${formatearMonto(sugerenciaVuelto.guardar)} sin cambio)`
+                          : `Sin vuelto en efectivo ($${formatearMonto(sugerenciaVuelto.guardar)} sin cambio)`}
                       </b>
-                      <span className={`block text-xs ${modoVuelto === "SUGERIDO" ? "text-[#b6bca2]" : "text-neutral-500"}`}>Lo suelto queda guardado para su próxima compra</span>
+                      <span className={`block text-xs ${modoVuelto === "SUGERIDO" ? "text-[#b6bca2]" : "text-neutral-500"}`}>Lo suelto va a su cuenta o lo deja</span>
                     </button>
                   )}
                   <div
@@ -1475,7 +1496,7 @@ export default function PosApp({
                   >
                     <span>
                       <b>Otro monto</b>
-                      <span className="block text-xs text-neutral-500">¿Cuánto le das en efectivo? El resto va a su cuenta.</span>
+                      <span className="block text-xs text-neutral-500">¿Cuánto le das en efectivo?</span>
                     </span>
                     <input
                       value={otroEfectivo}
@@ -1490,9 +1511,40 @@ export default function PosApp({
                     />
                   </div>
                 </div>
-                {vueltoAGuardar > 0 && !vueltoGuardadoInvalido && (
+                {/* ¿Y lo que no se le da? A su cuenta (con DNI), o lo deja (turistas: sin DNI, 28/11). */}
+                {restoVuelto > 0 && (
+                  <div className="mt-3">
+                    <p className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-1.5">¿Y los ${formatearMonto(restoVuelto)}?</p>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDestinoResto("CUENTA")}
+                        className={`rounded-lg border-2 px-3 py-2 text-left text-sm ${destinoVuelto === "CUENTA" ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white"}`}
+                      >
+                        <b className="block">💰 A su cuenta</b>
+                        <span className={`text-xs ${destinoVuelto === "CUENTA" ? "text-neutral-300" : "text-neutral-500"}`}>
+                          {clienteEncontrado ? "Se descuentan en su próxima compra" : "Primero cargá su DNI arriba"}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDestinoResto("DEJA")}
+                        className={`rounded-lg border-2 px-3 py-2 text-left text-sm ${destinoVuelto === "DEJA" ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white"}`}
+                      >
+                        <b className="block">🤝 Los deja</b>
+                        <span className={`text-xs ${destinoVuelto === "DEJA" ? "text-neutral-300" : "text-neutral-500"}`}>No los quiere: quedan en la caja, sin DNI</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {vueltoAGuardar > 0 && !vueltoGuardadoInvalido && clienteEncontrado && (
                   <p className="text-xs font-semibold text-[#3f4d33] mt-2">
                     Dale ${formatearMonto(Math.round(vueltoPrevio) - vueltoAGuardar)} y quedan ${formatearMonto(vueltoAGuardar)} a favor de {clienteEncontrado.nombre}. Preguntale antes: «No tengo cambio, ¿te lo dejo en tu cuenta?».
+                  </p>
+                )}
+                {vueltoDejado > 0 && !vueltoGuardadoInvalido && (
+                  <p className="text-xs font-semibold text-[#3f4d33] mt-2">
+                    Dale ${formatearMonto(Math.round(vueltoPrevio) - vueltoDejado)}. Los ${formatearMonto(vueltoDejado)} quedan en la caja: solo si el cliente dice que los deja.
                   </p>
                 )}
                 {vueltoGuardadoInvalido && <p className="text-xs font-semibold text-red-600 mt-2">{vueltoGuardadoInvalido}</p>}

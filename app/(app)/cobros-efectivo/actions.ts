@@ -59,8 +59,10 @@ export async function confirmarCobro(
   nave?: { cupon?: string | null; detalle?: string | null },
   // Sin cambio (28/11): cuánto del vuelto queda en la cuenta del cliente. Si la
   // compra se hizo sin DNI, `dni` dice de quién es (y la venta pasa a ser suya).
-  saldo?: { guardarVuelto?: number; dni?: string }
-): Promise<{ error: string | null; vueltoGuardado?: number }> {
+  // `dejaVuelto` (28/11): lo que el cliente no quiere que se le dé (un turista sin
+  // cambio): queda en la caja, sin cuenta ni DNI.
+  saldo?: { guardarVuelto?: number; dni?: string; dejaVuelto?: number }
+): Promise<{ error: string | null; vueltoGuardado?: number; vueltoDejado?: number }> {
   try {
     const supabase = getSupabaseServerClient();
 
@@ -131,6 +133,11 @@ export async function confirmarCobro(
     const v = validarVueltoAGuardar(saldo!.guardarVuelto!, montoRecibido - total);
     if ("error" in v) return { error: v.error };
     vueltoGuardado = v.monto;
+  }
+  let vueltoDejado = 0;
+  if (!esMercadoPago && !esNave && (saldo?.dejaVuelto ?? 0) > 0) {
+    vueltoDejado = Math.round(Number(saldo!.dejaVuelto) || 0);
+    if (vueltoGuardado + vueltoDejado > Math.round(montoRecibido - total)) return { error: "Lo que deja es más que el vuelto: revisá los montos." };
   }
 
   let pagoInsert: Record<string, unknown>;
@@ -203,7 +210,7 @@ export async function confirmarCobro(
       fecha_acreditacion: new Date().toISOString(),
       estado: "ACREDITADO",
       estado_conciliacion: "CONCILIADO",
-      observaciones: `Confirmado por ${usuario ?? "personal"} · Pagó con $${montoRecibido} · Vuelto $${vuelto - vueltoGuardado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}`,
+      observaciones: `Confirmado por ${usuario ?? "personal"} · Pagó con $${montoRecibido} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}`,
     };
   }
 
@@ -222,6 +229,7 @@ export async function confirmarCobro(
       total_cobrado: montoRecibido,
       id_turno: esNaveOnline ? null : idTurno,
       ...(vueltoGuardado > 0 ? { vuelto_guardado: vueltoGuardado } : {}),
+      ...(vueltoDejado > 0 ? { vuelto_dejado: vueltoDejado } : {}),
       ...(clienteNuevo ? { id_cliente: clienteNuevo } : {}),
     })
     .eq("id_venta", idVenta)
@@ -385,7 +393,7 @@ export async function confirmarCobro(
     revalidatePath("/cobros-efectivo");
     revalidatePath("/clientes");
     revalidatePath("/ventas");
-    return { error: null, vueltoGuardado };
+    return { error: null, vueltoGuardado, vueltoDejado };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "No se pudo confirmar el cobro" };
   }

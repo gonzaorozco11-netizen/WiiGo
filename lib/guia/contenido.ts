@@ -593,11 +593,12 @@ export const GUIAS: Guia[] = [
     pasos: [
       "Cobrá en efectivo y escribí con cuánto pagó. Para guardar el vuelto, el cliente tiene que dar su DNI.",
       "Preguntale: <b>«No tengo cambio, ¿te lo dejo en tu cuenta para la próxima?»</b>. Solo si dice que sí.",
-      "Abajo del vuelto elegí: <b>todo en efectivo</b>, la sugerencia (los billetes en mano y lo suelto a su cuenta, por ejemplo $5.000 + $400) u <b>Otro monto</b> (escribís cuánto le das y el resto va a su cuenta).",
-      "Cobrá. La pantalla te dice en grande cuánto darle en mano y cuánto quedó a su favor.",
+      "Abajo del vuelto elegí: <b>todo en efectivo</b>, la sugerencia (los billetes en mano y lo suelto aparte, por ejemplo $5.000 + $400) u <b>Otro monto</b> (escribís cuánto le das en mano).",
+      "Después elegí qué pasa con lo que no le das: <b>💰 A su cuenta</b> (con su DNI) o <b>🤝 Los deja</b>, si no lo quiere y no se quiere registrar (por ejemplo, un turista). «Los deja» no pide DNI y queda en la caja.",
+      "Cobrá. La pantalla te dice en grande cuánto darle en mano y cuánto quedó a su favor (o que lo dejó).",
       "En su próxima compra, al poner su DNI, el saldo se descuenta solo (se puede destildar si no lo quiere usar).",
     ],
-    tip: "Hasta $5.000 por vez a la cuenta. Ese efectivo se queda en la caja: el arqueo ya lo cuenta como «vuelto guardado», no te va a dar diferencia. El cliente también lo puede usar en el tótem (le llega un código al mail) y en los pedidos online que paga al retirar.",
+    tip: "Hasta $5.000 por vez a la cuenta. Ese efectivo se queda en la caja: el arqueo ya lo cuenta como «vuelto guardado» (o «vuelto que dejaron clientes»), no te va a dar diferencia. «Los deja» solo si el cliente lo dice: nunca quedarse el vuelto sin preguntar. El cliente también lo puede usar en el tótem (le llega un código al mail) y en los pedidos online que paga al retirar.",
     rel: ["comprobante"],
   },
   {

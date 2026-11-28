@@ -215,6 +215,8 @@ type ResultadoVenta = {
   vuelto: number;
   /** El vuelto que quedó en la cuenta del cliente (lib/saldoFavor.ts). */
   vueltoGuardado?: number;
+  /** El vuelto que el cliente dejó, sin cuenta (28/11). */
+  vueltoDejado?: number;
   /** El saldo a favor que se usó para pagar esta venta. */
   saldoUsado?: number;
   puntosGenerados: number;
@@ -296,7 +298,7 @@ export async function venderPos(
   sinCombos?: boolean,
   // Saldo a favor (28/11): `usar` descuenta el vuelto guardado de otras compras;
   // `guardarVuelto` deja esa parte del vuelto en su cuenta (solo en efectivo).
-  saldo?: { usar?: boolean; guardarVuelto?: number }
+  saldo?: { usar?: boolean; guardarVuelto?: number; dejaVuelto?: number }
 ): Promise<{ error: string | null; venta?: ResultadoVenta; pedido?: ResultadoPedidoMp }> {
   if (items.length === 0) return { error: "El carrito está vacío" };
   const esPosnet = medioPago === "POSNET";
@@ -600,6 +602,12 @@ export async function venderPos(
     if ("error" in v) return { error: v.error };
     vueltoGuardado = v.monto;
   }
+  // El cliente no quiere el resto (un turista sin cambio, 28/11): queda en la caja, sin DNI.
+  let vueltoDejado = 0;
+  if (!esPosnet && (saldo?.dejaVuelto ?? 0) > 0) {
+    vueltoDejado = Math.round(Number(saldo!.dejaVuelto) || 0);
+    if (vueltoGuardado + vueltoDejado > Math.round(vuelto)) return { error: "Lo que deja es más que el vuelto: revisá los montos." };
+  }
 
   const idTurno = await turnoAbiertoDeLocal(supabase, idLocal);
   if (!idTurno) return { error: "No hay un turno de caja abierto en este local — abrilo en Turnos antes de vender." };
@@ -626,6 +634,7 @@ export async function venderPos(
       ...datosFactura,
       ...conSaldo,
       ...(vueltoGuardado > 0 ? { vuelto_guardado: vueltoGuardado } : {}),
+      ...(vueltoDejado > 0 ? { vuelto_dejado: vueltoDejado } : {}),
     })
     .select("id_venta, numero")
     .single();
@@ -643,7 +652,7 @@ export async function venderPos(
     fecha_acreditacion: new Date().toISOString(),
     estado: "ACREDITADO",
     estado_conciliacion: "CONCILIADO",
-    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal} · Vuelto $${vuelto - vueltoGuardado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}`,
+    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}`,
   };
   if (esPosnet && posnetManual) {
     const posnet = posnetManual;
@@ -781,8 +790,9 @@ export async function venderPos(
         idVenta: venta.id_venta as string,
         numero: venta.numero as number,
         total,
-        vuelto: vuelto - (avisoSaldo ? 0 : vueltoGuardado),
+        vuelto: vuelto - (avisoSaldo ? 0 : vueltoGuardado) - vueltoDejado,
         vueltoGuardado: avisoSaldo ? 0 : vueltoGuardado,
+        vueltoDejado,
         saldoUsado,
         puntosGenerados,
         aviso: [avisoSaldo, avisoStock].filter(Boolean).join(" ") || undefined,
