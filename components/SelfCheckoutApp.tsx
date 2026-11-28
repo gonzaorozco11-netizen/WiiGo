@@ -1201,6 +1201,8 @@ html, body { margin: 0; padding: 0; height: 100%; background: #fafafa; }
   padding: 12px 16px;
   width: 100%;
 }
+/* Con qué se paga el QR (28/11): cualquier billetera o banco. */
+.sc-billeteras { font-size: 14px; color: #737373; line-height: 1.4; max-width: 440px; margin: -6px auto 14px; text-align: center; }
 /* Saldo a favor (28/11): el vuelto guardado. Sin gap ni inset: WebView 83. */
 .sc-card-saldo { background: #2d2d2d; color: #ededed; text-align: center; }
 .sc-saldo-label { font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #b6bca2; margin: 0; }
@@ -3468,8 +3470,10 @@ export default function SelfCheckoutApp({
               >
                 <span className="sc-pago-icono">📱</span>
                 <span>
-                  <span className="sc-pago-nombre">Mercado Pago</span>
-                  <span className="sc-pago-desc">Escaneás un QR y pagás desde tu celular</span>
+                  {/* El QR es interoperable: lo paga cualquier billetera o banco (Gonzalo, 28/11:
+                      la gente preguntaba «¿aceptan MODO?»). El crédito está apagado en el QR. */}
+                  <span className="sc-pago-nombre">QR con tu celular</span>
+                  <span className="sc-pago-desc">Mercado Pago, MODO, Cuenta DNI, Naranja X o la app de tu banco</span>
                 </span>
                 <span className="sc-pago-monto">
                   <span className="sc-pago-monto-nro">${formatearMonto(subtotalLista)}</span>
@@ -3535,8 +3539,9 @@ export default function SelfCheckoutApp({
 
       {paso === "mp-esperando" && pedido && (
         <div className="sc-final">
-          <div className="sc-mp-badge">📱 Mercado Pago</div>
-          <p className="sc-final-texto">Escaneá este código con la app de Mercado Pago de tu celular</p>
+          <div className="sc-mp-badge">📱 Pagá con QR</div>
+          <p className="sc-final-texto">Escaneá este código con la app de tu billetera o de tu banco</p>
+          <p className="sc-billeteras">Sirve Mercado Pago, MODO, Cuenta DNI, Naranja X, Ualá o la app de tu banco · con dinero en cuenta o débito</p>
           <div className="sc-qr-box">
             {pedido.qrImagen ? (
               // eslint-disable-next-line @next/next/no-img-element
