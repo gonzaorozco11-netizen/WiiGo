@@ -126,7 +126,7 @@ export async function abrirTurno(idLocal: string, montoInicial: number, cambioEs
 async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
   const { data: ventas, error } = await supabase
     .from("ventas")
-    .select("id_venta, total, total_cobrado, medio_pago, estado, id_pago")
+    .select("*")
     .eq("id_turno", idTurno)
     .in("estado", ["PAGADA", "ANULADA"]);
   if (error) throw new Error(friendlyDbError(error));
@@ -151,6 +151,9 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
 
   let totalEfectivo = 0;
   let totalRecibidoEfectivo = 0;
+  // El vuelto que quedó en la cuenta del cliente (lib/saldoFavor.ts): entró al
+  // cajón y se quedó ahí, pero no es venta: es plata de clientes (28/11).
+  let totalVueltoGuardado = 0;
   let totalMercadoPago = 0;
   let totalPosnetDebito = 0;
   let totalPosnetCredito = 0;
@@ -163,6 +166,7 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
     if (v.medio_pago === "EFECTIVO") {
       totalEfectivo += v.total ?? 0;
       totalRecibidoEfectivo += v.total_cobrado ?? v.total ?? 0;
+      totalVueltoGuardado += Number(v.vuelto_guardado ?? 0) || 0;
     } else if (v.medio_pago === "POSNET") {
       // Una anulada se anula también en el aparato: no entra al cierre de lote.
       if (v.estado !== "PAGADA") continue;
@@ -233,7 +237,8 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
     totalPosnetCredito,
     cantidadPosnetDebito,
     cantidadPosnetCredito,
-    totalVueltoEntregado: totalRecibidoEfectivo - totalEfectivo,
+    totalVueltoEntregado: totalRecibidoEfectivo - totalEfectivo - totalVueltoGuardado,
+    totalVueltoGuardado,
     totalGastosEfectivo,
     totalPagosProveedorEfectivo,
     totalDevolucionesEfectivo,
@@ -262,7 +267,8 @@ export async function resumenTurnoAbierto(idTurno: string) {
     montoInicial: turno.monto_inicial_efectivo,
     efectivoEsperado:
       turno.monto_inicial_efectivo +
-      resumen.totalEfectivo -
+      resumen.totalEfectivo +
+      resumen.totalVueltoGuardado -
       resumen.totalGastosEfectivo -
       resumen.totalPagosProveedorEfectivo -
       resumen.totalDevolucionesEfectivo,
@@ -324,7 +330,8 @@ export async function cerrarTurno(
     const resumen = await resumenTurno(supabase, idTurno);
     const efectivoEsperado =
       turno.monto_inicial_efectivo +
-      resumen.totalEfectivo -
+      resumen.totalEfectivo +
+      resumen.totalVueltoGuardado -
       resumen.totalGastosEfectivo -
       resumen.totalPagosProveedorEfectivo -
       resumen.totalDevolucionesEfectivo;

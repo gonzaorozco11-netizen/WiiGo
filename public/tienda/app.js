@@ -678,6 +678,8 @@
       '<ul><li>Sumás <b>5 puntos cada $1.000</b> que comprás, acá o en la estación (dando tu DNI).</li><li>Cada punto vale <b>$1</b> para pagar productos WiiGo Dietética, hasta el 10 % de la compra.</li><li>Ves tus puntos y tus compras acá, en tu cuenta.</li></ul>' +
       '<button class="cta" data-a="c-bienv">Empezar a comprar</button></div>' : '';
     return bienv + '<div class="club"><small>Hola, ' + esc(u.nombre) + ' · WiiGo Club</small><b>' + u.puntos.toLocaleString('es-AR') + ' puntos</b><span>Sumás 5 puntos cada $1.000 de compra, online o en la estación. Los canjeás en productos WiiGo Dietética.</span></div>' +
+      // Su saldo a favor (28/11): el vuelto que le guardamos en la caja. Es su plata, aparte de los puntos.
+      (u.saldo > 0 ? '<div class="club" style="background:#b6bca2;color:#2d2d2d;margin-top:10px"><small style="color:#3f4d33">Saldo a favor</small><b>$' + Math.round(u.saldo).toLocaleString('es-AR') + '</b><span style="color:#2d2d2d">Es el vuelto que te guardamos. Se descuenta solo en tu próxima compra en la estación, en cualquier producto: decí tu DNI en la caja. No vence.</span></div>' : '') +
       '<h3 class="sub-cuenta">Mis pedidos</h3>' + compras +
       '<h3 class="sub-cuenta">Mis datos</h3><div class="dato"><span>Nombre</span><b>' + esc((u.nombre + ' ' + u.apellido).trim()) + '</b></div><div class="dato"><span>DNI</span><b>' + esc(u.dni) + '</b></div><div class="dato"><span>Mail</span><b>' + esc(u.email) + '</b></div>' + whatsapp + cumple +
       '<label class="tilde" style="margin:14px 2px"><input type="checkbox" data-a="c-promos"' + (u.promos ? ' checked' : '') + '><span>Recibir novedades y promos por mail</span></label>' +

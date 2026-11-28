@@ -18,6 +18,7 @@ import { calcularCanjePuntos, aplicarCanjePuntos, calcularPuntosGanados } from "
 import { facturarAlAcreditarse } from "@/lib/arca/config";
 import { descontarStockDeVenta } from "@/lib/stockVenta";
 import { CLAVE_COMISION_COBRO, POSNET_POR_DEFECTO } from "@/lib/formasPago";
+import { aplicarUsoSaldo, moverSaldo, validarVueltoAGuardar } from "@/lib/saldoFavor";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 async function usuarioActual() {
@@ -55,8 +56,11 @@ export async function confirmarCobro(
   formaPagoMp?: string,
   usuarioOverride?: string,
   // El posnet conectado a la caja (24/11): lo que informó Nave del pago (tarjeta, cuotas, cupón).
-  nave?: { cupon?: string | null; detalle?: string | null }
-): Promise<{ error: string | null }> {
+  nave?: { cupon?: string | null; detalle?: string | null },
+  // Sin cambio (28/11): cuánto del vuelto queda en la cuenta del cliente. Si la
+  // compra se hizo sin DNI, `dni` dice de quién es (y la venta pasa a ser suya).
+  saldo?: { guardarVuelto?: number; dni?: string }
+): Promise<{ error: string | null; vueltoGuardado?: number }> {
   try {
     const supabase = getSupabaseServerClient();
 
@@ -111,6 +115,23 @@ export async function confirmarCobro(
     // que Nave dice que el pago se aprobó (lib/navePosnet.ts). Ese sí va al turno.
     const esNave = venta.medio_pago === "POSNET";
     const esNaveOnline = esNave && venta.canal === "ONLINE";
+
+  // El vuelto que queda en su cuenta (lib/saldoFavor.ts): solo en efectivo.
+  let vueltoGuardado = 0;
+  let clienteNuevo: string | null = null;
+  if (!esMercadoPago && !esNave && (saldo?.guardarVuelto ?? 0) > 0) {
+    if (!venta.id_cliente) {
+      const dni = String(saldo?.dni ?? "").replace(/\D/g, "");
+      if (!dni) return { error: "Para guardar el vuelto en su cuenta, escribí el DNI del cliente." };
+      const { data: c } = await supabase.from("clientes").select("id_cliente").eq("dni", dni).maybeSingle();
+      if (!c) return { error: "Ese DNI no es del WiiGo Club: sumalo en Clientes o dale el vuelto en efectivo." };
+      clienteNuevo = c.id_cliente as string;
+      venta.id_cliente = clienteNuevo;
+    }
+    const v = validarVueltoAGuardar(saldo!.guardarVuelto!, montoRecibido - total);
+    if ("error" in v) return { error: v.error };
+    vueltoGuardado = v.monto;
+  }
 
   let pagoInsert: Record<string, unknown>;
   if (esNave) {
@@ -182,7 +203,7 @@ export async function confirmarCobro(
       fecha_acreditacion: new Date().toISOString(),
       estado: "ACREDITADO",
       estado_conciliacion: "CONCILIADO",
-      observaciones: `Confirmado por ${usuario ?? "personal"} · Pagó con $${montoRecibido} · Vuelto $${vuelto}`,
+      observaciones: `Confirmado por ${usuario ?? "personal"} · Pagó con $${montoRecibido} · Vuelto $${vuelto - vueltoGuardado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}`,
     };
   }
 
@@ -195,7 +216,14 @@ export async function confirmarCobro(
   // "PAGADA" después de haber sido cancelada (o viceversa).
   const { data: ventaActualizada, error: errorVentaUpdate } = await supabase
     .from("ventas")
-    .update({ estado: "PAGADA", id_pago: pago.id_pago, total_cobrado: montoRecibido, id_turno: esNaveOnline ? null : idTurno })
+    .update({
+      estado: "PAGADA",
+      id_pago: pago.id_pago,
+      total_cobrado: montoRecibido,
+      id_turno: esNaveOnline ? null : idTurno,
+      ...(vueltoGuardado > 0 ? { vuelto_guardado: vueltoGuardado } : {}),
+      ...(clienteNuevo ? { id_cliente: clienteNuevo } : {}),
+    })
     .eq("id_venta", idVenta)
     .eq("estado", "PENDIENTE_PAGO")
     .select("id_venta")
@@ -206,6 +234,18 @@ export async function confirmarCobro(
     // se deshace para no dejar un cobro huérfano sin venta pagada detrás.
     await supabase.from("pagos").delete().eq("id_pago", pago.id_pago);
     return { error: "Este pedido se canceló justo antes de confirmarse — no se cobró nada." };
+  }
+
+  // El saldo a favor: lo que usó se le descuenta ahora que pagó, y el vuelto guardado se le suma.
+  if (venta.id_cliente) {
+    await aplicarUsoSaldo(supabase, idVenta, usuario);
+    if (vueltoGuardado > 0) {
+      const g = await moverSaldo(supabase, { idCliente: venta.id_cliente, monto: vueltoGuardado, tipo: "VUELTO", idVenta, usuario });
+      if (g.error) {
+        await supabase.from("ventas").update({ vuelto_guardado: 0 }).eq("id_venta", idVenta);
+        vueltoGuardado = 0;
+      }
+    }
   }
 
   const stock = await descontarStockDeVenta(supabase, {
@@ -345,7 +385,7 @@ export async function confirmarCobro(
     revalidatePath("/cobros-efectivo");
     revalidatePath("/clientes");
     revalidatePath("/ventas");
-    return { error: null };
+    return { error: null, vueltoGuardado };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "No se pudo confirmar el cobro" };
   }

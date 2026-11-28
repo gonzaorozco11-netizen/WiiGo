@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 import QRCode from "qrcode";
 import { baseUrlPublica } from "@/lib/urlPublica";
 import { getSupabaseServerClient, type Venta, type DetalleVenta } from "@/lib/supabase";
+import { reintegrarSaldoUsado } from "@/lib/saldoFavor";
 import { friendlyDbError } from "@/lib/errors";
 import { SESSION_COOKIE, readSessionToken } from "@/lib/session";
 import { verifyPassword } from "@/lib/auth";
@@ -328,6 +329,8 @@ export async function registrarDevolucion(
     // ===== Estado de la venta =====
     if (calc.esTotal) {
       await revertirExtrasDeVentaAnulada(supabase, venta, motivo, usuario);
+      // Si se pagó en parte con su saldo a favor (vuelto guardado), lo recupera (28/11).
+      await reintegrarSaldoUsado(supabase, idVenta, usuario);
       await supabase
         .from("ventas")
         .update({

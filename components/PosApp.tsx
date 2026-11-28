@@ -19,6 +19,7 @@ import {
 } from "@/app/(app)/pos/actions";
 import { cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
 import { dispararAvisosDeVenta } from "@/lib/dispararAvisos";
+import { sugerirVuelto, TOPE_VUELTO_GUARDADO } from "@/lib/saldoFavor";
 import { marcarPedidoEntregado } from "@/app/(app)/pedidos/actions";
 import { entregarOnlineDesdeCaja } from "@/app/(app)/pedidos-online/actions";
 import SumarClienteClub from "@/components/SumarClienteClub";
@@ -214,11 +215,19 @@ export default function PosApp({
     numero: number;
     total: number;
     vuelto: number;
+    /** El vuelto que quedó en la cuenta del cliente (28/11). */
+    vueltoGuardado?: number;
+    /** El saldo a favor que se usó para pagar. */
+    saldoUsado?: number;
     puntosGenerados: number;
     aviso?: string;
     /** Lo que informó el posnet: «Visa débito ···0011 · cupón 11 · lote 168». */
     detallePago?: string | null;
   } | null>(null);
+  // Saldo a favor (28/11): usar el vuelto guardado de otras compras, y qué hacer con el vuelto de esta.
+  const [usarSaldo, setUsarSaldo] = useState(true);
+  const [modoVuelto, setModoVuelto] = useState<"EFECTIVO" | "SUGERIDO" | "OTRO">("EFECTIVO");
+  const [otroEfectivo, setOtroEfectivo] = useState("");
   const [pedidoMp, setPedidoMp] = useState<{ idVenta: string; numero: number; total: number; qrImagen?: string } | null>(null);
   const [cancelandoMp, setCancelandoMp] = useState(false);
   const [clienteEncontrado, setClienteEncontrado] = useState<Awaited<ReturnType<typeof buscarClientePorDni>>>(null);
@@ -453,9 +462,26 @@ export default function PosApp({
   // calculan los puntos WiiGo del cliente.
   const totalConCanje = Math.max(subtotal - descuentoReferidoPreview - descuentoCanje, 0);
   const descuentoPuntosPreview = usarPuntosWiigo && infoPuntos ? infoPuntos.maxDescuento : 0;
-  const totalFinal = Math.max(totalConCanje - descuentoPuntosPreview, 0);
+  const totalAntesDeSaldo = Math.max(totalConCanje - descuentoPuntosPreview, 0);
+  // Su saldo a favor (el vuelto guardado de otras compras) cubre lo que queda, sin tope.
+  const saldoDisponible = clienteEncontrado?.saldoFavor ?? 0;
+  const saldoPreview = usarSaldo ? Math.min(saldoDisponible, totalAntesDeSaldo) : 0;
+  const totalFinal = Math.max(totalAntesDeSaldo - saldoPreview, 0);
   const montoNum = Number(montoRecibido.replace(/[^\d.-]/g, "")) || 0;
   const vueltoPrevio = montoNum - totalFinal;
+  // Sin cambio: cuánto del vuelto va a su cuenta. Nunca solo: lo elige el cajero con el «sí» del cliente.
+  const sugerenciaVuelto = sugerirVuelto(vueltoPrevio);
+  const otroEfectivoNum = Math.round(Number(otroEfectivo.replace(/[^\d]/g, "")) || 0);
+  const vueltoAGuardar =
+    medioPago !== "EFECTIVO" || vueltoPrevio <= 0 || !clienteEncontrado
+      ? 0
+      : modoVuelto === "SUGERIDO"
+        ? sugerenciaVuelto.guardar
+        : modoVuelto === "OTRO"
+          ? Math.max(0, Math.round(vueltoPrevio) - otroEfectivoNum)
+          : 0;
+  const vueltoGuardadoInvalido =
+    vueltoAGuardar > TOPE_VUELTO_GUARDADO ? `A su cuenta van hasta $${formatearMonto(TOPE_VUELTO_GUARDADO)}: dale más en efectivo.` : modoVuelto === "OTRO" && otroEfectivoNum > Math.round(vueltoPrevio) ? "Le estás dando más que el vuelto." : null;
 
   // Cuánto puede cubrir el cliente con sus puntos WiiGo sobre lo que queda
   // por pagar después del descuento de referido/canje de profesional — solo
@@ -524,6 +550,9 @@ export default function PosApp({
     setPinCanje("");
     setInfoPuntos(null);
     setUsarPuntosWiigo(false);
+    setUsarSaldo(true);
+    setModoVuelto("EFECTIVO");
+    setOtroEfectivo("");
   }
 
   const esMercadoPago = medioPago === "MERCADO_PAGO";
@@ -586,7 +615,8 @@ export default function PosApp({
           ? { tarjeta: tarjetaPosnet, cupon: cuponPosnet }
           : undefined,
       // Con un pedido no se vuelven a aplicar los combos: sus precios ya vienen del pedido.
-      Boolean(pedidoActivo)
+      Boolean(pedidoActivo),
+      { usar: usarSaldo && saldoDisponible > 0, guardarVuelto: vueltoAGuardar }
     )
       .then((r) => {
         if (r.error) setError(r.error);
@@ -839,8 +869,22 @@ export default function PosApp({
           {resultado.detallePago && (
             <p className="text-sm text-neutral-700 bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 my-2">💳 {resultado.detallePago}</p>
           )}
-          {resultado.vuelto > 0 && (
-            <p className="text-sm text-emerald-600 font-semibold">Vuelto: ${formatearMonto(resultado.vuelto)}</p>
+          {(resultado.vueltoGuardado ?? 0) > 0 ? (
+            <>
+              <p className="text-2xl text-emerald-700 font-black mt-2">
+                {resultado.vuelto > 0 ? `Dale $${formatearMonto(resultado.vuelto)}` : "No le des vuelto"}
+              </p>
+              <p className="text-sm font-bold text-[#3f4d33] bg-[#eef0e8] border border-[#b6bca2] rounded-lg px-3 py-2 mt-2">
+                💰 {resultado.vuelto > 0 ? "Y " : ""}${formatearMonto(resultado.vueltoGuardado ?? 0)} quedan a favor de{" "}
+                {clienteEncontrado?.nombre ?? "su cuenta"}
+                <span className="block text-xs font-semibold text-neutral-600">Ya están en su cuenta: se le descuentan en la próxima compra.</span>
+              </p>
+            </>
+          ) : (
+            resultado.vuelto > 0 && <p className="text-sm text-emerald-600 font-semibold">Vuelto: ${formatearMonto(resultado.vuelto)}</p>
+          )}
+          {(resultado.saldoUsado ?? 0) > 0 && (
+            <p className="text-sm text-emerald-700 font-semibold mt-1">Usó ${formatearMonto(resultado.saldoUsado ?? 0)} de su saldo a favor</p>
           )}
           {resultado.puntosGenerados > 0 && (
             <p className="text-sm text-accent font-semibold">⭐ +{resultado.puntosGenerados} WiiGo Points</p>
@@ -1138,6 +1182,18 @@ export default function PosApp({
           ⭐ Tiene {infoPuntos.puntosDisponibles} puntos (${formatearMonto(infoPuntos.puntosDisponibles * infoPuntos.valorPorPunto)}). Se usan en productos WiiGo: ofrecele algo del granel.
         </p>
       )}
+      {/* Su saldo a favor (28/11): el vuelto que le guardamos otra vez. Es su plata: se usa solo. */}
+      {saldoDisponible > 0 && totalAntesDeSaldo > 0 && (
+        <div className="bg-[#eef0e8] border border-[#b6bca2] rounded-xl p-4 mb-4">
+          <label className="flex items-center justify-between gap-2 cursor-pointer">
+            <span className="text-sm font-bold text-[#2d2d2d]">
+              💰 Tiene ${formatearMonto(saldoDisponible)} a favor (vuelto guardado) — usar ${formatearMonto(Math.min(saldoDisponible, totalAntesDeSaldo))}
+            </span>
+            <input type="checkbox" checked={usarSaldo} onChange={(e) => setUsarSaldo(e.target.checked)} className="w-5 h-5" />
+          </label>
+          <p className="text-xs text-neutral-600 mt-1.5">Es su plata: va en cualquier producto. Si no lo quiere usar hoy, destildalo.</p>
+        </div>
+      )}
 
       {/* Con dos precios, elegir el medio de pago cambia el total. El monto
           va en el botón para que se vea ANTES de tocarlo — si el cliente duda
@@ -1348,6 +1404,12 @@ export default function PosApp({
             <span>-${formatearMonto(descuentoPuntosPreview)}</span>
           </div>
         )}
+        {saldoPreview > 0 && (
+          <div className="flex justify-between items-center text-sm text-emerald-700 mb-1">
+            <span>Saldo a favor (vuelto guardado)</span>
+            <span>-${formatearMonto(saldoPreview)}</span>
+          </div>
+        )}
         <div className="flex justify-between items-center font-extrabold text-lg pb-2 border-b border-neutral-200 mb-2">
           <span>Total</span>
           <span>${formatearMonto(totalFinal)}</span>
@@ -1377,6 +1439,65 @@ export default function PosApp({
                 ${formatearMonto(Math.max(vueltoPrevio, 0))}
               </span>
             </div>
+            {/* Sin cambio (28/11): lo suelto del vuelto queda en su cuenta. Solo con su «sí» y su DNI. */}
+            {vueltoPrevio > 0 && !clienteEncontrado && (
+              <p className="text-xs text-neutral-500 mt-2">¿No tenés cambio? Cargá su DNI arriba y el vuelto puede quedar en su cuenta.</p>
+            )}
+            {vueltoPrevio > 0 && clienteEncontrado && (
+              <div className="mt-3 border-t border-dashed border-neutral-200 pt-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-2">¿Cómo le das los ${formatearMonto(vueltoPrevio)}?</p>
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setModoVuelto("EFECTIVO")}
+                    className={`w-full text-left rounded-lg border-2 px-3 py-2 text-sm ${modoVuelto === "EFECTIVO" ? "border-neutral-900 bg-white" : "border-neutral-200 bg-white"}`}
+                  >
+                    <b>Todo en efectivo · ${formatearMonto(vueltoPrevio)}</b>
+                    <span className="block text-xs text-neutral-500">Como siempre</span>
+                  </button>
+                  {sugerenciaVuelto.guardar > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setModoVuelto("SUGERIDO")}
+                      className={`w-full text-left rounded-lg border-2 px-3 py-2 text-sm ${modoVuelto === "SUGERIDO" ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white"}`}
+                    >
+                      <b>
+                        {sugerenciaVuelto.efectivo > 0
+                          ? `$${formatearMonto(sugerenciaVuelto.efectivo)} en efectivo + $${formatearMonto(sugerenciaVuelto.guardar)} a su cuenta`
+                          : `Los $${formatearMonto(sugerenciaVuelto.guardar)} a su cuenta`}
+                      </b>
+                      <span className={`block text-xs ${modoVuelto === "SUGERIDO" ? "text-[#b6bca2]" : "text-neutral-500"}`}>Lo suelto queda guardado para su próxima compra</span>
+                    </button>
+                  )}
+                  <div
+                    onClick={() => setModoVuelto("OTRO")}
+                    className={`flex items-center justify-between gap-2 rounded-lg border-2 px-3 py-2 text-sm cursor-pointer ${modoVuelto === "OTRO" ? "border-neutral-900 bg-white" : "border-neutral-200 bg-white"}`}
+                  >
+                    <span>
+                      <b>Otro monto</b>
+                      <span className="block text-xs text-neutral-500">¿Cuánto le das en efectivo? El resto va a su cuenta.</span>
+                    </span>
+                    <input
+                      value={otroEfectivo}
+                      onChange={(e) => {
+                        setOtroEfectivo(e.target.value);
+                        setModoVuelto("OTRO");
+                      }}
+                      inputMode="numeric"
+                      placeholder="$"
+                      aria-label="Cuánto le das en efectivo"
+                      className="w-24 text-right border border-neutral-300 rounded-lg px-2 py-1.5"
+                    />
+                  </div>
+                </div>
+                {vueltoAGuardar > 0 && !vueltoGuardadoInvalido && (
+                  <p className="text-xs font-semibold text-[#3f4d33] mt-2">
+                    Dale ${formatearMonto(Math.round(vueltoPrevio) - vueltoAGuardar)} y quedan ${formatearMonto(vueltoAGuardar)} a favor de {clienteEncontrado.nombre}. Preguntale antes: «No tengo cambio, ¿te lo dejo en tu cuenta?».
+                  </p>
+                )}
+                {vueltoGuardadoInvalido && <p className="text-xs font-semibold text-red-600 mt-2">{vueltoGuardadoInvalido}</p>}
+              </div>
+            )}
           </>
         )}
       </div>
@@ -1462,6 +1583,7 @@ export default function PosApp({
           (esPosnet && !posnetConectado && !tarjetaPosnet) ||
           (posnetConectado && !posnetElegido) ||
           (esTransferencia && !vioLaPlata) ||
+          Boolean(vueltoGuardadoInvalido) ||
           // Documento incompleto: mejor frenar acá que emitir mal la factura.
           (tipoReceptor === "CUIT" && docReceptor.length !== 11) ||
           (tipoReceptor === "DNI" && docReceptor.length < 7)

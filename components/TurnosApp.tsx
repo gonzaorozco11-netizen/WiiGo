@@ -18,6 +18,8 @@ type Resumen = {
   totalEfectivo: number;
   totalMercadoPago: number;
   totalVueltoEntregado: number;
+  /** El vuelto que quedó en la cuenta del cliente: entró y se quedó en la caja (28/11). */
+  totalVueltoGuardado?: number;
   totalGastosEfectivo: number;
   totalPagosProveedorEfectivo: number;
   totalDevolucionesEfectivo: number;
@@ -165,7 +167,7 @@ export default function TurnosApp({
       .finally(() => setProcesando(false));
   }
 
-  const efectivoRecibido = resumen ? resumen.totalEfectivo + resumen.totalVueltoEntregado : 0;
+  const efectivoRecibido = resumen ? resumen.totalEfectivo + resumen.totalVueltoEntregado + (resumen.totalVueltoGuardado ?? 0) : 0;
 
   return (
     <div>

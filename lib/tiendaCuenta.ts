@@ -185,7 +185,7 @@ const DONDE: Record<string, string> = { POS: "En la estación", SELF_CHECKOUT: "
 export async function perfilCliente(supabase: SupabaseClient, idCliente: string) {
   const { data: c } = await supabase
     .from("clientes")
-    .select("id_cliente, nombre, apellido, dni, email, telefono, fecha_nacimiento, puntos, acepta_novedades, estado")
+    .select("*")
     .eq("id_cliente", idCliente)
     .maybeSingle();
   if (!c || c.estado === "INACTIVO") return null;
@@ -226,6 +226,8 @@ export async function perfilCliente(supabase: SupabaseClient, idCliente: string)
     cumple: (c.fecha_nacimiento as string | null) ?? null,
     promos: !!c.acepta_novedades,
     puntos: Number(c.puntos ?? 0),
+    /** El vuelto que le guardamos en la caja (28/11, lib/saldoFavor.ts): se descuenta solo. */
+    saldo: Math.max(0, Number(c.saldo_favor ?? 0)),
     compras: validas.map((v) => ({
       id: v.id_venta as string,
       canal: String(v.canal ?? ""),

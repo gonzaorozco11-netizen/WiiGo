@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Local, Venta, DetalleVenta, Producto, VarianteProducto, Cliente } from "@/lib/supabase";
 import { confirmarCobro, cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
 import { dispararAvisosDeVenta } from "@/lib/dispararAvisos";
+import { sugerirVuelto, TOPE_VUELTO_GUARDADO } from "@/lib/saldoFavor";
 
 type Tab = "PENDIENTE" | "COMPLETOS" | "CANCELADOS";
 type FiltroFecha = "HOY" | "SEMANA" | "MES" | "RANGO";
@@ -81,6 +82,11 @@ export default function CobrosEfectivoApp({
   const [motivoCancelacion, setMotivoCancelacion] = useState("");
   const [procesando, setProcesando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Sin cambio (28/11): lo suelto del vuelto queda en la cuenta del cliente (lib/saldoFavor.ts).
+  const [modoVuelto, setModoVuelto] = useState<"EFECTIVO" | "SUGERIDO" | "OTRO">("EFECTIVO");
+  const [otroEfectivo, setOtroEfectivo] = useState("");
+  const [dniVuelto, setDniVuelto] = useState("");
+  const [avisoVuelto, setAvisoVuelto] = useState<string | null>(null);
 
   // Los pedidos del totem entran en cualquier momento. Sin esto la pantalla
   // solo mostraba lo que había al abrirla y el empleado tenía que recargar a
@@ -153,6 +159,10 @@ export default function CobrosEfectivoApp({
     setCancelando(false);
     setMotivoCancelacion("");
     setError(null);
+    setModoVuelto("EFECTIVO");
+    setOtroEfectivo("");
+    setDniVuelto("");
+    setAvisoVuelto(null);
   }
 
   function cambiarTab(nuevo: Tab) {
@@ -166,17 +176,45 @@ export default function CobrosEfectivoApp({
   const montoNum = esMercadoPago ? ventaSeleccionada?.total ?? 0 : Number(montoRecibido.replace(/[^\d.-]/g, "")) || 0;
   const vuelto = ventaSeleccionada ? montoNum - (ventaSeleccionada.total ?? 0) : 0;
 
+  // El vuelto que queda en su cuenta: nunca solo, lo elige el cajero con el «sí» del cliente.
+  const clienteVenta = ventaSeleccionada?.id_cliente ? clientePorId.get(ventaSeleccionada.id_cliente) ?? null : null;
+  const sugerenciaVuelto = sugerirVuelto(vuelto);
+  const otroEfectivoNum = Math.round(Number(otroEfectivo.replace(/[^\d]/g, "")) || 0);
+  const vueltoAGuardar =
+    esMercadoPago || vuelto <= 0
+      ? 0
+      : modoVuelto === "SUGERIDO"
+        ? sugerenciaVuelto.guardar
+        : modoVuelto === "OTRO"
+          ? Math.max(0, Math.round(vuelto) - otroEfectivoNum)
+          : 0;
+  const vueltoInvalido =
+    vueltoAGuardar > TOPE_VUELTO_GUARDADO
+      ? `A su cuenta van hasta $${formatearMonto(TOPE_VUELTO_GUARDADO)}: dale más en efectivo.`
+      : modoVuelto === "OTRO" && otroEfectivoNum > Math.round(vuelto)
+        ? "Le estás dando más que el vuelto."
+        : vueltoAGuardar > 0 && !clienteVenta && dniVuelto.replace(/\D/g, "").length < 7
+          ? "Escribí su DNI para guardarle el vuelto."
+          : null;
+
   function handleConfirmarCobro() {
     if (!ventaSeleccionada) return;
     setError(null);
     setProcesando(true);
-    confirmarCobro(ventaSeleccionada.id_venta, montoNum, esMercadoPago ? formaPagoMp : undefined)
+    const guardar = vueltoAGuardar;
+    const nombre = clienteVenta?.nombre ?? null;
+    confirmarCobro(ventaSeleccionada.id_venta, montoNum, esMercadoPago ? formaPagoMp : undefined, undefined, undefined, guardar > 0 ? { guardarVuelto: guardar, dni: dniVuelto } : undefined)
       .then((res) => {
         if (res.error) setError(res.error);
         else {
           // En su propio pedido, sin esperarlo: ver lib/dispararAvisos.ts.
           dispararAvisosDeVenta(ventaSeleccionada.id_venta);
           setIdVentaSeleccionada(null);
+          const g = res.vueltoGuardado ?? 0;
+          if (g > 0) {
+            const mano = Math.round(vuelto) - g;
+            setAvisoVuelto(`${mano > 0 ? `Dale $${formatearMonto(mano)} en efectivo. ` : "No le des vuelto. "}$${formatearMonto(g)} quedaron a favor de ${nombre ?? "su cuenta"} para la próxima compra.`);
+          }
         }
       })
       .catch((e) => setError(e instanceof Error ? e.message : "No se pudo confirmar el cobro"))
@@ -222,6 +260,15 @@ export default function CobrosEfectivoApp({
           ))}
         </select>
       </div>
+
+      {avisoVuelto && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-[#b6bca2] bg-[#eef0e8] px-4 py-3">
+          <p className="text-[15px] font-bold text-[#2d2d2d]">💰 {avisoVuelto}</p>
+          <button type="button" onClick={() => setAvisoVuelto(null)} className="text-sm font-semibold text-neutral-500">
+            Listo
+          </button>
+        </div>
+      )}
 
       <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
         <div className="flex gap-1 px-5 pt-3 border-b border-neutral-200">
@@ -410,6 +457,73 @@ export default function CobrosEfectivoApp({
                             ${formatearMonto(Math.max(vuelto, 0))}
                           </span>
                         </div>
+                        {/* Sin cambio (28/11): lo suelto del vuelto queda en su cuenta, con su «sí». */}
+                        {vuelto > 0 && (
+                          <div className="mt-3 border-t border-dashed border-neutral-200 pt-3">
+                            <p className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-2">¿Cómo le das los ${formatearMonto(vuelto)}?</p>
+                            <div className="space-y-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setModoVuelto("EFECTIVO")}
+                                className={`w-full text-left rounded-lg border-2 px-3 py-2 text-sm bg-white ${modoVuelto === "EFECTIVO" ? "border-neutral-900" : "border-neutral-200"}`}
+                              >
+                                <b>Todo en efectivo · ${formatearMonto(vuelto)}</b>
+                              </button>
+                              {sugerenciaVuelto.guardar > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setModoVuelto("SUGERIDO")}
+                                  className={`w-full text-left rounded-lg border-2 px-3 py-2 text-sm ${modoVuelto === "SUGERIDO" ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white"}`}
+                                >
+                                  <b>
+                                    {sugerenciaVuelto.efectivo > 0
+                                      ? `$${formatearMonto(sugerenciaVuelto.efectivo)} en efectivo + $${formatearMonto(sugerenciaVuelto.guardar)} a su cuenta`
+                                      : `Los $${formatearMonto(sugerenciaVuelto.guardar)} a su cuenta`}
+                                  </b>
+                                </button>
+                              )}
+                              <div
+                                onClick={() => setModoVuelto("OTRO")}
+                                className={`flex items-center justify-between gap-2 rounded-lg border-2 px-3 py-2 text-sm cursor-pointer bg-white ${modoVuelto === "OTRO" ? "border-neutral-900" : "border-neutral-200"}`}
+                              >
+                                <span>
+                                  <b>Otro monto</b>
+                                  <span className="block text-xs text-neutral-500">¿Cuánto le das en efectivo? El resto va a su cuenta.</span>
+                                </span>
+                                <input
+                                  value={otroEfectivo}
+                                  onChange={(e) => {
+                                    setOtroEfectivo(e.target.value);
+                                    setModoVuelto("OTRO");
+                                  }}
+                                  inputMode="numeric"
+                                  placeholder="$"
+                                  aria-label="Cuánto le das en efectivo"
+                                  className="w-24 text-right border border-neutral-300 rounded-lg px-2 py-1.5"
+                                />
+                              </div>
+                            </div>
+                            {vueltoAGuardar > 0 && !clienteVenta && (
+                              <label className="block text-xs font-semibold text-neutral-700 mt-2">
+                                Compró sin DNI: ¿cuál es su DNI?
+                                <input
+                                  value={dniVuelto}
+                                  onChange={(e) => setDniVuelto(e.target.value)}
+                                  inputMode="numeric"
+                                  placeholder="Sin puntos"
+                                  className="mt-1 w-full border border-neutral-300 rounded-lg px-2.5 py-1.5 text-sm"
+                                />
+                              </label>
+                            )}
+                            {vueltoAGuardar > 0 && !vueltoInvalido && (
+                              <p className="text-xs font-semibold text-[#3f4d33] mt-2">
+                                Dale ${formatearMonto(Math.round(vuelto) - vueltoAGuardar)} y quedan ${formatearMonto(vueltoAGuardar)} a favor
+                                {clienteVenta ? ` de ${clienteVenta.nombre}` : ""}. Preguntale antes: «No tengo cambio, ¿te lo dejo en tu cuenta?».
+                              </p>
+                            )}
+                            {vueltoInvalido && <p className="text-xs font-semibold text-red-600 mt-2">{vueltoInvalido}</p>}
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
@@ -431,7 +545,7 @@ export default function CobrosEfectivoApp({
                     </button>
                     <button
                       onClick={handleConfirmarCobro}
-                      disabled={procesando || (esMercadoPago ? !formaPagoMp : montoNum < (ventaSeleccionada.total ?? 0))}
+                      disabled={procesando || Boolean(vueltoInvalido) || (esMercadoPago ? !formaPagoMp : montoNum < (ventaSeleccionada.total ?? 0))}
                       className="flex-1 bg-accent hover:bg-accent-dark disabled:opacity-40 text-white font-bold py-2.5 rounded-xl text-sm"
                     >
                       {procesando ? "Confirmando..." : `Confirmar cobro · $${formatearMonto(ventaSeleccionada.total ?? 0)}`}
@@ -481,9 +595,20 @@ export default function CobrosEfectivoApp({
                         <div className="flex justify-between font-extrabold border-t border-neutral-200 pt-1.5">
                           <span>Vuelto entregado</span>
                           <span className="text-emerald-600">
-                            ${formatearMonto(Math.max(ventaSeleccionada.total_cobrado - (ventaSeleccionada.total ?? 0), 0))}
+                            ${formatearMonto(
+                              Math.max(
+                                ventaSeleccionada.total_cobrado - (ventaSeleccionada.total ?? 0) - (Number((ventaSeleccionada as { vuelto_guardado?: number }).vuelto_guardado) || 0),
+                                0
+                              )
+                            )}
                           </span>
                         </div>
+                        {(Number((ventaSeleccionada as { vuelto_guardado?: number }).vuelto_guardado) || 0) > 0 && (
+                          <div className="flex justify-between mt-1.5 text-[#3f4d33] font-semibold">
+                            <span>Guardado en su cuenta</span>
+                            <span>${formatearMonto(Number((ventaSeleccionada as { vuelto_guardado?: number }).vuelto_guardado) || 0)}</span>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>

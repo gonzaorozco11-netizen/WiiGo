@@ -20,6 +20,7 @@ import {
 import { vinculoActivo, permisoCompras, cambiarPermisoCompras } from "@/lib/pacientesProfesional";
 import { buscarProfesionalPorDni, verificarPinProfesional, calcularDescuentoCanje, registrarCanje, esProfesionalActivo } from "@/lib/canjesProfesionales";
 import { calcularCanjePuntos, aplicarCanjePuntos, calcularPuntosGanados, type LineaPuntos } from "@/lib/puntosWiigo";
+import { aplicarUsoSaldo, moverSaldo, saldoDe, validarVueltoAGuardar } from "@/lib/saldoFavor";
 import { crearOrdenQrMp } from "@/lib/mercadopago";
 import { confirmarCobro, cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
 import { descontarStockDeVenta } from "@/lib/stockVenta";
@@ -61,6 +62,8 @@ export async function buscarClientePorDni(dni: string): Promise<{
   nombre: string;
   apellido: string | null;
   puntos: number;
+  /** El vuelto guardado de otras compras (lib/saldoFavor.ts): se descuenta solo. */
+  saldoFavor: number;
   profesional: {
     nombre: string;
     codigo: string | null;
@@ -76,7 +79,7 @@ export async function buscarClientePorDni(dni: string): Promise<{
   const supabase = getSupabaseServerClient();
   const { data } = await supabase
     .from("clientes")
-    .select("id_cliente, nombre, apellido, puntos")
+    .select("*")
     .eq("dni", dniLimpio)
     .maybeSingle();
   if (!data) return null;
@@ -99,7 +102,13 @@ export async function buscarClientePorDni(dni: string): Promise<{
       };
     }
   }
-  return { nombre: data.nombre as string, apellido: (data.apellido as string | null) ?? null, puntos: Number(data.puntos ?? 0), profesional };
+  return {
+    nombre: data.nombre as string,
+    apellido: (data.apellido as string | null) ?? null,
+    puntos: Number(data.puntos ?? 0),
+    saldoFavor: Math.max(0, Number(data.saldo_favor ?? 0)),
+    profesional,
+  };
 }
 
 /**
@@ -202,7 +211,12 @@ type ResultadoVenta = {
   idVenta: string;
   numero: number;
   total: number;
+  /** Lo que se le da en mano (sin lo que quedó guardado en su cuenta). */
   vuelto: number;
+  /** El vuelto que quedó en la cuenta del cliente (lib/saldoFavor.ts). */
+  vueltoGuardado?: number;
+  /** El saldo a favor que se usó para pagar esta venta. */
+  saldoUsado?: number;
   puntosGenerados: number;
   /** Algo que el cajero tiene que saber aunque la venta haya salido bien. */
   aviso?: string;
@@ -279,7 +293,10 @@ export async function venderPos(
   posnet?: { tarjeta: TarjetaPosnet; cupon?: string } | { conectado: number },
   // Al cobrar un pedido (de la tienda online o de una profesional) los precios
   // ya vienen del pedido, con el combo adentro si lo tenía: no se vuelve a aplicar.
-  sinCombos?: boolean
+  sinCombos?: boolean,
+  // Saldo a favor (28/11): `usar` descuenta el vuelto guardado de otras compras;
+  // `guardarVuelto` deja esa parte del vuelto en su cuenta (solo en efectivo).
+  saldo?: { usar?: boolean; guardarVuelto?: number }
 ): Promise<{ error: string | null; venta?: ResultadoVenta; pedido?: ResultadoPedidoMp }> {
   if (items.length === 0) return { error: "El carrito está vacío" };
   const esPosnet = medioPago === "POSNET";
@@ -396,7 +413,17 @@ export async function venderPos(
     puntosACanjear = infoPuntos.puntosNecesarios;
   }
 
-  const total = Math.max(subtotal - descuentoBeneficio - descuentoCanje - descuentoPuntos, 0);
+  // Su saldo a favor (el vuelto guardado de otras compras): cubre lo que queda,
+  // en cualquier producto y sin tope. Se le descuenta recién cuando la venta
+  // queda pagada (aplicarUsoSaldo), así un QR cancelado no le come el saldo.
+  let saldoUsado = 0;
+  if (saldo?.usar && idCliente) {
+    const disponible = await saldoDe(supabase, idCliente);
+    saldoUsado = Math.min(disponible, Math.max(subtotal - descuentoBeneficio - descuentoCanje - descuentoPuntos, 0));
+  }
+  const conSaldo = saldoUsado > 0 ? { saldo_favor_usado: saldoUsado } : {};
+
+  const total = Math.max(subtotal - descuentoBeneficio - descuentoCanje - descuentoPuntos - saldoUsado, 0);
 
   // ===== A nombre de quién va la factura =====
   // Se estampa en la venta y no se pasa por parámetro a la facturación
@@ -467,6 +494,7 @@ export async function venderPos(
         id_profesional_canje: canje && canje.marcas.length > 0 ? canje.idProfesional : null,
         marcas_canje: canje && canje.marcas.length > 0 ? canje.marcas : null,
         ...datosFactura,
+        ...conSaldo,
       })
       .select("id_venta, numero")
       .single();
@@ -564,6 +592,15 @@ export async function venderPos(
   if (montoFinal < total) return { error: "El monto recibido es menor al total de la venta" };
   const vuelto = montoFinal - total;
 
+  // Sin cambio (28/11): parte del vuelto (o todo) queda en su cuenta, con su «sí».
+  let vueltoGuardado = 0;
+  if (!esPosnet && (saldo?.guardarVuelto ?? 0) > 0) {
+    if (!idCliente) return { error: "Para guardar el vuelto en su cuenta hace falta el DNI de un cliente del Club." };
+    const v = validarVueltoAGuardar(saldo!.guardarVuelto!, vuelto);
+    if ("error" in v) return { error: v.error };
+    vueltoGuardado = v.monto;
+  }
+
   const idTurno = await turnoAbiertoDeLocal(supabase, idLocal);
   if (!idTurno) return { error: "No hay un turno de caja abierto en este local — abrilo en Turnos antes de vender." };
 
@@ -587,6 +624,8 @@ export async function venderPos(
       terminal: "POS",
       id_turno: idTurno,
       ...datosFactura,
+      ...conSaldo,
+      ...(vueltoGuardado > 0 ? { vuelto_guardado: vueltoGuardado } : {}),
     })
     .select("id_venta, numero")
     .single();
@@ -604,7 +643,7 @@ export async function venderPos(
     fecha_acreditacion: new Date().toISOString(),
     estado: "ACREDITADO",
     estado_conciliacion: "CONCILIADO",
-    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal} · Vuelto $${vuelto}`,
+    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal} · Vuelto $${vuelto - vueltoGuardado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}`,
   };
   if (esPosnet && posnetManual) {
     const posnet = posnetManual;
@@ -637,6 +676,19 @@ export async function venderPos(
   if (errorPago) return { error: friendlyDbError(errorPago) };
 
   await supabase.from("ventas").update({ id_pago: pago.id_pago }).eq("id_venta", venta.id_venta);
+
+  // El saldo a favor: lo que usó se le descuenta y el vuelto guardado se le suma.
+  let avisoSaldo: string | undefined;
+  if (idCliente) {
+    await aplicarUsoSaldo(supabase, venta.id_venta as string, usuario);
+    if (vueltoGuardado > 0) {
+      const g = await moverSaldo(supabase, { idCliente, monto: vueltoGuardado, tipo: "VUELTO", idVenta: venta.id_venta as string, usuario });
+      if (g.error) {
+        avisoSaldo = `Ojo: no se pudo guardar el vuelto en su cuenta (${g.error}). Dale los $${vueltoGuardado} en efectivo.`;
+        await supabase.from("ventas").update({ vuelto_guardado: 0 }).eq("id_venta", venta.id_venta);
+      }
+    }
+  }
 
   const filasDetalle = filasDeVenta(venta.id_venta as string, itemsVenta);
   // Con el costo del momento: las ventas hechas no cambian si después sube (lib/costoAlVender.ts).
@@ -729,9 +781,11 @@ export async function venderPos(
         idVenta: venta.id_venta as string,
         numero: venta.numero as number,
         total,
-        vuelto,
+        vuelto: vuelto - (avisoSaldo ? 0 : vueltoGuardado),
+        vueltoGuardado: avisoSaldo ? 0 : vueltoGuardado,
+        saldoUsado,
         puntosGenerados,
-        aviso: avisoStock,
+        aviso: [avisoSaldo, avisoStock].filter(Boolean).join(" ") || undefined,
       },
     };
   } catch (err) {

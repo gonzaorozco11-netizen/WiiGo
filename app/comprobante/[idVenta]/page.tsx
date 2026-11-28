@@ -125,7 +125,10 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
 
   const total = venta.total as number;
   const sumaLineas = lineas.reduce((acc, l) => acc + l.subtotal, 0);
-  const descuento = Math.max(sumaLineas - total, 0);
+  // Saldo a favor (28/11): el vuelto guardado que usó, y el de esta compra que quedó en su cuenta.
+  const saldoUsado = Math.max(0, Number(venta.saldo_favor_usado ?? 0));
+  const vueltoGuardado = Math.max(0, Number(venta.vuelto_guardado ?? 0));
+  const descuento = Math.max(sumaLineas - total - saldoUsado, 0);
   const medioPago = MEDIO_PAGO_LABEL[venta.medio_pago as string] ?? (venta.medio_pago as string);
   const puntos = (venta.puntos_generados as number) ?? 0;
 
@@ -232,6 +235,12 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
                 <span className="tabular-nums">-${montoEntero(descuento)}</span>
               </div>
             )}
+            {saldoUsado > 0 && (
+              <div className="flex justify-between text-[12px] text-emerald-700 pb-1.5">
+                <span>Tu saldo a favor</span>
+                <span className="tabular-nums">-${montoEntero(saldoUsado)}</span>
+              </div>
+            )}
             <div className="flex justify-between items-baseline border-t-2 border-neutral-900 pt-2.5">
               <span className="text-sm font-bold text-neutral-900">Total</span>
               <span className="text-[25px] font-extrabold text-neutral-900 tabular-nums leading-none">
@@ -242,6 +251,12 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
               <div className="flex justify-between text-xs text-neutral-500 mt-1.5">
                 <span>Pagaste con</span>
                 <span>{medioPago}</span>
+              </div>
+            )}
+            {vueltoGuardado > 0 && (
+              <div className="mt-2.5 rounded-[10px] bg-[#eef0e8] border border-[#b6bca2] px-3 py-2.5 text-xs text-[#3f4d33]">
+                <b className="block text-[13px] text-[#2d2d2d]">💰 Te guardamos ${montoEntero(vueltoGuardado)} de vuelto</b>
+                Quedaron a tu favor y se descuentan solos en tu próxima compra, en cualquier producto.
               </div>
             )}
           </div>
@@ -380,6 +395,17 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
                 <span className="tabular-nums">-${monto(descuento)}</span>
               </div>
             </>
+          )}
+          {saldoUsado > 0 && (
+            <div className="flex justify-between text-sm py-0.5 text-emerald-700">
+              <span>Saldo a favor</span>
+              <span className="tabular-nums">-${monto(saldoUsado)}</span>
+            </div>
+          )}
+          {vueltoGuardado > 0 && (
+            <p className="mt-2 rounded-lg bg-[#eef0e8] border border-[#b6bca2] px-3 py-2 text-xs font-semibold text-[#3f4d33]">
+              💰 Te guardamos ${monto(vueltoGuardado)} de vuelto: se descuentan en tu próxima compra.
+            </p>
           )}
           <div className="flex justify-between items-baseline pt-3 mt-2 border-t border-neutral-200">
             <span className="font-bold text-neutral-900">Importe Total</span>
