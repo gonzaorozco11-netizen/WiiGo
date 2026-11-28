@@ -11,12 +11,16 @@ export default function ClientesApp({ initialClientes }: { initialClientes: Clie
   const [editing, setEditing] = useState<Cliente | null>(null);
   const [isPending, startTransition] = useTransition();
 
+  // Cada palabra tiene que aparecer en algún dato: «maria gonz» encuentra a María
+  // González (28/11). Sin importar tildes ni mayúsculas.
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return initialClientes;
-    return initialClientes.filter((c) =>
-      [c.nombre, c.apellido, c.dni, c.email, c.telefono].filter(Boolean).some((v) => v!.toLowerCase().includes(q))
-    );
+    const plano = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const palabras = plano(search.trim()).split(/\s+/).filter(Boolean);
+    if (palabras.length === 0) return initialClientes;
+    return initialClientes.filter((c) => {
+      const todo = plano([c.nombre, c.apellido, c.dni, c.email, c.telefono].filter(Boolean).join(" "));
+      return palabras.every((p) => todo.includes(p));
+    });
   }, [initialClientes, search]);
 
   function openNew() {

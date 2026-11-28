@@ -66,6 +66,55 @@ export async function consultarClienteClub(dniTexto: string): Promise<{ error: s
   };
 }
 
+/** Para comparar nombres sin tildes ni mayúsculas: «González» → «gonzalez». */
+const plano = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .trim();
+
+export type ResultadoClub = { dni: string; nombre: string; apellido: string | null; puntos: number };
+
+/**
+ * Buscar por nombre y apellido (Gonzalo, 28/11: «los chicos piden buscar por nombre
+ * y apellido también»). Cada palabra tiene que estar en el nombre o el apellido:
+ * «maria gonz» encuentra a María González. Sin importar tildes ni mayúsculas.
+ * Hasta 15 resultados; con el DNI de uno se abre su ficha (consultarClienteClub).
+ */
+export async function buscarClientesPorNombre(texto: string): Promise<{ error: string | null; clientes: ResultadoClub[] }> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !(puedeVerPantalla(sesion, "club-sumar") || puedeVerPantalla(sesion, "pos") || puedeVerPantalla(sesion, "clientes"))) {
+    return { error: "No tenés permiso para ver clientes.", clientes: [] };
+  }
+  const palabras = plano(texto ?? "")
+    .replace(/[^a-zñ\s'-]/g, " ")
+    .split(/\s+/)
+    .filter((p) => p.length >= 2);
+  if (palabras.length === 0 || palabras.join("").length < 3) return { error: "Escribí al menos 3 letras del nombre o del apellido.", clientes: [] };
+  // La base compara con tildes: la palabra más larga va con comodín en vocales y eñes
+  // («gonzalez» → «g_nz_l_z», que encuentra «González»), y el filtro fino se hace acá.
+  const clave = [...palabras].sort((a, b) => b.length - a.length)[0];
+  const patron = `%${clave.replace(/[aeiouñn]/g, "_")}%`;
+  const supabase = getSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("clientes")
+    .select("dni, nombre, apellido, puntos")
+    .or(`nombre.ilike.${patron},apellido.ilike.${patron}`)
+    .neq("estado", "INACTIVO")
+    .limit(300);
+  if (error) return { error: friendlyDbError(error), clientes: [] };
+  const clientes = (data ?? [])
+    .filter((c) => {
+      const completo = plano(`${c.nombre ?? ""} ${c.apellido ?? ""}`);
+      return palabras.every((p) => completo.includes(p));
+    })
+    .sort((a, b) => `${a.nombre} ${a.apellido}`.localeCompare(`${b.nombre} ${b.apellido}`, "es"))
+    .slice(0, 15)
+    .map((c) => ({ dni: c.dni as string, nombre: c.nombre as string, apellido: (c.apellido as string | null) ?? null, puntos: Number(c.puntos ?? 0) }));
+  return { error: null, clientes };
+}
+
 export async function sumarClienteAlClub(datos: {
   dni: string;
   nombre: string;
