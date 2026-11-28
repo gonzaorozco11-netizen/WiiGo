@@ -3473,7 +3473,7 @@ export default function SelfCheckoutApp({
                   {/* El QR es interoperable: lo paga cualquier billetera o banco (Gonzalo, 28/11:
                       la gente preguntaba «¿aceptan MODO?»). El crédito está apagado en el QR. */}
                   <span className="sc-pago-nombre">QR con tu celular</span>
-                  <span className="sc-pago-desc">Mercado Pago, MODO, Cuenta DNI, Naranja X o la app de tu banco</span>
+                  <span className="sc-pago-desc">Mercado Pago, MODO, Naranja X o la app de tu banco</span>
                 </span>
                 <span className="sc-pago-monto">
                   <span className="sc-pago-monto-nro">${formatearMonto(subtotalLista)}</span>
@@ -3541,7 +3541,7 @@ export default function SelfCheckoutApp({
         <div className="sc-final">
           <div className="sc-mp-badge">📱 Pagá con QR</div>
           <p className="sc-final-texto">Escaneá este código con la app de tu billetera o de tu banco</p>
-          <p className="sc-billeteras">Sirve Mercado Pago, MODO, Cuenta DNI, Naranja X, Ualá o la app de tu banco · con dinero en cuenta o débito</p>
+          <p className="sc-billeteras">Mercado Pago, MODO, Naranja X o la app de tu banco · con dinero en cuenta o débito</p>
           <div className="sc-qr-box">
             {pedido.qrImagen ? (
               // eslint-disable-next-line @next/next/no-img-element
