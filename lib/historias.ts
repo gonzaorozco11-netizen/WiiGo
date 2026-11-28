@@ -27,6 +27,7 @@ export function nombreCorto(nombre: string) {
     .trim()
     .split(/\s+/)
     .filter((p) => !/^\d/.test(p) && !/^(g|gr|grs|kg|ml|cc|l|lt|lbs?|un|u)$/i.test(p))
+    .filter((p, i, a) => i === 0 || p.toLowerCase() !== a[i - 1].toLowerCase())
     .slice(0, 3);
   while (palabras.length > 1 && /^(de|del|con|sin|sabor|y|a|en|la|el|para)$/i.test(palabras[palabras.length - 1])) palabras.pop();
   const min = palabras.join(" ").toLowerCase();
@@ -34,33 +35,94 @@ export function nombreCorto(nombre: string) {
 }
 
 // Una frase graciosa por tipo de producto, para «La receta» (Gonzalo: humor de
-// lo cotidiano, nada de frases motivacionales). Gana la primera que coincide.
-const FRASES: { re: RegExp; etiqueta: string; frase: string }[] = [
-  { re: /creatina/, etiqueta: "Creatina", frase: "todos los días, aunque hoy no vayas al gimnasio." },
-  { re: /pre ?entreno/, etiqueta: "Pre entreno", frase: "30 minutos antes. Avisale a los vecinos." },
-  { re: /whey|proteina|protein/, etiqueta: "Proteína", frase: "un scoop después de entrenar. O de ver una serie." },
-  { re: /membrillo/, etiqueta: "Membrillo", frase: "antes de entrenar o a las 3 de la mañana. No juzgamos." },
-  { re: /barrita|barra /, etiqueta: "Barrita", frase: "una en la mochila para emergencias. Las emergencias son diarias." },
-  { re: /granola/, etiqueta: "Granola", frase: "con yogur, no a puñados del frasco (bueno, también)." },
-  { re: /avena/, etiqueta: "Avena", frase: "a la mañana. La paciencia se vende aparte." },
-  { re: /leche|bebida (de )?(almendra|coco|avena)/, etiqueta: "Leche vegetal", frase: "con el café o directo de la caja si nadie mira." },
-  { re: /yerba/, etiqueta: "Yerba", frase: "según necesidad. La necesidad es siempre." },
+// lo cotidiano, nada de frases motivacionales, y que TENGA SENTIDO con lo que
+// es: 28/11 una espuma de limpieza salía «la indica el antojo»). Se compara
+// contra el nombre y la subcategoría; gana la primera que coincide, así que
+// lo más específico va arriba. `etiqueta: null` usa el nombre corto del
+// producto («Maní con chocolate: …»). Cubre todas las subcategorías de 28/11.
+const FRASES: { re: RegExp; etiqueta: string | null; frase: string }[] = [
+  // Cosmética (Crislo)
+  { re: /espuma de limpieza|emulsion de limpieza|gel de limpieza|limpieza facial/, etiqueta: "Limpieza facial", frase: "mañana y noche. La almohada también lo agradece." },
+  { re: /exfoliante/, etiqueta: "Exfoliante", frase: "dos veces por semana. Más es entusiasmo, no rutina." },
+  { re: /serum/, etiqueta: "Sérum", frase: "unas gotitas antes de la crema. Rinde más de lo que parece." },
+  { re: /crema de ojos|contorno/, etiqueta: "Crema de ojos", frase: "un toquecito con el dedo anular. Las ojeras de la serie, aparte." },
+  { re: /lip balm|balsamo|labial/, etiqueta: "Bálsamo de labios", frase: "siempre a mano. Sobre todo cuando sopla el Zonda." },
+  { re: /anticelulitica/, etiqueta: "Crema anticelulítica", frase: "masajes circulares y paciencia. Mucha paciencia." },
+  { re: /crema corporal|corporal/, etiqueta: "Crema corporal", frase: "después de la ducha, antes de que te gane el apuro." },
+  { re: /kit de viaje/, etiqueta: "Kit de viaje", frase: "va primero en la valija. La ropa se resuelve." },
+  // Ojo: «crema» sola no, que hay snacks «a la crema».
+  { re: /tonico|agua de rosas/, etiqueta: "Tónico", frase: "con un algodón a la mañana. Despierta más que el café." },
+  { re: /crema (facial|nutritiva|ultrahidratante|hidratante)|crislo|aloe vera|\bcica\b|glow rose|plenitud/, etiqueta: "Crema facial", frase: "todas las noches, aunque el sueño insista." },
+  // Alimentos fitness (Granger y otros)
+  { re: /pancake/, etiqueta: null, frase: "a la mañana, con miel. El domingo, con más miel." },
+  { re: /pudding/, etiqueta: "Chía pudding", frase: "a la mañana, antes de que alguien lo descubra en la heladera." },
+  { re: /pure proteico/, etiqueta: "Puré proteico", frase: "con la vianda. Más proteína, mismo puré." },
+  { re: /alfajor/, etiqueta: "Alfajor", frase: "uno. El segundo es para compartir (o no)." },
+  { re: /cupcake/, etiqueta: null, frase: "uno por día. O dos, nadie está contando." },
+  // Suplementos y gimnasio
+  { re: /creatin/, etiqueta: "Creatina", frase: "todos los días, aunque hoy no vayas al gimnasio." },
+  { re: /pre ?entreno|pre-work|cafeina|beta alanina|pump|arginina|oxido nitrico/, etiqueta: "Pre entreno", frase: "30 minutos antes. Avisale a los vecinos." },
+  { re: /quemador|carnitina/, etiqueta: "Quemador", frase: "con comida y entrenamiento. Solo no hace magia." },
+  { re: /bcaa|glutamina|amino/, etiqueta: "Aminoácidos", frase: "después de entrenar, para que mañana subir la escalera no sea una odisea." },
+  { re: /hidratacion|electrolito|hydro/, etiqueta: "Electrolitos", frase: "en la botella, sobre todo con 40 grados en Mendoza." },
+  { re: /shaker|botella|vaso mezclador/, etiqueta: "Shaker", frase: "lavalo en el momento. El del día siguiente no lo quiere nadie." },
+  { re: /barrita|barra |bar\b/, etiqueta: "Barrita", frase: "una en la mochila para emergencias. Las emergencias son diarias." },
+  { re: /snack|puff/, etiqueta: "Snack", frase: "para la serie. Que dure un capítulo ya es un logro." },
+  // Las galletitas antes que la pasta de maní («Galletitas sabor pasta de maní»), pero
+  // solo si el nombre EMPIEZA así («Pasta de maní cookies and cream» es pasta).
+  { re: /^(galleti|galleta|mini cookie|cookie|bizcocho salado)/, etiqueta: "Galletitas", frase: "de a una. Mentira, de a varias." },
   { re: /pasta de mani|mantequilla de mani/, etiqueta: "Pasta de maní", frase: "una cucharada. Dos si fue un día largo." },
-  { re: /mani|almendra|nuez|nueces|castana|frutos secos|mix/, etiqueta: "Frutos secos", frase: "un puñado. El tamaño del puñado queda a tu criterio." },
-  { re: /galleti|cookie/, etiqueta: "Galletitas", frase: "de a una. Mentira, de a varias." },
-  { re: /mermelada|dulce de/, etiqueta: "Dulce", frase: "sobre tostadas, sin culpa y sin cuchillo limpio." },
+  { re: /whey|proteina|protein|ganador|gainer|carbs/, etiqueta: "Proteína", frase: "un scoop después de entrenar. O después de ver una serie." },
+  { re: /colageno|gelatina/, etiqueta: "Colágeno", frase: "una medida por día. Las rodillas te van a hablar bien." },
+  { re: /magnesio|\bzma\b/, etiqueta: "Magnesio", frase: "a la noche, para dormir como una piedra." },
+  { re: /vitamin|multivitaminico|omega|\bnad\b|zinc|resveratrol|complex|testo/, etiqueta: "Vitaminas", frase: "una por día. Ponete una alarma, que te conocemos." },
+  // Infusiones (la yerba antes que los adaptógenos: hay «Yerba + Melena de León»)
+  { re: /yerba/, etiqueta: "Yerba", frase: "según necesidad. La necesidad es siempre." },
+  { re: /adaptogeno|maca|ashwagandha/, etiqueta: "Adaptógeno", frase: "una dosis por día. La calma viene incluida." },
   { re: /cafe/, etiqueta: "Café", frase: "el necesario para ser persona." },
   { re: /\bte\b|infusion/, etiqueta: "Té", frase: "a la tarde, con charla incluida." },
-  { re: /miel/, etiqueta: "Miel", frase: "una cucharadita. Las abejas trabajaron mucho." },
-  { re: /harina/, etiqueta: "Harina", frase: "para esa receta que viste en Instagram." },
-  { re: /colageno|magnesio|vitamina|omega/, etiqueta: "Suplemento", frase: "uno por día. Ponete una alarma, que te conocemos." },
+  // Comida
+  { re: /vianda/, etiqueta: "Vianda", frase: "calentar y comer. Cocinar queda para el finde." },
+  { re: /membrillo/, etiqueta: "Membrillo", frase: "antes de entrenar o a las 3 de la mañana. No juzgamos." },
+  { re: /premezcla|bizcochuelo|rebozador|noquis/, etiqueta: "Premezcla", frase: "agua, amasar y listo. Que parezca casero." },
+  { re: /harina|fecula/, etiqueta: null, frase: "para esa receta que viste en Instagram." },
+  { re: /granola/, etiqueta: "Granola", frase: "con yogur, no a puñados del frasco (bueno, también)." },
+  { re: /jarabe/, etiqueta: "Jarabe", frase: "una cucharada cuando raspa la garganta. Y cuando no, también." },
+  { re: /chocolate|cacao|bombon/, etiqueta: null, frase: "de a poquito. Mentira, de a puñados." },
+  { re: /tostad/, etiqueta: "Tostadas", frase: "con palta, con queso o con lo que haya. Siempre crujen." },
+  { re: /cereal|copos|inflad|almohadita|aritos|chocobolita|fibras|hebras/, etiqueta: "Cereales", frase: "con leche o directo del paquete. Las dos valen." },
+  { re: /avena|salvado/, etiqueta: "Avena", frase: "a la mañana. La paciencia se vende aparte." },
+  { re: /leche|bebida (de )?(almendra|coco|avena)/, etiqueta: "Leche vegetal", frase: "con el café o directo de la caja si nadie mira." },
+  { re: /jugo/, etiqueta: "Jugo", frase: "bien frío y sin convidar." },
+  { re: /miel|propoleo/, etiqueta: "Miel", frase: "una cucharadita. Las abejas trabajaron mucho." },
+  { re: /mermelada|dulce de/, etiqueta: "Mermelada", frase: "sobre tostadas, sin culpa y sin cuchillo limpio." },
+  { re: /stevia|edulcorante|syrope|azucar/, etiqueta: "Endulzante", frase: "lo justo. La vida ya es bastante dulce." },
+  { re: /\bmix\b|\bmani\b|almendra|nuez|nueces|castana|frutos secos|pistacho|avellana|caju|datil|arandano|bananita/, etiqueta: null, frase: "un puñado. El tamaño del puñado queda a tu criterio." },
+  { re: /deshidratad|coco rallado|coco en escamas|pasas|tomates|ciruela|damasco|higo|kiwi|papaya|pomelo|pera/, etiqueta: "Fruta deshidratada", frase: "de snack o en la granola. Desaparece igual de rápido." },
+  { re: /semilla|chia|lino|sesamo|amapola|girasol|cous cous|amaranto|zapallo|quinoa real/, etiqueta: "Semillas", frase: "una cucharada en todo. Literalmente en todo." },
+  { re: /aceite de coco/, etiqueta: "Aceite de coco", frase: "en la sartén o en el pelo. Elegí bien cuál." },
+  { re: /oliva/, etiqueta: "Aceite de oliva", frase: "un chorrito generoso. Generoso de verdad." },
+  { re: /aceituna/, etiqueta: "Aceitunas", frase: "para la picada. Contar carozos no cuenta como ejercicio." },
+  { re: /pisingallo/, etiqueta: "Pisingallo", frase: "pochoclos para la peli. La peli es la excusa." },
+  { re: /fideo|spaghetti/, etiqueta: "Fideos de arroz", frase: "al dente y con buena salsa." },
+  { re: /arroz|quinoa|grano/, etiqueta: null, frase: "taza y media de agua. La otra media, intuición." },
+  { re: /legumbre|poroto|lenteja|garbanzo/, etiqueta: "Legumbres", frase: "en remojo la noche anterior. Acordarse es lo difícil." },
+  { re: /\bsal\b/, etiqueta: "Sal", frase: "una pizca. La pizca la medís vos." },
+  { re: /vinagre|aceto/, etiqueta: null, frase: "en la ensalada. Queda de restaurante." },
+  { re: /salsa/, etiqueta: null, frase: "arriba de todo. Ese es el plan." },
+  { re: /ghee|manteca/, etiqueta: "Ghee", frase: "en la sartén, como la manteca pero más canchera." },
+  { re: /esencia/, etiqueta: "Esencia de vainilla", frase: "unas gotas y la cocina huele a domingo." },
 ];
 
 export function fraseReceta(nombre: string, subcategoria: string | null) {
-  const texto = sinTildes(`${nombre} ${subcategoria ?? ""}`);
-  const f = FRASES.find((x) => x.re.test(texto));
-  if (f) return `${f.etiqueta}: ${f.frase}`;
-  return `${nombreCorto(nombre)}: dosis libre. La indica el antojo.`;
+  // Primero solo el nombre («Citrato de magnesio» está en «Colágeno, Magnesio…»),
+  // y si no dice nada, el nombre con la subcategoría.
+  const soloNombre = sinTildes(nombre);
+  const conSub = sinTildes(`${nombre} ${subcategoria ?? ""}`);
+  const f = FRASES.find((x) => x.re.test(soloNombre)) ?? FRASES.find((x) => x.re.test(conSub));
+  if (f) return `${f.etiqueta ?? nombreCorto(nombre)}: ${f.frase}`;
+  // Lo que no está en la lista: algo que tenga sentido para cualquier producto.
+  return `${nombreCorto(nombre)}: como indica el envase. El resto lo decidís vos.`;
 }
 
 /** Lo que necesita la historia de una compra. null si no existe o no está pagada. */

@@ -7,7 +7,7 @@
 // puntos (pantalla Historias). Ver lib/historiasDibujo.ts.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FORMATOS_HISTORIA, PUNTOS_POR_HISTORIA, type DatosHistoria } from "@/lib/historiasFormatos";
-import { dibujarHistoria, type Fuentes, type Imagenes } from "@/lib/historiasDibujo";
+import { dibujarHistoria, recortarFoto, type Foto, type Fuentes, type Imagenes } from "@/lib/historiasDibujo";
 
 function cargarImagen(src: string): Promise<HTMLImageElement | null> {
   return new Promise((ok) => {
@@ -46,7 +46,9 @@ export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHist
         cargarImagen("/wiigo-logo-negro.png"),
         cargarImagen("/wiigo-logo-blanco.png"),
       ]);
-      if (vivo) setImagenes({ productos: productos.filter(Boolean) as HTMLImageElement[], logoNegro, logoBlanco });
+      // Sin el margen blanco de cada foto: así entran justo y no pisan las letras.
+      const fotos: Foto[] = (productos.filter(Boolean) as HTMLImageElement[]).map(recortarFoto);
+      if (vivo) setImagenes({ productos: fotos, logoNegro, logoBlanco });
     })();
     return () => {
       vivo = false;
@@ -106,7 +108,7 @@ export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHist
         <img src="/wiigo-logo-negro.png" alt="WiiGo" className="h-7 w-auto" />
         <h1 className="mt-4 text-center text-[22px] font-extrabold leading-tight">Subí tu historia y ganá {PUNTOS_POR_HISTORIA} puntos</h1>
         <p className="mt-1.5 text-center text-[14px] leading-snug text-[#555]">
-          Etiquetanos con <b className="text-[#2d2d2d]">@wiigo.arg</b> así se te acreditan en WiiGo Club.
+          Etiquetanos con <b className="text-[#2d2d2d]">@wiigo.arg</b> así se te acreditan. Los canjeás por productos WiiGo Dietética.
         </p>
 
         <div className="relative mt-5 w-[min(300px,78vw)] overflow-hidden rounded-2xl bg-[#dcdcd6] shadow-[0_14px_30px_rgba(0,0,0,.18)]" style={{ aspectRatio: "9 / 16" }}>

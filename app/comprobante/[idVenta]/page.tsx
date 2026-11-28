@@ -136,20 +136,32 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
     !esFactura && venta.estado === "PAGADA" && (await debeFacturarseAutomatico(venta.medio_pago as string));
 
   // La historia para Instagram con la compra (Gonzalo, 28/11): si la sube y nos
-  // etiqueta, 200 puntos. Va en las dos caras, abajo de todo.
+  // etiqueta, 200 puntos. Va ARRIBA de todo, en las dos caras, con «¡Ganá 200
+  // puntos!» titilando a la derecha (abajo no la veía nadie).
   const historia =
     venta.estado === "PAGADA" ? (
-      <a
-        href={`/comprobante/${idVenta}/historia`}
-        className="max-w-md mx-auto mt-4 flex items-center gap-3.5 rounded-2xl bg-[#2d2d2d] px-4 py-4 text-white no-underline"
-      >
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[#b6bca2] text-2xl">📸</span>
-        <span className="min-w-0">
-          <b className="block text-[15.5px] leading-tight">Subí esta historia a Instagram y ganá 200 puntos</b>
-          <span className="mt-1 block text-[12.5px] leading-snug text-[#d6d6d0]">Te la armamos con tu compra. Etiquetanos con @wiigo.arg así se te acreditan.</span>
-          <span className="mt-2 inline-block rounded-full bg-[#b6bca2] px-3 py-1 text-[12.5px] font-extrabold text-[#2d2d2d]">Ver mi historia ›</span>
-        </span>
-      </a>
+      <>
+        <style>{`
+          @keyframes titila-puntos { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(182,188,162,.75); } 50% { transform: scale(1.07); box-shadow: 0 0 0 9px rgba(182,188,162,0); } }
+          .titila-puntos { animation: titila-puntos 1.4s ease-in-out infinite; }
+          @media (prefers-reduced-motion: reduce) { .titila-puntos { animation: none; } }
+        `}</style>
+        <a
+          href={`/comprobante/${idVenta}/historia`}
+          className="max-w-md mx-auto mb-4 flex items-center gap-3 rounded-2xl bg-[#2d2d2d] py-3 pl-4 pr-3 text-white no-underline shadow-[0_10px_24px_rgba(0,0,0,.18)]"
+        >
+          <span className="min-w-0 flex-1">
+            <b className="block text-[15px] leading-tight">📸 Subí tu historia a Instagram</b>
+            <span className="mt-0.5 block text-[12px] leading-snug text-[#d6d6d0]">
+              Te la armamos con tu compra. Etiquetanos con @wiigo.arg y canjeá los puntos por productos.
+            </span>
+          </span>
+          <span className="titila-puntos shrink-0 rounded-xl bg-[#b6bca2] px-3 py-2 text-center text-[#2d2d2d]">
+            <b className="block text-[15px] font-black leading-none">¡Ganá 200</b>
+            <span className="block text-[12px] font-extrabold leading-tight">puntos! ›</span>
+          </span>
+        </a>
+      </>
     ) : null;
 
   // ===================== CARA "COMPROBANTE" =====================
@@ -157,6 +169,7 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
     return (
       <main className="min-h-screen bg-neutral-100 py-6 px-4">
         {esperandoFactura && <RecargarComprobante />}
+        {historia}
 
         <div className="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-neutral-200 overflow-hidden">
           <header className="px-5 pt-7 pb-4 text-center">
@@ -252,7 +265,6 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
             </p>
           </footer>
         </div>
-        {historia}
       </main>
     );
   }
@@ -291,6 +303,7 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
 
   return (
     <main className="min-h-screen bg-neutral-100 py-6 px-4">
+      {historia}
       <div className="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-neutral-200 overflow-hidden">
         <header className="px-6 pt-6 pb-5 text-center border-b border-dashed border-neutral-200">
           <p className="text-lg font-extrabold text-neutral-900">{emisor.razonSocial}</p>
@@ -395,7 +408,6 @@ export default async function ComprobantePage({ params }: { params: Promise<{ id
         Esta es tu factura. Guardá la página o sacale una captura — también podés volver a abrirla escaneando el
         mismo código.
       </p>
-      {historia}
     </main>
   );
 }

@@ -15,7 +15,58 @@ export const ALTO = 1920;
 const ESCALA = ANCHO / 389;
 
 export type Fuentes = { anton: string; figtree: string; caslon: string; mono: string; caveat: string };
-export type Imagenes = { productos: HTMLImageElement[]; logoNegro: HTMLImageElement | null; logoBlanco: HTMLImageElement | null };
+/** Una foto de producto ya recortada (sin el margen blanco), o la original si no se pudo. */
+export type Foto = HTMLImageElement | HTMLCanvasElement;
+export type Imagenes = { productos: Foto[]; logoNegro: HTMLImageElement | null; logoBlanco: HTMLImageElement | null };
+
+const medidas = (f: Foto) => (f instanceof HTMLImageElement ? [f.naturalWidth, f.naturalHeight] : [f.width, f.height]);
+
+/**
+ * Le saca a la foto el margen blanco (las del catálogo vienen en un cuadrado
+ * blanco de 1000 px con el producto al medio). Así cada producto se acomoda
+ * justo en su lugar y nunca pisa las letras (Gonzalo, 28/11).
+ */
+export function recortarFoto(img: HTMLImageElement): Foto {
+  try {
+    const [w, h] = [img.naturalWidth, img.naturalHeight];
+    const k = Math.min(1, 240 / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * k));
+    const ch = Math.max(1, Math.round(h * k));
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const cx = c.getContext("2d", { willReadFrequently: true });
+    if (!cx) return img;
+    cx.drawImage(img, 0, 0, cw, ch);
+    const px = cx.getImageData(0, 0, cw, ch).data;
+    let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        const i = (y * cw + x) * 4;
+        if (px[i + 3] > 20 && (px[i] < 236 || px[i + 1] < 236 || px[i + 2] < 236)) {
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < x0 || y1 < y0) return img;
+    const m = 2; // un poquito de aire
+    const sx = Math.max(0, (x0 - m) / k);
+    const sy = Math.max(0, (y0 - m) / k);
+    const sw = Math.min(w, (x1 + m + 1) / k) - sx;
+    const sh = Math.min(h, (y1 + m + 1) / k) - sy;
+    const r = Math.min(1, 900 / Math.max(sw, sh));
+    const out = document.createElement("canvas");
+    out.width = Math.round(sw * r);
+    out.height = Math.round(sh * r);
+    out.getContext("2d")?.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    return out;
+  } catch {
+    return img; // una foto que el navegador no deja leer: va entera
+  }
+}
 
 const C = {
   carbon: "#2d2d2d",
@@ -121,18 +172,31 @@ function linea(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, color: 
   ctx.restore();
 }
 
-/** Una foto de producto: el fondo blanco desaparece sobre el papel (multiply). */
-function foto(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, grados = 0) {
-  const h = (w * img.naturalHeight) / (img.naturalWidth || 1);
-  girado(ctx, x + w / 2, y + h / 2, grados, () => {
+/**
+ * Una foto de producto metida entera en su lugar (x, y, w, h), apoyada abajo y
+ * centrada; el fondo blanco desaparece sobre el papel (multiply). Si va
+ * girada, se achica un poco para que las puntas no se salgan del lugar.
+ */
+function foto(ctx: Ctx, img: Foto, x: number, y: number, w: number, h: number, grados = 0) {
+  const [iw, ih] = medidas(img);
+  const k = Math.min(w / (iw || 1), h / (ih || 1)) * (grados ? 0.92 : 1);
+  const dw = iw * k;
+  const dh = ih * k;
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) - (grados ? h * 0.03 : 0);
+  girado(ctx, dx + dw / 2, dy + dh / 2, grados, () => {
     ctx.globalCompositeOperation = "multiply";
-    ctx.drawImage(img, x, y, w, h);
+    ctx.drawImage(img, dx, dy, dw, dh);
     ctx.globalCompositeOperation = "source-over";
   });
 }
 
-/** 1, 2 o 3 productos acomodados en un recuadro, como en la maqueta. */
-function productos(ctx: Ctx, imgs: HTMLImageElement[], x: number, y: number, w: number, h: number, recorte?: [number, number, number, number]) {
+/**
+ * 1, 2 o 3 productos dentro de un recuadro, sin salirse nunca de él: así no
+ * tocan las letras de alrededor. En fila si el recuadro es ancho; si es
+ * angosto, dos arriba y uno adelante.
+ */
+function productos(ctx: Ctx, imgs: Foto[], x: number, y: number, w: number, h: number, recorte?: [number, number, number, number]) {
   if (recorte) {
     ctx.save();
     ctx.beginPath();
@@ -142,19 +206,21 @@ function productos(ctx: Ctx, imgs: HTMLImageElement[], x: number, y: number, w: 
     ctx.restore();
     return;
   }
-  const s = Math.min(w, h);
-  const ox = x + (w - s) / 2;
-  const oy = y + (h - s) / 2;
-  // Las fotos traen margen blanco: se dibujan más grandes que el recuadro y el margen se pierde en el papel.
-  if (imgs.length === 1) foto(ctx, imgs[0], ox - s * 0.06, oy - s * 0.08, s * 1.12);
-  else if (imgs.length === 2) {
-    foto(ctx, imgs[0], ox - s * 0.3, oy - s * 0.12, s * 0.92, -5);
-    foto(ctx, imgs[1], ox + s * 0.36, oy + s * 0.14, s * 0.84, 6);
-  } else if (imgs.length >= 3) {
-    foto(ctx, imgs[0], ox - s * 0.42, oy - s * 0.12, s * 0.8, -6);
-    foto(ctx, imgs[1], ox + s * 0.62, oy - s * 0.14, s * 0.8, 6);
-    foto(ctx, imgs[2], ox + s * 0.04, oy + s * 0.08, s * 0.92);
+  const n = Math.min(imgs.length, 3);
+  if (n === 1) {
+    foto(ctx, imgs[0], x, y, w, h);
+    return;
   }
+  const giros = [-4, 4, -3];
+  if (n === 2 || w / h >= 1.4) {
+    const hueco = w * 0.04;
+    const ancho = (w - hueco * (n - 1)) / n;
+    for (let i = 0; i < n; i++) foto(ctx, imgs[i], x + i * (ancho + hueco), y, ancho, h, giros[i]);
+    return;
+  }
+  foto(ctx, imgs[0], x, y, w * 0.48, h * 0.52, -4);
+  foto(ctx, imgs[1], x + w * 0.52, y, w * 0.48, h * 0.52, 4);
+  foto(ctx, imgs[2], x + w * 0.22, y + h * 0.5, w * 0.56, h * 0.5);
 }
 
 function logo(ctx: Ctx, img: HTMLImageElement | null, cx: number, y: number, alto: number, alinear: "center" | "left" = "center") {
@@ -199,7 +265,7 @@ function prontuario(ctx: Ctx, d: DatosHistoria, F: Fuentes, I: Imagenes) {
   texto(ctx, "ME", 194.5, 142, { size: 70, fam: F.anton, align: "center" });
   texto(ctx, "AGARRARON", 194.5, 204, { size: 70, fam: F.anton, align: "center" });
   texto(ctx, "en una Estación de Bienestar", 194.5, 236, { size: 22, fam: F.caslon, italic: true, align: "center" });
-  productos(ctx, I.productos, 60, 262, 270, 188);
+  productos(ctx, I.productos, 50, 258, 290, 184);
 
   sombra(ctx, 22, 10, 0.3);
   ctx.fillStyle = C.carbon;
@@ -380,7 +446,7 @@ function llegando(ctx: Ctx, d: DatosHistoria, F: Fuentes, I: Imagenes) {
   logo(ctx, I.logoNegro, 32, 461, 16, "left");
   texto(ctx, `PASE ${numeroDe(d)}`, 357, 473, { size: 9.5, fam: F.mono, weight: 700, align: "right", spacing: 1 });
   linea(ctx, 18, 484, 371, 484, "rgba(45,45,45,.35)", 2, [6, 5]);
-  productos(ctx, I.productos, 30, 494, 112, 114, [18, 486, 136, 134]);
+  productos(ctx, I.productos, 28, 494, 120, 116);
   const et = { size: 8.5, fam: F.mono, weight: 700, color: "#55604a", spacing: 1.2 };
   const va = { size: 17, fam: F.anton };
   const celda = (x: number, y: number, label: string, valor: string) => {
@@ -413,7 +479,7 @@ function receta(ctx: Ctx, d: DatosHistoria, F: Fuentes, I: Imagenes) {
     const nom = d.nombre ?? "Cliente WiiGo";
     const nw = texto(ctx, nom, 130, 202, { size: 22, fam: F.caslon, italic: true });
     linea(ctx, 124, 207, 136 + nw, 207, C.gris, 1);
-    productos(ctx, I.productos, 52, 214, 285, 140);
+    productos(ctx, I.productos, 60, 222, 269, 134);
     const tam = d.productos.length >= 3 ? 14.5 : 16.5;
     const alto = tam * 1.42;
     const o = { size: tam, fam: F.caslon, italic: true };
@@ -465,7 +531,7 @@ function multa(ctx: Ctx, d: DatosHistoria, F: Fuentes, I: Imagenes) {
     campo("A NOMBRE DE", d.nombre ?? "Cliente WiiGo");
     campo("FALTA COMETIDA", "Ir a buscar una sola cosa y llevarse tres");
     texto(ctx, "PENA", 46, y, et);
-    productos(ctx, I.productos, 40, y + 6, 180, 112);
+    productos(ctx, I.productos, 46, y + 8, 180, 108);
     sello(ctx, F, 296, y + 56, 54, -16, ["Pagada"], { color: C.salviaOO, tam: 26 });
     y += 134;
     linea(ctx, 46, y - 12, 343, y - 12, C.gris, 1, [3, 3]);
@@ -497,7 +563,7 @@ function ticket(ctx: Ctx, d: DatosHistoria, F: Fuentes, I: Imagenes) {
     texto(ctx, "ESTACIONES DE BIENESTAR", 194.5, 120, { ...m, align: "center", spacing: 2.1 });
     texto(ctx, `TICKET ${numeroDe(d)} · ${d.fecha} ${d.hora}`, 194.5, 136, { size: 9.5, fam: F.mono, weight: 600, align: "center" });
     linea(ctx, 64, 146, 325, 146, C.gris, 1.5, [4, 4]);
-    productos(ctx, I.productos, 64, 152, 261, 128);
+    productos(ctx, I.productos, 70, 156, 249, 124);
     linea(ctx, 64, 290, 325, 290, C.gris, 1.5, [4, 4]);
     const li = { size: 11, fam: F.mono, weight: 600 };
     const lineas = d.lineas.slice(0, 4);
@@ -567,7 +633,7 @@ function credencial(ctx: Ctx, d: DatosHistoria, F: Fuentes, I: Imagenes) {
     ctx.save();
     caja(ctx, 50, 298, 110, 136, 10);
     ctx.clip();
-    productos(ctx, I.productos.slice(0, 1), 50, 304, 110, 124);
+    productos(ctx, I.productos.slice(0, 1), 60, 308, 90, 116);
     ctx.restore();
     const et = { size: 8.5, fam: F.mono, weight: 700, color: C.gris, spacing: 1.4 };
     const va = { size: 19, fam: F.anton, color: C.niebla };
@@ -635,7 +701,7 @@ function polaroid(ctx: Ctx, d: DatosHistoria, F: Fuentes, I: Imagenes) {
     sinSombra(ctx);
     ctx.fillStyle = C.papel;
     ctx.fillRect(70, 164, 249, 240);
-    productos(ctx, I.productos, 96, 180, 197, 208, [70, 164, 249, 240]);
+    productos(ctx, I.productos, 86, 180, 217, 212);
     texto(ctx, "mi botín de hoy", 194.5, 438, { size: 28, fam: F.caveat, weight: 700, align: "center" });
     texto(ctx, "(lo que falta ya me lo comí)", 194.5, 460, { size: 19, fam: F.caveat, weight: 700, color: C.tinta2, align: "center" });
     girado(ctx, 194.5, 150, -4, () => {
