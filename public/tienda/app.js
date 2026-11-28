@@ -679,7 +679,7 @@
       '<button class="cta" data-a="c-bienv">Empezar a comprar</button></div>' : '';
     return bienv + '<div class="club"><small>Hola, ' + esc(u.nombre) + ' · WiiGo Club</small><b>' + u.puntos.toLocaleString('es-AR') + ' puntos</b><span>Sumás 5 puntos cada $1.000 de compra, online o en la estación. Los canjeás en productos WiiGo Dietética.</span></div>' +
       // Su saldo a favor (28/11): el vuelto que le guardamos en la caja. Es su plata, aparte de los puntos.
-      (u.saldo > 0 ? '<div class="club" style="background:#b6bca2;color:#2d2d2d;margin-top:10px"><small style="color:#3f4d33">Saldo a favor</small><b>$' + Math.round(u.saldo).toLocaleString('es-AR') + '</b><span style="color:#2d2d2d">Es el vuelto que te guardamos. Se descuenta solo en tu próxima compra en la estación, en cualquier producto: decí tu DNI en la caja. No vence.</span></div>' : '') +
+      (u.saldo > 0 ? '<div class="club" style="background:#b6bca2;color:#2d2d2d;margin-top:10px"><small style="color:#3f4d33">Saldo a favor</small><b>$' + Math.round(u.saldo).toLocaleString('es-AR') + '</b><span style="color:#2d2d2d">Es el vuelto que te guardamos. Se descuenta en tu próxima compra, en cualquier producto: en la caja con tu DNI, en el tótem (con un código a tu mail) o en un pedido online que pagás al retirar. No vence.</span></div>' : '') +
       '<h3 class="sub-cuenta">Mis pedidos</h3>' + compras +
       '<h3 class="sub-cuenta">Mis datos</h3><div class="dato"><span>Nombre</span><b>' + esc((u.nombre + ' ' + u.apellido).trim()) + '</b></div><div class="dato"><span>DNI</span><b>' + esc(u.dni) + '</b></div><div class="dato"><span>Mail</span><b>' + esc(u.email) + '</b></div>' + whatsapp + cumple +
       '<label class="tilde" style="margin:14px 2px"><input type="checkbox" data-a="c-promos"' + (u.promos ? ' checked' : '') + '><span>Recibir novedades y promos por mail</span></label>' +
@@ -1066,6 +1066,13 @@
     // Más simple (Gonzalo, 18/11, maqueta «La tienda, como el local»): dónde retirás, cómo pagás con el monto
     // al lado, el total, los puntos y un botón. El alias aparece después de confirmar, en el seguimiento.
     var hr = horario();
+    // Su saldo a favor (28/11): el vuelto que le guardamos. Se descuenta al retirar, en la caja
+    // (con su DNI ya va solo). Pagando antes con tarjeta o transferencia no se usa.
+    var saldo = S.usuario && S.usuario.saldo > 0 ? Math.round(S.usuario.saldo) : 0;
+    var saldoUsa = co.pago === 'retiro' ? Math.min(saldo, t.e) : 0;
+    var cajaSaldo = !saldo ? '' : co.pago === 'retiro'
+      ? '<div class="fc-caja" style="background:#b6bca2;border-color:#b6bca2"><p class="fc-t" style="color:#2d2d2d">💰 Tu saldo a favor: ' + plata(saldo) + '</p><small style="color:#2d2d2d">Es el vuelto que te guardamos. Se descuenta solo cuando retirás y pagás en la estación.</small></div>'
+      : '<div class="fc-caja" style="background:#eef0e8;border-color:#b6bca2"><p class="fc-t">💰 Tenés ' + plata(saldo) + ' a favor</p><small>Para usarlo, elegí <b>Al retirar</b>: se descuenta en la caja.</small><button class="ver-mas" style="margin-top:6px" data-a="pago" data-v="retiro">Usar mi saldo · pagar al retirar</button></div>';
     return '<div class="filtro-cab"><button class="redondo" data-a="abrir-pedido" aria-label="Volver al pedido">' + ic('atras') + '</button><span><b>Finalizar compra</b></span></div>' +
       '<div class="fc-caja"><p class="fc-t">Retirás en</p><div class="fc-retiro"><span>📍</span><span><b>Arístides Villanueva 256</b><small>Listo en 15 min · gratis' + (hr[0] ? '' : ' · ' + hr[1]) + '</small></span></div></div>' +
       // Su WhatsApp (Gonzalo, 28/11): para avisarle desde el local si el pedido listo no lo vino a buscar.
@@ -1074,13 +1081,15 @@
       // Tarjeta por Nave (18/11): solo si las credenciales están cargadas (D.pagos.tarjeta).
       (TARJETA_ONLINE ? op('pago', 'tarjeta', co.pago === 'tarjeta', 'Tarjeta de débito o crédito', '<span class="fc-monto">' + plata(t.g) + '</span> · también en cuotas') : '') +
       (conTransf ? op('pago', 'transf', co.pago === 'transf', 'Transferencia', '<span class="fc-monto">' + plata(t.g) + '</span>') : '') +
-      op('pago', 'retiro', co.pago === 'retiro', 'Al retirar', 'Efectivo <span class="fc-monto">' + plata(t.e) + '</span> · tarjeta o QR ' + plata(t.g)) + '</div></div>' +
+      op('pago', 'retiro', co.pago === 'retiro', 'Al retirar', 'Efectivo <span class="fc-monto">' + plata(t.e) + '</span> · tarjeta o QR ' + plata(t.g) + (saldo ? ' · se descuenta tu saldo a favor' : '')) + '</div></div>' +
+      cajaSaldo +
       '<div class="fc-caja"><p class="fc-t">Tu pedido</p>' +
       '<details class="fc-det"><summary>' + t.u + (t.u === 1 ? ' producto' : ' productos') + ' <span>Ver detalle</span></summary>' +
       carrito.map(function (l) { var p = POR_ID[l.id]; return '<div class="total" style="font-size:14px;font-weight:600"><span>' + l.q + ' × ' + esc(p.t) + (l.v ? ' — ' + esc(l.v) : '') + '</span><b style="font-size:14px;font-family:var(--texto)">' + plata(p.p * l.q) + '</b></div>'; }).join('') +
       filasCombos(t, ' style="margin-top:6px"') + '</details>' +
-      '<div class="total" style="border-top:1px solid var(--linea);padding-top:10px;margin-top:6px"><span>Total</span><b>' + plata(co.pago === 'retiro' ? t.e : t.g) + '</b></div>' +
-      (co.pago === 'retiro' ? '<p class="f-chico" style="margin:0">En efectivo. Con tarjeta o QR: ' + plata(t.g) + '.</p>' : '') +
+      (saldoUsa ? '<div class="total" style="font-size:14px;color:#3f7a3a"><span>Tu saldo a favor</span><b style="font-size:15px">−' + plata(saldoUsa) + '</b></div>' : '') +
+      '<div class="total" style="border-top:1px solid var(--linea);padding-top:10px;margin-top:6px"><span>Total</span><b>' + plata(co.pago === 'retiro' ? t.e - saldoUsa : t.g) + '</b></div>' +
+      (co.pago === 'retiro' ? '<p class="f-chico" style="margin:0">En efectivo. Con tarjeta o QR: ' + plata(Math.max(0, t.g - Math.min(saldo, t.g))) + '.</p>' : '') +
       '<div class="total" style="font-size:14px"><span>Sumás en WiiGo Club</span><b style="font-size:16px;color:var(--energia)">+' + t.p + ' puntos</b></div></div>' +
       '<button class="cta naranja" style="margin-top:14px" data-a="confirmar"' + (S.enviando ? ' disabled' : '') + '>' + (S.enviando ? 'Enviando…' : co.pago === 'transf' ? 'Confirmar y transferir ' + plata(t.g) : co.pago === 'tarjeta' ? 'Confirmar y pagar ' + plata(t.g) : 'Confirmar pedido') + '</button>' +
       '<p class="f-chico" style="text-align:center">Al confirmar aceptás los términos · 10 días para arrepentirte</p>';

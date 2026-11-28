@@ -597,7 +597,7 @@ export const GUIAS: Guia[] = [
       "Cobrá. La pantalla te dice en grande cuánto darle en mano y cuánto quedó a su favor.",
       "En su próxima compra, al poner su DNI, el saldo se descuenta solo (se puede destildar si no lo quiere usar).",
     ],
-    tip: "Hasta $5.000 por vez a la cuenta. Ese efectivo se queda en la caja: el arqueo ya lo cuenta como «vuelto guardado», no te va a dar diferencia.",
+    tip: "Hasta $5.000 por vez a la cuenta. Ese efectivo se queda en la caja: el arqueo ya lo cuenta como «vuelto guardado», no te va a dar diferencia. El cliente también lo puede usar en el tótem (le llega un código al mail) y en los pedidos online que paga al retirar.",
     rel: ["comprobante"],
   },
   {

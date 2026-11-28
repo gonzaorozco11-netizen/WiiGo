@@ -14,11 +14,15 @@ import QRCode from "qrcode";
 import { obtenerClimaActual, type EstadoCielo } from "@/lib/clima";
 import { aplicarCombos, partirEnCombos } from "@/lib/combos";
 import { traerCombos } from "@/lib/combosServidor";
+import { saldoDe } from "@/lib/saldoFavor";
+import { leerCliente } from "@/lib/tiendaCuenta";
+import { confirmarCobro } from "@/app/(app)/cobros-efectivo/actions";
 
 type ItemCarrito = { idVariante: string; idMarca: string | null; cantidad: number; precioUnitario: number };
 type MedioPago = "EFECTIVO" | "MERCADO_PAGO";
 
-type ResultadoPedido = { idVenta: string; numero: number; total: number; descuento: number; qrImagen?: string };
+/** `saldoUsado`: lo que pagó con su saldo a favor (28/11). Si cubrió todo, la venta ya quedó pagada. */
+type ResultadoPedido = { idVenta: string; numero: number; total: number; descuento: number; qrImagen?: string; saldoUsado?: number };
 
 /**
  * El cielo de ahora (clima y si es de noche), para el reposo del tótem.
@@ -118,12 +122,21 @@ export async function buscarProfesionalPorDniAction(dni: string) {
 // se está reconociendo (o va a crear) al cliente.
 export async function buscarClientePorDniAction(
   dni: string
-): Promise<{ existe: boolean; puntos: number; nombre: string | null } | null> {
+): Promise<{ existe: boolean; puntos: number; nombre: string | null; saldo?: number; conMail?: boolean } | null> {
   const dniLimpio = dni.trim();
   if (dniLimpio.length < 6) return null;
   const supabase = getSupabaseServerClient();
-  const { data } = await supabase.from("clientes").select("nombre, puntos").eq("dni", dniLimpio).maybeSingle();
-  return data ? { existe: true, puntos: data.puntos ?? 0, nombre: data.nombre ?? null } : { existe: false, puntos: 0, nombre: null };
+  const { data } = await supabase.from("clientes").select("*").eq("dni", dniLimpio).maybeSingle();
+  // El saldo a favor (28/11): solo cuánto hay y si tiene mail para el código; el mail no viaja.
+  return data
+    ? {
+        existe: true,
+        puntos: data.puntos ?? 0,
+        nombre: data.nombre ?? null,
+        saldo: Math.max(0, Number(data.saldo_favor ?? 0)),
+        conMail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(data.email ?? "").trim()),
+      }
+    : { existe: false, puntos: 0, nombre: null };
 }
 
 // Confirmación en vivo mientras se escribe el código, igual que el DNI —
@@ -199,7 +212,10 @@ export async function confirmarPedido(
   // del cual ARCA exige identificar al comprador. No tiene nada que ver con
   // el `dni` de arriba, que es el de los puntos WiiGo — puede venir uno, el
   // otro, o ninguno.
-  dniFacturacion?: string
+  dniFacturacion?: string,
+  // Saldo a favor (28/11): el permiso que dio /api/self-checkout/saldo al
+  // verificar el código del mail. Sin él no se toca el saldo (el DNI no es secreto).
+  permisoSaldo?: string
 ): Promise<{ error: string | null; pedido?: ResultadoPedido }> {
   if (itemsPedido.length === 0) return { error: "El carrito está vacío" };
 
@@ -374,7 +390,20 @@ export async function confirmarPedido(
     puntosACanjear = infoPuntos.puntosNecesarios;
   }
 
-  const total = Math.max(subtotal - descuentoBeneficio - descuentoCanje - descuentoPuntos, 0);
+  // Su saldo a favor (el vuelto guardado), solo con el código del mail verificado
+  // y de ESTE cliente. Se le descuenta recién al quedar pagada (confirmarCobro).
+  let saldoUsado = 0;
+  if (permisoSaldo && idCliente && (await leerCliente(permisoSaldo)) === idCliente) {
+    const disponible = await saldoDe(supabase, idCliente);
+    saldoUsado = Math.min(disponible, Math.max(subtotal - descuentoBeneficio - descuentoCanje - descuentoPuntos, 0));
+  }
+
+  const total = Math.max(subtotal - descuentoBeneficio - descuentoCanje - descuentoPuntos - saldoUsado, 0);
+  // Cubierto entero con el saldo: no hay nada que cobrar, se confirma solo (necesita la caja abierta).
+  const cubiertoConSaldo = total <= 0 && saldoUsado > 0;
+  if (cubiertoConSaldo && !(await turnoAbiertoDeLocal(supabase, idLocal))) {
+    return { error: "Este local todavía no abrió caja — pedile a alguien del local que te ayude." };
+  }
 
   // El documento que va a la factura. No se confía en que la pantalla haya
   // mandado algo: se valida acá, igual que el resto de los datos del totem,
@@ -418,7 +447,9 @@ export async function confirmarPedido(
       puntos_canjeados: puntosACanjear,
       total,
       estado: "PENDIENTE_PAGO",
-      medio_pago: medioPago,
+      // Sin nada que cobrar no hay QR: se confirma como efectivo de $0.
+      medio_pago: cubiertoConSaldo ? "EFECTIVO" : medioPago,
+      ...(saldoUsado > 0 ? { saldo_favor_usado: saldoUsado } : {}),
       usuario: "CLIENTE",
       terminal: `SELF-${idLocal.slice(0, 6).toUpperCase()}`,
       // Solo si alguien dijo el código. Si suma por ser su paciente, lo
@@ -450,6 +481,11 @@ export async function confirmarPedido(
   // Con el costo del momento: las ventas hechas no cambian si después sube (lib/costoAlVender.ts).
   const { error: errorDetalle } = await insertarRenglonesVenta(supabase, filasDetalle);
   if (errorDetalle) return { error: friendlyDbError(errorDetalle) };
+
+    if (cubiertoConSaldo) {
+      const cobro = await confirmarCobro(venta.id_venta as string, 0, undefined, "CLIENTE (saldo a favor)");
+      if (cobro.error) return { error: cobro.error };
+    }
 
     let qrImagen: string | undefined;
     if (medioPago === "MERCADO_PAGO" && total > 0) {
@@ -484,6 +520,7 @@ export async function confirmarPedido(
         total,
         descuento: descuentoBeneficio + descuentoPuntos,
         qrImagen,
+        saldoUsado,
       },
     };
   } catch (err) {

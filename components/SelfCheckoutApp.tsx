@@ -1201,6 +1201,16 @@ html, body { margin: 0; padding: 0; height: 100%; background: #fafafa; }
   padding: 12px 16px;
   width: 100%;
 }
+/* Saldo a favor (28/11): el vuelto guardado. Sin gap ni inset: WebView 83. */
+.sc-card-saldo { background: #2d2d2d; color: #ededed; text-align: center; }
+.sc-saldo-label { font-size: 13px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #b6bca2; margin: 0; }
+.sc-saldo-monto { font-size: 38px; font-weight: 900; color: #ffffff; margin: 4px 0; }
+.sc-saldo-texto { font-size: 15px; line-height: 1.4; color: #d6d6d0; margin: 0 0 10px; }
+.sc-saldo-ok { font-size: 17px; font-weight: 800; color: #b6bca2; margin: 0 0 6px; }
+.sc-saldo-btn { display: block; width: 100%; margin-top: 10px; background: #b6bca2; color: #2d2d2d; border: 0; border-radius: 14px; padding: 14px; font-size: 17px; font-weight: 900; }
+.sc-saldo-btn:disabled { opacity: .5; }
+.sc-saldo-link { display: block; width: 100%; margin-top: 8px; background: none; border: 0; color: #d6d6d0; font-size: 14px; font-weight: 700; text-decoration: underline; }
+.sc-saldo-pagado { font-size: 16px; font-weight: 800; color: #3f4d33; background: #eef0e8; border: 1.5px solid #b6bca2; border-radius: 12px; padding: 10px 14px; margin: 8px 0 4px; }
 /* La historia para Instagram (28/11): está dentro del comprobante del celular.
    Sin gap ni inset: WebView 83. */
 .sc-historia-aviso {
@@ -1792,6 +1802,8 @@ export default function SelfCheckoutApp({
     total: number;
     descuento: number;
     qrImagen?: string;
+    /** Lo que pagó con su saldo a favor (28/11). */
+    saldoUsado?: number;
   } | null>(
     null
   );
@@ -1812,7 +1824,46 @@ export default function SelfCheckoutApp({
   const [pinCanje, setPinCanje] = useState("");
   const [codigoInfo, setCodigoInfo] = useState<{ nombre: string | null; error: string | null } | null>(null);
   const [buscandoCodigo, setBuscandoCodigo] = useState(false);
-  const [clienteInfo, setClienteInfo] = useState<{ existe: boolean; puntos: number; nombre: string | null } | null>(null);
+  const [clienteInfo, setClienteInfo] = useState<{ existe: boolean; puntos: number; nombre: string | null; saldo?: number; conMail?: boolean } | null>(null);
+  // Saldo a favor (28/11): el vuelto que le guardamos en la caja. El DNI no es
+  // secreto: para usarlo, un código que le llega al mail (/api/self-checkout/saldo).
+  const [saldoFase, setSaldoFase] = useState<"nada" | "codigo" | "ok">("nada");
+  const [saldoMail, setSaldoMail] = useState<string | null>(null);
+  const [codigoSaldo, setCodigoSaldo] = useState("");
+  const [permisoSaldo, setPermisoSaldo] = useState<string | null>(null);
+  const [saldoError, setSaldoError] = useState<string | null>(null);
+  const [saldoEnviando, setSaldoEnviando] = useState(false);
+  function quitarSaldo() {
+    setSaldoFase("nada");
+    setPermisoSaldo(null);
+    setCodigoSaldo("");
+    setSaldoError(null);
+  }
+  function pasoSaldo(cuerpo: Record<string, string>, listo: (r: { mail?: string; permiso?: string }) => void) {
+    setSaldoError(null);
+    setSaldoEnviando(true);
+    fetch("/api/self-checkout/saldo", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(cuerpo) })
+      .then((r) => r.json())
+      .then((r: { error?: string; mail?: string; permiso?: string }) => {
+        if (r.error) setSaldoError(r.error);
+        else listo(r);
+      })
+      .catch(() => setSaldoError("No se pudo. Probá de nuevo."))
+      .finally(() => setSaldoEnviando(false));
+  }
+  function pedirCodigoSaldo() {
+    pasoSaldo({ accion: "codigo", dni: dni.trim() }, (r) => {
+      setSaldoMail(r.mail ?? null);
+      setCodigoSaldo("");
+      setSaldoFase("codigo");
+    });
+  }
+  function verificarCodigoSaldo() {
+    pasoSaldo({ accion: "verificar", dni: dni.trim(), codigo: codigoSaldo }, (r) => {
+      setPermisoSaldo(r.permiso ?? null);
+      setSaldoFase(r.permiso ? "ok" : "nada");
+    });
+  }
   const [buscandoCliente, setBuscandoCliente] = useState(false);
   const [infoPuntos, setInfoPuntos] = useState<{
     puntosDisponibles: number;
@@ -2179,7 +2230,10 @@ export default function SelfCheckoutApp({
   // que queda se calculan los puntos WiiGo del cliente.
   const totalConCanje = Math.max(subtotalCarrito - descuentoReferidoPreview - descuentoCanje, 0);
   const descuentoPuntosPreview = usarPuntosWiigo && infoPuntos ? infoPuntos.maxDescuento : 0;
-  const totalFinal = Math.max(totalConCanje - descuentoPuntosPreview, 0);
+  const totalAntesDeSaldo = Math.max(totalConCanje - descuentoPuntosPreview, 0);
+  // Su saldo a favor, solo con el código del mail verificado: cubre lo que queda, sin tope.
+  const saldoPreview = permisoSaldo ? Math.min(clienteInfo?.saldo ?? 0, totalAntesDeSaldo) : 0;
+  const totalFinal = Math.max(totalAntesDeSaldo - saldoPreview, 0);
 
   // ¿Hay que pedirle el DNI antes de cobrar? Solo si la compra supera el
   // monto configurado y no tenemos ya su documento por los puntos WiiGo.
@@ -2470,6 +2524,7 @@ export default function SelfCheckoutApp({
     setQrComprobante(null);
     setFacturada(false);
     setDniFactura("");
+    quitarSaldo();
     setPaso("reposo");
   }
 
@@ -2493,7 +2548,8 @@ export default function SelfCheckoutApp({
         ? { idProfesional: profesional.idProfesional, pin: pinCanje, marcas: [...marcasCanje] }
         : undefined,
       usarPuntosWiigo,
-      dniFactura
+      dniFactura,
+      permisoSaldo ?? undefined
     )
       .then((r) => {
         if (r.error || !r.pedido) {
@@ -2501,6 +2557,19 @@ export default function SelfCheckoutApp({
           return;
         }
         setPedido(r.pedido);
+        // Lo cubrió entero con su saldo a favor: ya quedó pagada, directo al «¡Listo!».
+        if (r.pedido.total <= 0 && (r.pedido.saldoUsado ?? 0) > 0) {
+          const idVenta = r.pedido.idVenta;
+          fetch(`/api/self-checkout/estado-pedido?idVenta=${encodeURIComponent(idVenta)}`, { cache: "no-store" })
+            .then((x) => (x.ok ? x.json() : null))
+            .then((x) => {
+              if (x?.qrComprobante) setQrComprobante(x.qrComprobante);
+              setFacturada(Boolean(x?.facturada));
+            })
+            .catch(() => {})
+            .finally(() => setPaso("pagado"));
+          return;
+        }
         setPaso(medioPago === "EFECTIVO" ? "efectivo-esperando" : "mp-esperando");
       })
       .catch((e) => setError(e instanceof Error ? e.message : "Algo salió mal, probá de nuevo."))
@@ -3086,7 +3155,10 @@ export default function SelfCheckoutApp({
                 </p>
                 <input
                   value={dni}
-                  onChange={(e) => setDni(e.target.value)}
+                  onChange={(e) => {
+                    setDni(e.target.value);
+                    quitarSaldo();
+                  }}
                   placeholder="Ingresá tu DNI"
                   inputMode="numeric"
                   className="sc-input"
@@ -3103,6 +3175,54 @@ export default function SelfCheckoutApp({
                   </p>
                 )}
               </div>
+
+              {/* Su saldo a favor (28/11): con el código del mail, para que nadie use el de otro. */}
+              {!buscandoCliente && clienteInfo?.existe && (clienteInfo.saldo ?? 0) > 0 && (
+                <div className="sc-card sc-card-saldo">
+                  {saldoFase === "ok" ? (
+                    <>
+                      <p className="sc-saldo-ok">✓ Se descuentan ${formatearMonto(Math.min(clienteInfo.saldo ?? 0, totalAntesDeSaldo))} de tu saldo a favor</p>
+                      <button onClick={quitarSaldo} className="sc-saldo-link">
+                        No usarlo ahora
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <p className="sc-saldo-label">Tenés a favor</p>
+                      <p className="sc-saldo-monto">${formatearMonto(clienteInfo.saldo ?? 0)}</p>
+                      <p className="sc-saldo-texto">
+                        Es el vuelto que te guardamos.
+                        {clienteInfo.conMail ? " Para usarlo en esta compra te mandamos un código a tu mail." : " Usalo en la caja con tu DNI."}
+                      </p>
+                      {clienteInfo.conMail && saldoFase === "nada" && (
+                        <button onClick={pedirCodigoSaldo} disabled={saldoEnviando} className="sc-saldo-btn">
+                          {saldoEnviando ? "Mandando..." : "Mandame el código"}
+                        </button>
+                      )}
+                      {saldoFase === "codigo" && (
+                        <>
+                          <p className="sc-saldo-texto">Te lo mandamos a {saldoMail ?? "tu mail"}. Escribilo acá:</p>
+                          <input
+                            value={codigoSaldo}
+                            onChange={(e) => setCodigoSaldo(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                            placeholder="6 números"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            className="sc-input"
+                          />
+                          <button onClick={verificarCodigoSaldo} disabled={codigoSaldo.length < 6 || saldoEnviando} className="sc-saldo-btn">
+                            {saldoEnviando ? "Revisando..." : "Usar mi saldo"}
+                          </button>
+                          <button onClick={pedirCodigoSaldo} disabled={saldoEnviando} className="sc-saldo-link">
+                            Mandar de nuevo
+                          </button>
+                        </>
+                      )}
+                      {saldoError && <p className="sc-hint sc-hint-error">{saldoError}</p>}
+                    </>
+                  )}
+                </div>
+              )}
 
               <div className="sc-card sc-card-neutral">
                 <p className="sc-card-titulo-sm">
@@ -3313,6 +3433,12 @@ export default function SelfCheckoutApp({
                   <span>-${formatearMonto(descuentoPuntosPreview)}</span>
                 </div>
               )}
+              {saldoPreview > 0 && (
+                <div className="sc-resumen-fila sc-resumen-desc-verde">
+                  <span>Tu saldo a favor</span>
+                  <span>-${formatearMonto(saldoPreview)}</span>
+                </div>
+              )}
 
               {/* Cada forma de pago muestra su propio monto: el cliente no
                   tiene que hacer la cuenta ni confiar en un cartel, ve los dos
@@ -3432,6 +3558,9 @@ export default function SelfCheckoutApp({
           <div className="sc-check-ok">✅</div>
           <h2 className="sc-final-titulo">¡Listo!</h2>
           <p className="sc-sub-final">Gracias por tu compra.</p>
+          {(pedido.saldoUsado ?? 0) > 0 && (
+            <p className="sc-saldo-pagado">💰 Usaste ${formatearMonto(pedido.saldoUsado ?? 0)} de tu saldo a favor</p>
+          )}
           <p className="sc-final-pedido" style={{ marginBottom: 26 }}>
             Pedido #{formatearPedido(pedido.numero)} · ${formatearMonto(pedido.total)}
           </p>
