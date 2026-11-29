@@ -261,7 +261,10 @@ export default function AppNav({
   nombre,
   soloCelular = false,
   pedidosOnlineNuevos = 0,
+  historiasPorAcreditar = 0,
 }: {
+  /** Historias de Instagram compartidas y sin acreditar (28/11): número en el menú y en la barra de la tablet. */
+  historiasPorAcreditar?: number;
   /** Pedidos de la tienda online en «1 · Nuevos»: el número late en el menú. */
   pedidosOnlineNuevos?: number;
   /** Operativo fuera de la tablet del local: el menú es solo lo que puede abrir ahí (lib/aparatoLocal.ts). */
@@ -419,6 +422,11 @@ export default function AppNav({
           <Link href="/historias" className={`mt-0.5 ${claseLink(pathname === "/historias")}`}>
             <Icono nombre="operaciones" className={pathname === "/historias" ? "text-accent" : "text-neutral-500"} />
             Historias
+            {historiasPorAcreditar > 0 && (
+              <span className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-[#e8743b] px-1.5 text-[11px] font-black text-white tabular-nums">
+                {historiasPorAcreditar}
+              </span>
+            )}
           </Link>
         )}
         {/* Solo el Dueño: los seis encargados con IA ven todos los números. */}
@@ -541,21 +549,27 @@ export default function AppNav({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/wiigo-wordmark.png" alt="WiiGo" className="h-6 w-auto block" />
         </Link>
-        {pedidosNuevos > 0 && puedeVer("/pedidos") && (
-          <Link href="/pedidos" className="ml-auto text-xs font-bold px-2 py-1 rounded-full bg-red-600 text-white">
-            {pedidosNuevos} {pedidosNuevos === 1 ? "pedido" : "pedidos"}
-          </Link>
-        )}
-        {contador > 0 && (
-          <Link
-            href="/mis-tareas"
-            className={`${pedidosNuevos > 0 && puedeVer("/pedidos") ? "" : "ml-auto "}text-xs font-bold px-2 py-1 rounded-full ${
-              etiquetasVencidas > 0 ? "bg-red-100 text-red-700" : "bg-neutral-200 text-neutral-700"
-            }`}
-          >
-            {contador} pendientes
-          </Link>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          {/* Historias de Instagram para acreditar (28/11): «📸 1 historia», sin timbre. */}
+          {historiasPorAcreditar > 0 && puedeVer("/historias") && (
+            <Link href="/historias" className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#e8743b] text-white">
+              📸 {historiasPorAcreditar} {historiasPorAcreditar === 1 ? "historia" : "historias"}
+            </Link>
+          )}
+          {pedidosNuevos > 0 && puedeVer("/pedidos") && (
+            <Link href="/pedidos" className="text-xs font-bold px-2 py-1 rounded-full bg-red-600 text-white">
+              {pedidosNuevos} {pedidosNuevos === 1 ? "pedido" : "pedidos"}
+            </Link>
+          )}
+          {contador > 0 && (
+            <Link
+              href="/mis-tareas"
+              className={`text-xs font-bold px-2 py-1 rounded-full ${etiquetasVencidas > 0 ? "bg-red-100 text-red-700" : "bg-neutral-200 text-neutral-700"}`}
+            >
+              {contador} pendientes
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Computadora: columna fija a la izquierda. */}

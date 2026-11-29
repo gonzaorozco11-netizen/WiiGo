@@ -397,6 +397,21 @@ export async function compartidasRecientes(supabase: SupabaseClient): Promise<Co
     .filter((x): x is Compartida => x !== null);
 }
 
+/**
+ * Cuántas compras compartieron su historia en los últimos 3 días y todavía no se
+ * acreditaron (Gonzalo, 28/11: «que le figure la notificación de hay 1»). Es el número
+ * del menú y de la barra de la tablet; sin timbre ni cartel (el operativo vigila el salón).
+ */
+export async function contarHistoriasPorAcreditar(supabase: SupabaseClient): Promise<number> {
+  const desde = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+  const { data: eventos, error } = await supabase.from("historias_eventos").select("id_venta").gte("creado", desde).limit(500);
+  if (error || !eventos?.length) return 0;
+  const ids = [...new Set(eventos.map((e) => e.id_venta as string))];
+  const { data: aprobadas } = await supabase.from("historias_instagram").select("id_venta").in("id_venta", ids);
+  const hechas = new Set((aprobadas ?? []).map((a) => a.id_venta as string));
+  return ids.filter((id) => !hechas.has(id)).length;
+}
+
 /** Buscar por el @ (la mención): la última compra que compartió con ese usuario. */
 export async function numeroPorInstagram(supabase: SupabaseClient, arroba: string): Promise<number | null> {
   const u = arroba.trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9._]/g, "");

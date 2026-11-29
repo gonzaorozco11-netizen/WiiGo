@@ -16,6 +16,7 @@ import AppNav, { MigaDePan } from "@/components/AppNav";
 import AvisoSalidaBanner from "@/components/AvisoSalidaBanner";
 import AvisoCartelesBanner from "@/components/AvisoCartelesBanner";
 import { contarCartelesUrgentes } from "@/lib/tareasEtiqueta";
+import { contarHistoriasPorAcreditar } from "@/lib/historias";
 import GuiaWiigo from "@/components/GuiaWiigo";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { rolAtadoALaTablet } from "@/lib/aparatoLocal";
@@ -70,11 +71,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     Boolean(session) && !soloCelular && (puedeVerPantalla(sesionConPantallas, "pedidos-online") || puedeVerPantalla(sesionConPantallas, "pedidos"));
   // Carteles con el precio viejo mientras la caja ya cobra el nuevo: aviso rojo arriba de todo.
   const seAvisanCarteles = Boolean(session) && !soloCelular && puedeVerPantalla(sesionConPantallas, "carteles");
+  // Historias de Instagram por acreditar (28/11): solo un número, sin timbre.
+  const veHistorias = Boolean(session) && !soloCelular && puedeVerPantalla(sesionConPantallas, "historias");
   const supabase = getSupabaseServerClient();
 
   // Los avisos y contadores del menú, todos a la par (20/11): eran 6 consultas en fila
   // en cada pantalla que se abría. Cada uno sigue cayendo a su valor «nada» si no corresponde.
-  const [avisoSalida, pendientes, pedidosNuevos, pedidosOnlineNuevos, cartelesUrgentes, preguntasGuia] = await Promise.all([
+  const [avisoSalida, pendientes, pedidosNuevos, pedidosOnlineNuevos, cartelesUrgentes, preguntasGuia, historiasPorAcreditar] = await Promise.all([
     pAvisoSalida && !soloCelular ? pAvisoSalida : Promise.resolve({ debeRecordar: false, horaSalida: null }),
     // Contador del menú: lo que las marcas mandaron y las etiquetas vencidas.
     pPendientes && !soloCelular ? pPendientes : Promise.resolve({ solicitudes: 0, etiquetas: 0, etiquetasVencidas: 0 }),
@@ -89,6 +92,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     session?.rol === "admin"
       ? Promise.resolve(supabase.from("preguntas_guia").select("id_pregunta", { count: "exact", head: true }).eq("estado", "PENDIENTE")).then((r) => r.count ?? 0)
       : Promise.resolve(0),
+    veHistorias ? contarHistoriasPorAcreditar(supabase).catch(() => 0) : Promise.resolve(0),
   ]);
 
   return (
@@ -110,6 +114,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         nombre={sesionConPantallas?.nombre ?? session?.nombre ?? null}
         soloCelular={soloCelular}
         pedidosOnlineNuevos={pedidosOnlineNuevos}
+        historiasPorAcreditar={historiasPorAcreditar}
       />
       <div className="flex-1 min-w-0">
         {/* Con un deploy nuevo, la tablet se recarga sola en un momento tranquilo. */}
