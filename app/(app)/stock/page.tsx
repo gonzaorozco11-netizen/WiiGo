@@ -28,11 +28,13 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const [localesRes, variantesRes, productosRes, marcasRes, subcategoriasRes, stockRes, movimientosRes, marcasFabrica] =
     await Promise.all([
       supabase.from("locales").select("*").eq("estado", "ACTIVO").order("nombre", { ascending: true }),
-      supabase.from("variantes_producto").select("*").eq("estado", "ACTIVO"),
-      supabase.from("productos").select("*").eq("estado", "ACTIVO"),
+      // Rapidez (29/11): solo las columnas que usa la pantalla. Con select("*") viajaban
+      // descripciones, fichas y precios de cada producto: 1,1 MB en cada visita.
+      supabase.from("variantes_producto").select("id_variante, id_producto, nombre, sku, stock_minimo, stock_objetivo").eq("estado", "ACTIVO"),
+      supabase.from("productos").select("id_producto, id_marca, id_subcategoria, nombre, nombre_en, nombre_pt").eq("estado", "ACTIVO"),
       supabase.from("marcas").select("*"),
       supabase.from("subcategorias").select("*"),
-      supabase.from("stock").select("*"),
+      supabase.from("stock").select("id_variante, id_local, cantidad"),
       supabase.from("movimientos_stock").select("*").order("fecha", { ascending: false }).limit(50),
       // «(Doña Juana)» al lado del nombre: con dos aceitunas iguales de marcas
       // distintas no se sabía cuál era cuál (Gonzalo, 2026-11-11). Solo para mostrar.
@@ -61,7 +63,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       <div className="max-w-md mx-auto text-center py-12">
         <p className="text-neutral-700 font-medium mb-2">Todavía no hay locales cargados</p>
         <p className="text-sm text-neutral-500">
-          Antes de manejar stock, andá a la sección "Locales" y creá al menos uno.
+          Antes de manejar stock, andá a la sección «Locales» y creá al menos uno.
         </p>
       </div>
     );
@@ -70,7 +72,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   // La cobertura se calcula con las ventas reales. Antes de abrir el local no
   // hay ninguna, así que la columna muestra desde cuándo va a servir en vez de
   // quedar en blanco sin explicación.
-  const filasStock = (stockRes.data ?? []) as Stock[];
+  const filasStock = (stockRes.data ?? []) as unknown as Stock[];
   const cobertura = await calcularCobertura(supabase, filasStock);
 
   return (
@@ -86,11 +88,11 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
       coberturaSinDatos={cobertura.sinDatos}
       diasMinimos={DIAS_MINIMOS}
       locales={(localesRes.data ?? []) as Local[]}
-      variantes={(variantesRes.data ?? []) as VarianteProducto[]}
-      productos={nombresConMarca((productosRes.data ?? []) as Producto[], marcasFabrica)}
+      variantes={(variantesRes.data ?? []) as unknown as VarianteProducto[]}
+      productos={nombresConMarca((productosRes.data ?? []) as unknown as Producto[], marcasFabrica)}
       marcas={(marcasRes.data ?? []) as Marca[]}
       subcategorias={(subcategoriasRes.data ?? []) as Subcategoria[]}
-      stock={(stockRes.data ?? []) as Stock[]}
+      stock={filasStock}
       movimientos={(movimientosRes.data ?? []) as MovimientoStock[]}
       // Cuánto cuesta la mercadería es información de administración: el
       // local carga la merma, pero no tiene por qué saber cuánto le pagás al
