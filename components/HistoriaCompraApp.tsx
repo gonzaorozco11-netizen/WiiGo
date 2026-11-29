@@ -19,9 +19,20 @@ function cargarImagen(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function avisar(idVenta: string, formato: string, accion: "COMPARTIR" | "GUARDAR") {
-  fetch("/api/historia/evento", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ idVenta, formato, accion }), keepalive: true }).catch(() => undefined);
+// El @ de Instagram (Gonzalo, 28/11): con eso los chicos lo encuentran en la tablet al ver
+// la mención, sin buscar el número en la foto. Solo letras, números, punto y guion bajo.
+const limpiarArroba = (s: string) => s.trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9._]/g, "").slice(0, 30);
+
+function avisar(idVenta: string, formato: string, accion: "COMPARTIR" | "GUARDAR", instagram: string) {
+  fetch("/api/historia/evento", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ idVenta, formato, accion, instagram: limpiarArroba(instagram) || null }),
+    keepalive: true,
+  }).catch(() => undefined);
 }
+
+const CLAVE_ARROBA = "wiigo.instagram";
 
 export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHistoria; fuentes: Fuentes }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -29,6 +40,23 @@ export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHist
   const [imagenes, setImagenes] = useState<Imagenes | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // Se recuerda en el celular para la próxima compra.
+  const [arroba, setArroba] = useState(() => {
+    try {
+      return typeof window === "undefined" ? "" : localStorage.getItem(CLAVE_ARROBA) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const cambiarArroba = (v: string) => {
+    const limpio = limpiarArroba(v);
+    setArroba(limpio);
+    try {
+      localStorage.setItem(CLAVE_ARROBA, limpio);
+    } catch {
+      // Sin almacenamiento (modo privado): no pasa nada.
+    }
+  };
   const formato = FORMATOS_HISTORIA[indice];
 
   // Las letras y las fotos, una sola vez.
@@ -81,9 +109,9 @@ export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHist
     a.download = archivo.name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
-    avisar(datos.idVenta, formato.clave, "GUARDAR");
+    avisar(datos.idVenta, formato.clave, "GUARDAR", arroba);
     setAviso("Listo: quedó en tus fotos o descargas. Subila a tu historia y etiquetá a @wiigo.arg.");
-  }, [archivo, datos.idVenta, formato.clave]);
+  }, [archivo, datos.idVenta, formato.clave, arroba]);
 
   const compartir = useCallback(async () => {
     if (!archivo) return;
@@ -91,7 +119,7 @@ export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHist
     if (nav.share && nav.canShare?.({ files: [archivo] })) {
       try {
         await nav.share({ files: [archivo] });
-        avisar(datos.idVenta, formato.clave, "COMPARTIR");
+        avisar(datos.idVenta, formato.clave, "COMPARTIR", arroba);
         setAviso("¡Bien! Acordate de agregar el sticker de mención con @wiigo.arg.");
       } catch {
         // Cerró el menú sin compartir: no pasa nada.
@@ -99,7 +127,7 @@ export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHist
       return;
     }
     guardar();
-  }, [archivo, datos.idVenta, formato.clave, guardar]);
+  }, [archivo, datos.idVenta, formato.clave, guardar, arroba]);
 
   return (
     <main className="min-h-screen bg-[#ededed] px-4 py-6 text-[#2d2d2d]">
@@ -122,7 +150,29 @@ export default function HistoriaCompraApp({ datos, fuentes }: { datos: DatosHist
           ))}
         </div>
 
-        <div className="mt-4 grid w-full grid-cols-[auto_1fr] gap-2">
+        {/* El @ (28/11): así lo encuentran en la tablet cuando ven la mención. */}
+        <label className="mt-4 block w-full rounded-2xl border-2 border-[#2d2d2d] bg-white px-3.5 py-3">
+          <span className="block text-[12.5px] font-extrabold">
+            Tu usuario de Instagram <span className="font-semibold text-[#777]">· así te encontramos</span>
+          </span>
+          <span className="mt-1.5 flex h-11 items-center rounded-xl border-[1.5px] border-[#bdbdb6] px-3 text-[16px] font-bold">
+            <span className="mr-0.5 text-[#999]">@</span>
+            <input
+              value={arroba}
+              onChange={(e) => cambiarArroba(e.target.value)}
+              placeholder="tuusuario"
+              autoCapitalize="none"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
+              suppressHydrationWarning
+              aria-label="Tu usuario de Instagram"
+              className="min-w-0 flex-1 bg-transparent outline-none placeholder:font-semibold placeholder:text-[#bdbdb6]"
+            />
+          </span>
+        </label>
+
+        <div className="mt-2.5 grid w-full grid-cols-[auto_1fr] gap-2">
           <button type="button" onClick={otra} className="rounded-2xl border-[1.5px] border-[#bdbdb6] bg-white px-4 py-3.5 text-[15px] font-bold">
             ↻ Otra
           </button>

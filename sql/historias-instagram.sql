@@ -29,6 +29,10 @@ create table if not exists historias_eventos (
 );
 create index if not exists historias_eventos_venta on historias_eventos (id_venta, creado desc);
 
+-- El @ de Instagram que escribe el cliente al compartir (28/11): en «Historias»
+-- los chicos lo encuentran por la mención, sin buscar el número en la foto.
+alter table historias_eventos add column if not exists instagram text;
+
 -- Solo el servidor (service role) las toca.
 alter table historias_instagram enable row level security;
 alter table historias_eventos enable row level security;

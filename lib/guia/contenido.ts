@@ -610,12 +610,13 @@ export const GUIAS: Guia[] = [
     donde: "Historias",
     rutas: ["/historias"],
     pasos: [
-      "Cuando un cliente sube su historia etiquetando a <b>@wiigo.arg</b>, llega la mención a los mensajes de Instagram.",
-      "En la foto se lee el <b>número de compra</b> (por ejemplo «CASO N.º 1023» o «TICKET N.º 1023»).",
-      "En <b>Historias</b>, escribí ese número y tocá <b>Buscar</b>: aparece de quién es.",
+      "Cuando un cliente sube su historia etiquetando a <b>@wiigo.arg</b>, llega la mención a los mensajes de Instagram: «<b>@usuario</b> te mencionó en su historia».",
+      "En <b>Historias</b>, arriba está la lista <b>Compartieron estos días</b>: buscá ese mismo <b>@</b> (lo escribe el cliente al compartir).",
+      "Fijate que la miniatura (la multa, el ticket, la credencial…) sea la misma historia que ves en Instagram.",
       "Tocá <b>Se subió</b>: se le suman 200 puntos y le llega un mail felicitándolo.",
+      "¿No está en la lista? Abajo buscalo por el <b>número de compra</b> que sale en la foto (por ejemplo «CASO N.º 1023») o por su @.",
     ],
-    tip: "Una historia con puntos por cliente por mes. Si compró sin DNI, pedile el DNI por mensaje y escribilo antes de tocar «Se subió».",
+    tip: "Una historia con puntos por cliente por mes. Si compró sin DNI, el botón dice «pedile el DNI»: pedíselo por mensaje y escribilo antes de tocar «Se subió».",
     rel: ["comprobante"],
   },
   {

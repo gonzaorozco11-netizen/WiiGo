@@ -203,6 +203,8 @@ export type CompraParaValidar = {
   yaCobroEsteMes: boolean;
   /** El último formato que compartió desde el celular, si lo hizo. */
   formato: string | null;
+  /** El @ de Instagram que escribió al compartir (28/11). */
+  instagram: string | null;
 };
 
 export async function buscarCompraParaHistoria(supabase: SupabaseClient, numero: number): Promise<CompraParaValidar | null> {
@@ -219,7 +221,7 @@ export async function buscarCompraParaHistoria(supabase: SupabaseClient, numero:
   const [{ data: cliente }, { data: aprobada }, { data: evento }] = await Promise.all([
     venta.id_cliente ? supabase.from("clientes").select("id_cliente, nombre, apellido, dni, email").eq("id_cliente", venta.id_cliente as string).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from("historias_instagram").select("aprobado_por, aprobado_at").eq("id_venta", idVenta).maybeSingle(),
-    supabase.from("historias_eventos").select("formato").eq("id_venta", idVenta).eq("accion", "COMPARTIR").order("creado", { ascending: false }).limit(1).maybeSingle(),
+    supabase.from("historias_eventos").select("*").eq("id_venta", idVenta).order("creado", { ascending: false }).limit(1).maybeSingle(),
   ]);
   let yaCobroEsteMes = false;
   if (cliente && !aprobada) {
@@ -237,6 +239,7 @@ export async function buscarCompraParaHistoria(supabase: SupabaseClient, numero:
     aprobada: aprobada ? { por: (aprobada.aprobado_por as string | null) ?? null, at: aprobada.aprobado_at as string } : null,
     yaCobroEsteMes,
     formato: (evento?.formato as string | undefined) ?? null,
+    instagram: (evento?.instagram as string | undefined) ?? null,
   };
 }
 
@@ -311,6 +314,97 @@ export async function aprobarHistoria(
     mail = r.ok;
   }
   return { puntos, mail, nombre };
+}
+
+export type Compartida = {
+  idVenta: string;
+  numero: number;
+  /** El @ que escribió al compartir (sin la @), si lo puso. */
+  instagram: string | null;
+  cliente: string | null;
+  tieneCliente: boolean;
+  formato: string | null;
+  formatoNombre: string | null;
+  accion: "COMPARTIR" | "GUARDAR";
+  cuando: string;
+  aprobada: boolean;
+  puntosAprobada: number | null;
+  /** Ya cobró otra historia este mes: se puede anotar, pero no suma. */
+  yaCobroEsteMes: boolean;
+};
+
+/**
+ * Los que compartieron (o guardaron) su historia en los últimos 3 días (Gonzalo, 28/11):
+ * en la tablet se ve la lista con el @ y se toca «Se subió», sin buscar el número en la foto.
+ * Una fila por compra, con lo último que hizo.
+ */
+export async function compartidasRecientes(supabase: SupabaseClient): Promise<Compartida[]> {
+  const desde = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+  const { data: eventos, error } = await supabase
+    .from("historias_eventos")
+    .select("id_venta, formato, accion, instagram, creado")
+    .gte("creado", desde)
+    .order("creado", { ascending: false })
+    .limit(300);
+  if (error || !eventos?.length) return [];
+  type Ev = { id_venta: string; formato: string; accion: "COMPARTIR" | "GUARDAR"; instagram: string | null; creado: string };
+  const porVenta = new Map<string, { ultimo: Ev; instagram: string | null; compartio: boolean }>();
+  for (const e of eventos as Ev[]) {
+    const v = porVenta.get(e.id_venta);
+    if (!v) porVenta.set(e.id_venta, { ultimo: e, instagram: e.instagram ?? null, compartio: e.accion === "COMPARTIR" });
+    else {
+      if (!v.instagram && e.instagram) v.instagram = e.instagram;
+      if (e.accion === "COMPARTIR") v.compartio = true;
+    }
+  }
+  const ids = [...porVenta.keys()];
+  const [{ data: ventas }, { data: aprobadas }] = await Promise.all([
+    supabase.from("ventas").select("id_venta, numero, id_cliente, clientes(nombre, apellido)").in("id_venta", ids),
+    supabase.from("historias_instagram").select("id_venta, puntos").in("id_venta", ids),
+  ]);
+  type V = { id_venta: string; numero: number; id_cliente: string | null; clientes: { nombre: string | null; apellido: string | null } | null };
+  const ventaPor = new Map(((ventas ?? []) as unknown as V[]).map((v) => [v.id_venta, v]));
+  const aprobadaPor = new Map((aprobadas ?? []).map((a) => [a.id_venta as string, Number(a.puntos) || 0]));
+  // Quiénes ya cobraron una historia este mes.
+  const clientes = [...new Set([...ventaPor.values()].map((v) => v.id_cliente).filter(Boolean))] as string[];
+  const cobraron = new Set<string>();
+  if (clientes.length) {
+    const { data } = await supabase.from("historias_instagram").select("id_cliente").in("id_cliente", clientes).gte("aprobado_at", inicioDelMes());
+    for (const r of data ?? []) cobraron.add(r.id_cliente as string);
+  }
+  return ids
+    .map((id): Compartida | null => {
+      const v = ventaPor.get(id);
+      const e = porVenta.get(id)!;
+      if (!v) return null;
+      const nombre = v.clientes ? `${v.clientes.nombre ?? ""} ${v.clientes.apellido ?? ""}`.trim() || "Cliente" : null;
+      const aprobada = aprobadaPor.has(id);
+      return {
+        idVenta: id,
+        numero: Number(v.numero),
+        instagram: e.instagram,
+        cliente: nombre,
+        tieneCliente: Boolean(v.id_cliente),
+        formato: e.ultimo.formato,
+        formatoNombre: FORMATOS_HISTORIA.find((f) => f.clave === e.ultimo.formato)?.nombre ?? null,
+        accion: e.compartio ? "COMPARTIR" : "GUARDAR",
+        cuando: e.ultimo.creado,
+        aprobada,
+        puntosAprobada: aprobada ? aprobadaPor.get(id)! : null,
+        yaCobroEsteMes: !aprobada && Boolean(v.id_cliente && cobraron.has(v.id_cliente)),
+      };
+    })
+    .filter((x): x is Compartida => x !== null);
+}
+
+/** Buscar por el @ (la mención): la última compra que compartió con ese usuario. */
+export async function numeroPorInstagram(supabase: SupabaseClient, arroba: string): Promise<number | null> {
+  const u = arroba.trim().replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9._]/g, "");
+  if (!u) return null;
+  const { data } = await supabase.from("historias_eventos").select("id_venta").eq("instagram", u).order("creado", { ascending: false }).limit(1).maybeSingle();
+  if (!data) return null;
+  const { data: v } = await supabase.from("ventas").select("numero").eq("id_venta", data.id_venta as string).maybeSingle();
+  return v ? Number(v.numero) : null;
 }
 
 /** Las últimas aprobadas, para la lista de la pantalla. */
