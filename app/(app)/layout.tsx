@@ -8,6 +8,8 @@ import AvisoPedidos from "@/components/AvisoPedidos";
 import AvisoCobros from "@/components/AvisoCobros";
 import AvisoPedidosOnline from "@/components/AvisoPedidosOnline";
 import ActualizarSolo from "@/components/ActualizarSolo";
+import BarraNavegando from "@/components/BarraNavegando";
+import { Suspense } from "react";
 import { versionActual } from "@/lib/version";
 import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos";
 import { verificarAvisoSalida } from "@/app/(app)/ficha-asistencia/actions";
@@ -119,6 +121,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="flex-1 min-w-0">
         {/* Con un deploy nuevo, la tablet se recarga sola en un momento tranquilo. */}
         <ActualizarSolo version={versionActual()} />
+        {/* La barrita de arriba mientras abre otra pantalla (29/11). */}
+        <Suspense fallback={null}>
+          <BarraNavegando />
+        </Suspense>
         {veCobros && <AvisoCobros />}
         {vePedidos && <AvisoPedidos inicial={pedidosNuevos} />}
         {vePedidosOnline && <AvisoPedidosOnline />}

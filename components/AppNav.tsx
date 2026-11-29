@@ -583,7 +583,16 @@ export default function AppNav({
         // que en el celular quedaba arriba de «Salir» (guia.css).
         <div className="menu-cajon lg:hidden fixed inset-0 z-40 print:hidden">
           <button type="button" className="absolute inset-0 bg-black/35" aria-label="Cerrar menú" onClick={() => setCajon(false)} />
-          <aside className="absolute top-0 bottom-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl">{menu}</aside>
+          {/* Al tocar una pantalla el cajón se cierra al toque (29/11): antes quedaba abierto
+              hasta que la pantalla nueva terminaba de cargar y parecía que no pasaba nada. */}
+          <aside
+            className="absolute top-0 bottom-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl"
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("a[href]")) setCajon(false);
+            }}
+          >
+            {menu}
+          </aside>
         </div>
       )}
     </>

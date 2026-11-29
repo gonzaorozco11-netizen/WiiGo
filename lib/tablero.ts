@@ -75,13 +75,19 @@ function plural(n: number, singular: string, plural_: string) {
 type Contador = { count: number | null };
 const CERO: Contador = { count: 0 };
 
-export async function armarTablero(): Promise<Tablero | null> {
+/**
+ * `soloPendientes` (Mis tareas, 29/11: «se demora mucho en ir a mis tareas»): solo las
+ * listas de pendientes, sin el número del Dueño ni el inicio del local, que esa
+ * pantalla no muestra y eran lo más pesado (las ventas del día, el equipo…).
+ */
+export async function armarTablero(opciones: { soloPendientes?: boolean } = {}): Promise<Tablero | null> {
   const sesion = await obtenerSesionConPantallas();
   if (!sesion) return null;
 
   const supabase = getSupabaseServerClient();
   const puede = (clave: string) => puedeVerPantalla(sesion, clave);
   const esAdmin = sesion.rol === "admin";
+  const conInicio = !opciones.soloPendientes;
   // Los carteles los cambia el equipo del local, que tiene Carteles y no
   // Aprobaciones. Mismo criterio que el contador del menú (contarPendientes).
   const veCarteles = puede("aprobaciones") || puede("carteles");
@@ -132,7 +138,7 @@ export async function armarTablero(): Promise<Tablero | null> {
     ? contar(supabase.from("diferencias_stock").select("id_diferencia", { count: "exact", head: true }).neq("estado", "RESUELTA"))
     : Promise.resolve(0);
   // El negocio entero, solo para el Dueño (lo más pesado: arranca primero que nada).
-  const pDueno = esAdmin
+  const pDueno = esAdmin && conInicio
     ? Promise.all([
         armarInicioDueno(supabase),
         equipoDeHoy(supabase).catch(() => null),
@@ -619,7 +625,7 @@ export async function armarTablero(): Promise<Tablero | null> {
   let errorDueno: string | null = null;
   let equipo: EquipoHoy | null = null;
   let ventasDelDiaDueno: VentasDelDia | null = null;
-  if (esAdmin) {
+  if (esAdmin && conInicio) {
     const d = await pDueno;
     if (d.r) [dueno, equipo, ventasDelDiaDueno] = d.r;
     errorDueno = d.error;
@@ -628,7 +634,7 @@ export async function armarTablero(): Promise<Tablero | null> {
   // El inicio del local para el equipo: botón grande con lo que toca ahora y
   // los accesos de todos los días. Si falla, el inicio sale igual.
   let operativo: InicioOperativo | null = null;
-  if (!esAdmin && (puede("pos") || puede("ficha-asistencia"))) {
+  if (conInicio && !esAdmin && (puede("pos") || puede("ficha-asistencia"))) {
     try {
       operativo = await armarInicioOperativo(supabase, { idUsuario: sesion.idUsuario, nombre: sesion.nombre }, puede, {
         recibir: n(ordenesPendientes) + n(ordenesProveedor),

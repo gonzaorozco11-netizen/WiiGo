@@ -18,9 +18,15 @@ export const dynamic = "force-dynamic";
 // la Junta): son para esa persona, su turno o todo el equipo.
 
 export default async function MisTareasPage() {
-  const [tablero, sesion] = await Promise.all([armarTablero(), obtenerSesionConPantallas()]);
-  if (!tablero || !sesion) redirect("/login");
-  const asignadas = await tareasDeUsuario(getSupabaseServerClient(), sesion.idUsuario).catch(() => []);
+  // Solo los pendientes (sin el resumen del Dueño, que acá no se muestra) y las
+  // tareas asignadas a la par (29/11: «se demora mucho en ir a mis tareas»).
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion) redirect("/login");
+  const [tablero, asignadas] = await Promise.all([
+    armarTablero({ soloPendientes: true }),
+    tareasDeUsuario(getSupabaseServerClient(), sesion.idUsuario).catch(() => []),
+  ]);
+  if (!tablero) redirect("/login");
 
   return <MisTareasApp tablero={tablero} asignadas={asignadas} verAprobaciones={puedeVerPantalla(sesion, "aprobaciones")} />;
 }
