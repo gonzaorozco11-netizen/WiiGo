@@ -1795,10 +1795,6 @@ export default function AsesorApp({
           backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
           transition: none !important;
         }
-        .asesor-minitierra { animation: asesorGirar 24s linear infinite; }
-        @keyframes asesorGirar { from { background-position: 0 0, 0 0; } to { background-position: 0 0, -92px 0; } }
-        .asesor-liviano .asesor-minitierra { animation: none; }
-        @media (prefers-reduced-motion: reduce) { .asesor-minitierra { animation: none; } }
       `}</style>
 
       {/* Volver e Inicio quedan a la izquierda (ver Navbar), así este lado
@@ -2152,24 +2148,21 @@ export default function AsesorApp({
                       <button
                         onClick={irAlMundo}
                         className="relative overflow-hidden rounded-[24px] px-3.5 py-3 text-left flex items-center min-w-0 transition-transform active:scale-[.98]"
-                        style={{ background: "radial-gradient(ellipse at 20% 40%,#15263b 0%,#05080d 75%)", color: "#e8eef5", boxShadow: "0 16px 30px -18px rgba(5,8,13,.9)" }}
+                        style={{ background: "#22301f", color: "#f5efe3", boxShadow: "0 16px 30px -18px rgba(34,48,31,.9)" }}
                       >
-                        {/* La Tierra corriendo dentro de un círculo: casi nada para la placa. */}
-                        <span
-                          className="asesor-minitierra relative w-[46px] h-[46px] rounded-full shrink-0 mr-3"
-                          style={{
-                            backgroundImage:
-                              "radial-gradient(circle at 35% 35%, rgba(255,255,255,0) 45%, rgba(0,0,0,.75) 100%), url(/tienda/img/tierra-liviana.jpg)",
-                            backgroundSize: "auto 100%, auto 100%",
-                            backgroundRepeat: "no-repeat, repeat-x",
-                          }}
-                          aria-hidden
-                        />
+                        {/* Un globo dibujado con los colores del local (el mapa de adentro es plano, 30/11). */}
+                        <span className="relative w-[46px] h-[46px] rounded-full shrink-0 mr-3 grid place-items-center" style={{ background: "#3c4c36" }} aria-hidden>
+                          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="#c9d1bd" strokeWidth="1.5" strokeLinecap="round">
+                            <circle cx="12" cy="12" r="9" />
+                            <path d="M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z" />
+                          </svg>
+                          <span className="absolute w-[10px] h-[10px] rounded-full" style={{ background: "#e8743b", right: 6, bottom: 9, boxShadow: "0 0 0 2px #22301f" }} />
+                        </span>
                         <span className="flex-1 min-w-0">
                           <span className={`${titular.className} block font-extrabold text-[19px] leading-tight`}>
                             {idioma === "en" ? "Around the world" : idioma === "pt" ? "Do mundo" : "Del mundo"}
                           </span>
-                          <span className="block text-[12px] font-semibold" style={{ color: "#b9c6d6" }}>
+                          <span className="block text-[12px] font-semibold" style={{ color: "#c9d1bd" }}>
                             {idioma === "en"
                               ? `${delMundo.total} products · ${delMundo.claves.length} places`
                               : idioma === "pt"
