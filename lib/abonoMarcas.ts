@@ -143,6 +143,10 @@ export async function avisarCanon(supabase: SupabaseClient, hoy: string): Promis
   const periodo = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
   const recordatorio = dia !== 1;
   const enviados: string[] = [];
+  // Pausa (Gonzalo, 30/11: «todavía no les avises nada»; está rearmando los planes de
+  // marcas). Con configuracion CANON_AVISOS_PAUSADOS = SI no sale ningún mail del canon.
+  const { data: pausa } = await supabase.from("configuracion").select("valor").eq("parametro", "CANON_AVISOS_PAUSADOS").maybeSingle();
+  if (String(pausa?.valor ?? "").toUpperCase() === "SI") return [];
   try {
     const { data: marcas } = await supabase.from("marcas").select("id_marca, nombre, email, avisos_mails").eq("estado", "ACTIVA");
     for (const marca of marcas ?? []) {
