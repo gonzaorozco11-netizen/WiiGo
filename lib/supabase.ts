@@ -789,6 +789,9 @@ export type Liquidacion = {
   neto_a_transferir: number | null;
   estado: string;
   fecha_pago: string | null;
+  /** «Lo pagué» (1/12, sql/liquidacion-pagada.sql): cómo se le pagó. */
+  pagado_efectivo?: number | null;
+  pagado_transferencia?: number | null;
   referencia_pago: string | null;
   descuentos_comerciales: number | null;
   venta_neta_marca: number | null;

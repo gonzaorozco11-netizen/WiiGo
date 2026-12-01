@@ -8,6 +8,17 @@ function formatearMonto(valor: number) {
   return valor.toLocaleString("es-AR", { maximumFractionDigits: 0 });
 }
 
+// Cómo se llama cada movimiento (antes se veía el código, «INGRESO_TURNO»).
+const TIPO_MOVIMIENTO: Record<string, string> = {
+  INGRESO_TURNO: "Rendición de turno",
+  INGRESO_OTRO: "Otro ingreso",
+  EGRESO_GASTO: "Gasto",
+  EGRESO_PAGO_PROVEEDOR: "Pago a proveedor",
+  EGRESO_LIQUIDACION_MARCA: "Pago a marca (liquidación)",
+  RETIRO_MANUAL: "Retiro",
+  DEPOSITO_MANUAL: "Depósito",
+};
+
 function formatearFechaHora(fechaISO: string) {
   return new Date(fechaISO).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
@@ -169,7 +180,7 @@ export default function TesoreriaApp() {
                 {movimientos.map((m) => (
                   <tr key={m.id_movimiento} className="border-b border-neutral-100 last:border-0">
                     <td className="p-3 whitespace-nowrap text-neutral-500">{formatearFechaHora(m.fecha)}</td>
-                    <td className="p-3">{m.tipo}</td>
+                    <td className="p-3">{TIPO_MOVIMIENTO[m.tipo] ?? m.tipo}</td>
                     <td className="p-3">{m.descripcion ?? "—"}</td>
                     <td className={`p-3 text-right tabular-nums font-semibold ${m.monto >= 0 ? "text-emerald-600" : "text-red-600"}`}>
                       {m.monto >= 0 ? "+" : "-"}${formatearMonto(Math.abs(m.monto))}

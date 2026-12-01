@@ -626,10 +626,15 @@ export async function detalleLiquidacion(idLiquidacion: string) {
 // Desde el 19/11 cierra por lo COBRADO al corte (rendicionAlCorte) y se vuelve a
 // calcular acá: no se le cree al número que mandó la pantalla. Si en el medio
 // entró o se anuló algo, avisa para volver a calcular.
+//
+// «Lo pagué» (1/12): se cierra cuando se le paga, y queda cuánto fue en
+// efectivo y cuánto por transferencia (sql/liquidacion-pagada.sql). Lo de
+// efectivo sale de la Caja Administración.
 export async function marcarComoLiquidada(
   idMarca: string,
   corte: string,
-  netoEsperado: number
+  netoEsperado: number,
+  pago: { efectivo: number; transferencia: number; fecha: string }
 ): Promise<{ error: string | null }> {
   try {
     await exigirGestionInterna();
@@ -639,12 +644,22 @@ export async function marcarComoLiquidada(
     // Sin la columna por renglón no se puede cerrar bien (volvería a pasar lo de las dos marcas).
     const { error: sinColumna } = await supabase.from("detalle_ventas").select("id_liquidacion_marca").limit(1);
     if (sinColumna) return { error: "Falta correr sql/liquidar-lo-cobrado.sql en Supabase antes de cerrar liquidaciones." };
+    const { error: sinPago } = await supabase.from("liquidaciones").select("pagado_efectivo").limit(1);
+    if (sinPago) return { error: "Falta correr sql/liquidacion-pagada.sql en Supabase antes de registrar el pago." };
+
+    const efectivo = redondear2(Number(pago.efectivo) || 0);
+    const transferencia = redondear2(Number(pago.transferencia) || 0);
+    if (efectivo < 0 || transferencia < 0) return { error: "Los montos no pueden ser negativos." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pago.fecha)) return { error: "Elegí el día en que le pagaste." };
 
     const fresco = await rendicionAlCorte(idMarca, corte);
     const resumen = fresco.resumen;
     if (fresco.lineas.length === 0) return { error: "No hay nada cobrado para liquidar a ese corte." };
     if (Math.abs(resumen.netoARendir - netoEsperado) > 1) {
       return { error: "Cambió algo desde que calculaste (entró o se anuló una venta). Volvé a tocar «Calcular» y revisalo." };
+    }
+    if (Math.abs(efectivo + transferencia - resumen.netoARendir) > 1) {
+      return { error: `Efectivo + transferencia tiene que dar $${resumen.netoARendir.toLocaleString("es-AR")} (lo que se le liquida).` };
     }
     const desde = fresco.lineas.reduce((min, l) => (l.fecha < min ? l.fecha : min), fresco.lineas[0].fecha).slice(0, 10);
     const hasta = corte;
@@ -673,7 +688,10 @@ export async function marcarComoLiquidada(
         total_retenciones: totalRetenciones,
         neto_a_transferir: resumen.netoARendir,
         estado: "LIQUIDADA",
-        observaciones: `Confirmado por ${usuario ?? "—"} · Efectivo entregado: $${resumen.netoEfectivo} · Transferido por banco: $${resumen.netoTransferencia}${programa > 0 ? ` · Programa de profesionales: $${programa}` : ""}`,
+        fecha_pago: pago.fecha,
+        pagado_efectivo: efectivo,
+        pagado_transferencia: transferencia,
+        observaciones: `Pagado por ${usuario ?? "—"} el ${pago.fecha.slice(8, 10)}/${pago.fecha.slice(5, 7)} · Efectivo: $${efectivo} · Transferencia: $${transferencia}${programa > 0 ? ` · Programa de profesionales: $${programa}` : ""}`,
       })
       .select("id_liquidacion")
       .single();
@@ -705,6 +723,21 @@ export async function marcarComoLiquidada(
         .in("id_detalle", ids.slice(i, i + 200))
         .is("id_liquidacion_marca", null);
       if (errorUpdate) return { error: friendlyDbError(errorUpdate) };
+    }
+
+    // Lo que se le dio en efectivo sale de la Caja Administración (1/12).
+    if (efectivo > 0) {
+      const hoy = new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+      const { error: errorCaja } = await supabase.from("movimientos_caja_admin").insert({
+        tipo: "EGRESO_LIQUIDACION_MARCA",
+        monto: -efectivo,
+        id_liquidacion: liquidacion.id_liquidacion,
+        descripcion: `Liquidación ${fresco.marca} (ventas del ${desde.slice(8, 10)}/${desde.slice(5, 7)} al ${hasta.slice(8, 10)}/${hasta.slice(5, 7)}), en efectivo`,
+        usuario,
+        ...(pago.fecha !== hoy ? { fecha: `${pago.fecha}T12:00:00-03:00` } : {}),
+      });
+      if (errorCaja) return { error: `Se cerró la liquidación pero no se pudo anotar la salida de efectivo de la caja: ${friendlyDbError(errorCaja)}` };
+      revalidatePath("/tesoreria");
     }
 
     revalidatePath("/liquidaciones");

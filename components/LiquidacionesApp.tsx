@@ -73,6 +73,10 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
   const [verHistorial, setVerHistorial] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const [filtroPago, setFiltroPago] = useState<"TODOS" | "EFECTIVO" | "MERCADO_PAGO" | "POSNET">("TODOS");
+  // «Lo pagué» (1/12): cómo se le pagó. Arranca con lo que sugiere la rendición.
+  const [pagoEfectivo, setPagoEfectivo] = useState("");
+  const [pagoTransferencia, setPagoTransferencia] = useState("");
+  const [fechaPago, setFechaPago] = useState(() => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10));
 
   const lineasFiltradas = useMemo(() => {
     if (!resultado) return [];
@@ -96,17 +100,36 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
     setError(null);
     setCargando(true);
     rendicionAlCorte(idMarca, corte)
-      .then((r) => setResultado(r))
+      .then((r) => {
+        setResultado(r);
+        setPagoEfectivo(String(r.resumen.netoEfectivo));
+        setPagoTransferencia(String(r.resumen.netoTransferencia));
+      })
       .catch((e) => setError(e instanceof Error ? e.message : "No se pudo calcular la rendición"))
       .finally(() => setCargando(false));
   }
 
+  const montoPago = (s: string) => Number(s.replace(/\s|\$/g, "").replace(",", ".")) || 0;
+  const sumaPago = Math.round((montoPago(pagoEfectivo) + montoPago(pagoTransferencia)) * 100) / 100;
+  const faltaPago = resultado ? Math.round((resultado.resumen.netoARendir - sumaPago) * 100) / 100 : 0;
+
   function handleMarcarLiquidada() {
     if (!resultado || resultado.lineas.length === 0) return;
-    if (!confirm(`¿Marcar como liquidado? Se van a cerrar ${resultado.lineas.length} líneas por un neto de $${formatearMonto(resultado.resumen.netoARendir)}.`)) return;
+    if (Math.abs(faltaPago) > 1) {
+      setErrorCierre(`Efectivo + transferencia tiene que dar $${formatearMonto(resultado.resumen.netoARendir)}.`);
+      return;
+    }
+    const ef = montoPago(pagoEfectivo);
+    const tr = montoPago(pagoTransferencia);
+    if (
+      !confirm(
+        `¿Le pagaste a la marca?\n\nEfectivo: $${formatearMonto(ef)}${ef > 0 ? " (sale de la Caja Administración)" : ""}\nTransferencia: $${formatearMonto(tr)}\n\nSe cierran ${resultado.lineas.length} líneas y ya no vuelven a aparecer.`
+      )
+    )
+      return;
     setErrorCierre(null);
     setCerrando(true);
-    marcarComoLiquidada(idMarca, resultado.corte, resultado.resumen.netoARendir)
+    marcarComoLiquidada(idMarca, resultado.corte, resultado.resumen.netoARendir, { efectivo: ef, transferencia: tr, fecha: fechaPago })
       .then((res) => {
         if (res.error) setErrorCierre(res.error);
         else setResultado(null);
@@ -189,6 +212,7 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
                   <th className="p-3 text-right">Venta bruta</th>
                   <th className="p-3 text-right">Deducciones</th>
                   <th className="p-3 text-right">Neto rendido</th>
+                  <th className="p-3">Cómo se pagó</th>
                   <th className="p-3">Comprobante</th>
                 </tr>
               </thead>
@@ -202,6 +226,17 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
                     <td className="p-3 text-right tabular-nums">${formatearMonto(l.venta_bruta ?? 0)}</td>
                     <td className="p-3 text-right tabular-nums text-red-600">-${formatearMonto(l.total_retenciones ?? 0)}</td>
                     <td className="p-3 text-right tabular-nums font-semibold">${formatearMonto(l.neto_a_transferir ?? 0)}</td>
+                    <td className="p-3 text-xs text-neutral-600 whitespace-nowrap">
+                      {l.pagado_efectivo == null && l.pagado_transferencia == null ? (
+                        "—"
+                      ) : (
+                        <>
+                          {(l.pagado_efectivo ?? 0) > 0 && <span className="block">💵 ${formatearMonto(l.pagado_efectivo ?? 0)}</span>}
+                          {(l.pagado_transferencia ?? 0) > 0 && <span className="block">🏦 ${formatearMonto(l.pagado_transferencia ?? 0)}</span>}
+                          {l.fecha_pago && <span className="block text-neutral-400">el {formatearFecha(l.fecha_pago)}</span>}
+                        </>
+                      )}
+                    </td>
                     <td className="p-3">
                       <FilaComprobante liquidacion={l} />
                     </td>
@@ -377,6 +412,56 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
                   </div>
                 </div>
 
+                {/* «Lo pagué» (1/12): cuánto se le dio en efectivo y cuánto por transferencia. */}
+                <div className="bg-white border border-neutral-200 rounded-xl p-4 mb-3">
+                  <p className="text-sm font-semibold text-neutral-900 mb-0.5">¿Cómo le pagaste?</p>
+                  <p className="text-xs text-neutral-500 mb-3">
+                    Ya viene completo con lo que corresponde. Si le pagaste distinto (por ejemplo, todo por transferencia), cambialo: tiene que sumar ${formatearMonto(resultado.resumen.netoARendir)}.
+                  </p>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <div>
+                      <label htmlFor="liq-efectivo" className="block text-xs font-medium text-neutral-500 mb-1">
+                        💵 En efectivo
+                      </label>
+                      <input
+                        id="liq-efectivo"
+                        inputMode="decimal"
+                        value={pagoEfectivo}
+                        onChange={(e) => setPagoEfectivo(e.target.value)}
+                        className="w-40 border border-neutral-300 rounded-lg px-3 py-2 text-sm tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="liq-transferencia" className="block text-xs font-medium text-neutral-500 mb-1">
+                        🏦 Por transferencia
+                      </label>
+                      <input
+                        id="liq-transferencia"
+                        inputMode="decimal"
+                        value={pagoTransferencia}
+                        onChange={(e) => setPagoTransferencia(e.target.value)}
+                        className="w-40 border border-neutral-300 rounded-lg px-3 py-2 text-sm tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="liq-fecha-pago" className="block text-xs font-medium text-neutral-500 mb-1">
+                        Día del pago
+                      </label>
+                      <input
+                        id="liq-fecha-pago"
+                        type="date"
+                        value={fechaPago}
+                        onChange={(e) => setFechaPago(e.target.value)}
+                        className="border border-neutral-300 rounded-lg px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <p className={`text-sm font-semibold pb-2 ${Math.abs(faltaPago) <= 1 ? "text-emerald-700" : "text-red-600"}`}>
+                      {Math.abs(faltaPago) <= 1 ? "✓ Suma justo" : faltaPago > 0 ? `Faltan $${formatearMonto(faltaPago)}` : `Sobran $${formatearMonto(-faltaPago)}`}
+                    </p>
+                  </div>
+                  {montoPago(pagoEfectivo) > 0 && <p className="text-xs text-neutral-400 mt-2">El efectivo sale de la Caja Administración.</p>}
+                </div>
+
                 {errorCierre && (
                   <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3" role="alert">
                     {errorCierre}
@@ -384,14 +469,14 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
                 )}
                 <button
                   onClick={handleMarcarLiquidada}
-                  disabled={cerrando}
+                  disabled={cerrando || Math.abs(faltaPago) > 1}
                   className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold px-5 py-2.5 rounded-lg text-sm"
                 >
-                  {cerrando ? "Cerrando..." : "Marcar como liquidado"}
+                  {cerrando ? "Guardando..." : "Lo pagué · cerrar liquidación"}
                 </button>
                 <p className="text-xs text-neutral-400 mt-2">
-                  Se marca como liquidado cada producto de esta marca, uno por uno: lo de otra marca en la misma venta queda para la suya, y lo que
-                  está en camino, para la próxima.
+                  Tocalo cuando ya le pagaste. Se marca como liquidado cada producto de esta marca, uno por uno: lo de otra marca en la misma venta queda
+                  para la suya, y lo que está en camino, para la próxima.
                 </p>
               </div>
             </>
