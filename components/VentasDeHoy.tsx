@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import Link from "next/link";
 import type { VentasDelDia, FilaVentaDia } from "@/lib/ventasDelDia";
 
 // «Ventas de hoy» abajo del Inicio del Dueño (Gonzalo, 18/11, maqueta
@@ -145,9 +146,15 @@ export default function VentasDeHoy({ datos }: { datos: VentasDelDia }) {
           </table>
         </div>
       )}
-      <p className="text-[11.5px] text-neutral-400">
-        <b>Estimado:</b> Mercado Pago todavía no informó el descuento (mañana a las 6:40 pasa a Real solo). <b>Sin costo:</b> efectivo. Tocá una venta para ver sus productos.
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[11.5px] text-neutral-400">
+          <b>Estimado:</b> Mercado Pago todavía no informó el descuento (mañana a las 6:40 pasa a Real solo). <b>Sin costo:</b> efectivo. Tocá una venta para ver sus productos.
+        </p>
+        {/* El mismo desglose para cualquier día o mes (Resumen de ventas, 1/12). */}
+        <Link href="/resumen-ventas" className="text-sm font-semibold text-accent hover:underline whitespace-nowrap">
+          Ver otros días o meses →
+        </Link>
+      </div>
     </section>
   );
 }

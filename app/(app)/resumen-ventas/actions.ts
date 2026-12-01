@@ -4,6 +4,26 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { friendlyDbError } from "@/lib/errors";
 import { devueltoPorDetalle, netearRenglon } from "@/lib/devueltoPorDetalle";
 import { costoDelRenglon } from "@/lib/costoAlVender";
+import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
+import { ventasDelPeriodo } from "@/lib/ventasDelDia";
+import type { VentasDelDia } from "@/lib/desgloseVenta";
+
+/**
+ * Resumen de ventas (1/12): todas las ventas del período con el mismo desglose
+ * que «Ventas de hoy» del Inicio (lib/ventasDelDia.ts), y cada producto con lo suyo.
+ */
+export async function desgloseDelPeriodo(desde: string, hasta: string): Promise<{ datos?: VentasDelDia; error?: string }> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!puedeVerPantalla(sesion, "resumen-ventas")) return { error: "No tenés acceso a esta pantalla." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}-\d{2}$/.test(hasta) || desde > hasta) {
+    return { error: "Revisá las fechas: «Desde» tiene que ser antes que «Hasta»." };
+  }
+  try {
+    return { datos: await ventasDelPeriodo(getSupabaseServerClient(), desde, hasta) };
+  } catch (e) {
+    return { error: friendlyDbError(e as { message: string }) };
+  }
+}
 
 // 2 decimales, no pesos enteros — si se redondea a entero en cada línea, la
 // suma de muchas líneas puede terminar desviada del total real.

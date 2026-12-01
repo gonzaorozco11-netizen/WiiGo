@@ -6,6 +6,7 @@ import { costoDelRenglon } from "@/lib/costoAlVender";
 import { descuentosRealesPorVenta } from "@/lib/cobrosDigitales";
 import { entraPorCuenta, etiquetaPago } from "@/lib/formasPago";
 import { fechaHoraArgentina } from "@/lib/horarios";
+import { DESGLOSE_VACIO, sumarDesgloses, type Desglose, type FilaVentaDia, type ProductoVenta, type VentasDelDia } from "@/lib/desgloseVenta";
 
 // «Ventas de hoy» en el Inicio del dueño (Gonzalo, 18/11, maqueta aprobada):
 // cada venta en una fila con todo lo que se le descuenta, y lo que le queda a WiiGo.
@@ -18,64 +19,71 @@ import { fechaHoraArgentina } from "@/lib/horarios";
 //     costo de cobro según las reglas de Configuración; si Mercado Pago ya
 //     informó el descuento real, se usa ese.
 // «Te queda» = lo vendido menos todo eso.
+//
+// 1/12: también por período (Resumen de ventas, «todo noviembre»), y cada
+// producto con su propio desglose. Lo que la venta entera tuvo de menos
+// (puntos, código de profesional) se reparte entre sus productos según lo que
+// vale cada uno, así la suma de los productos da justo la venta.
 
-export type FilaVentaDia = {
-  id: string;
-  numero: number;
-  hora: string;
-  donde: string;
-  pago: string;
-  dato: "REAL" | "ESTIMADO" | "SIN_COSTO";
-  vendido: number;
-  mercaderia: number;
-  paraMarcas: number;
-  iva: number;
-  iibb: number;
-  cobro: number;
-  creditos: number;
-  retenciones: number;
-  queda: number;
-  productos: { nombre: string; marca: string; cantidad: number; subtotal: number }[];
-  /** Pagó con más plata (efectivo): para el «vuelto». */
-  pagoCon: number | null;
-};
-
-export type VentasDelDia = { fecha: string; filas: FilaVentaDia[]; total: Omit<FilaVentaDia, "id" | "numero" | "hora" | "donde" | "pago" | "dato" | "productos" | "pagoCon"> };
+export type { Desglose, ProductoVenta, FilaVentaDia, VentasDelDia } from "@/lib/desgloseVenta";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const DONDE: Record<string, string> = { SELF_CHECKOUT: "Tótem", POS: "Caja", ONLINE: "Tienda online" };
+const CAMPOS = ["mercaderia", "paraMarcas", "iva", "iibb", "cobro", "creditos", "retenciones"] as const;
+
+// Postgrest manda los `.in()` en la URL: con un mes de ventas se pasa del largo.
+const TANDA = 150;
+async function enTandas<T>(ids: string[], leer: (parte: string[]) => PromiseLike<{ data: T[] | null; error?: { message: string } | null }>): Promise<T[]> {
+  const salida: T[] = [];
+  for (let i = 0; i < ids.length; i += TANDA) {
+    const { data, error } = await leer(ids.slice(i, i + TANDA));
+    if (error) throw new Error(error.message);
+    salida.push(...(data ?? []));
+  }
+  return salida;
+}
 
 export async function ventasDelDia(supabase: SupabaseClient, fecha = fechaHoraArgentina().fecha): Promise<VentasDelDia> {
-  const desde = new Date(`${fecha}T00:00:00-03:00`);
-  const hasta = new Date(desde.getTime() + 86400000);
-  const { data: ventas, error } = await supabase
-    .from("ventas")
-    .select("id_venta, numero, fecha, canal, total, total_cobrado, medio_pago, id_pago")
-    .eq("estado", "PAGADA")
-    .gte("fecha", desde.toISOString())
-    .lt("fecha", hasta.toISOString())
-    .order("fecha", { ascending: true });
-  if (error) throw new Error(error.message);
-  const lista = ventas ?? [];
-  const vacio = { vendido: 0, mercaderia: 0, paraMarcas: 0, iva: 0, iibb: 0, cobro: 0, creditos: 0, retenciones: 0, queda: 0 };
-  if (lista.length === 0) return { fecha, filas: [], total: vacio };
+  return ventasDelPeriodo(supabase, fecha, fecha);
+}
 
-  const idsVenta = lista.map((v) => v.id_venta as string);
-  const { data: detalle } = await supabase
-    .from("detalle_ventas")
-    .select("id_detalle, id_venta, id_marca, id_variante, cantidad, subtotal, costo_unitario")
-    .in("id_venta", idsVenta);
-  const renglones = detalle ?? [];
+/** Las ventas de `desde` a `hasta` (días de Argentina, «YYYY-MM-DD», los dos incluidos). */
+export async function ventasDelPeriodo(supabase: SupabaseClient, fecha: string, hastaDia: string): Promise<VentasDelDia> {
+  const desde = new Date(`${fecha}T00:00:00-03:00`);
+  const hasta = new Date(new Date(`${hastaDia}T00:00:00-03:00`).getTime() + 86400000);
+  type Venta = { id_venta: string; numero: number; fecha: string; canal: string | null; total: number | null; total_cobrado: number | null; medio_pago: string | null; id_pago: string | null };
+  const lista: Venta[] = [];
+  // De a 1000 (el tope de cada consulta).
+  for (let desdeFila = 0; ; desdeFila += 1000) {
+    const { data, error } = await supabase
+      .from("ventas")
+      .select("id_venta, numero, fecha, canal, total, total_cobrado, medio_pago, id_pago")
+      .eq("estado", "PAGADA")
+      .gte("fecha", desde.toISOString())
+      .lt("fecha", hasta.toISOString())
+      .order("fecha", { ascending: true })
+      .range(desdeFila, desdeFila + 999);
+    if (error) throw new Error(error.message);
+    lista.push(...((data ?? []) as Venta[]));
+    if ((data ?? []).length < 1000) break;
+  }
+  if (lista.length === 0) return { fecha, hasta: hastaDia, filas: [], total: { ...DESGLOSE_VACIO } };
+
+  const idsVenta = lista.map((v) => v.id_venta);
+  type Renglon = { id_detalle: string; id_venta: string; id_marca: string | null; id_variante: string | null; cantidad: number; subtotal: number; costo_unitario: number | null };
+  const renglones = await enTandas<Renglon>(idsVenta, (parte) =>
+    supabase.from("detalle_ventas").select("id_detalle, id_venta, id_marca, id_variante, cantidad, subtotal, costo_unitario").in("id_venta", parte)
+  );
   const idsVariante = [...new Set(renglones.map((d) => d.id_variante as string).filter(Boolean))];
   const idsMarca = [...new Set(renglones.map((d) => d.id_marca as string).filter(Boolean))];
-  const idsPago = [...new Set(lista.map((v) => v.id_pago as string | null).filter((x): x is string => Boolean(x)))];
+  const idsPago = [...new Set(lista.map((v) => v.id_pago).filter((x): x is string => Boolean(x)))];
 
-  const [{ data: variantes }, { data: marcas }, { data: pagos }, devueltos, devPorVenta, tasas] = await Promise.all([
-    idsVariante.length
-      ? supabase.from("variantes_producto").select("id_variante, nombre, productos(nombre, costo_informado)").in("id_variante", idsVariante)
-      : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    idsMarca.length ? supabase.from("marcas").select("id_marca, nombre, tipo_comercializacion").in("id_marca", idsMarca) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    idsPago.length ? supabase.from("pagos").select("id_pago, forma_pago_cliente").in("id_pago", idsPago) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+  const [variantes, marcas, pagos, devueltos, devPorVenta, tasas] = await Promise.all([
+    enTandas<Record<string, unknown>>(idsVariante, (parte) =>
+      supabase.from("variantes_producto").select("id_variante, nombre, productos(nombre, costo_informado)").in("id_variante", parte)
+    ),
+    enTandas<Record<string, unknown>>(idsMarca, (parte) => supabase.from("marcas").select("id_marca, nombre, tipo_comercializacion").in("id_marca", parte)),
+    enTandas<Record<string, unknown>>(idsPago, (parte) => supabase.from("pagos").select("id_pago, forma_pago_cliente").in("id_pago", parte)),
     devueltoPorDetalle(supabase, renglones.map((d) => d.id_detalle as string)),
     devueltoParcialPorVenta(supabase, idsVenta),
     tasasRentabilidad(supabase),
@@ -117,83 +125,101 @@ export async function ventasDelDia(supabase: SupabaseClient, fecha = fechaHoraAr
     const reglas = efectivo ? tasas.efectivo : tasas.mercadoPago;
     const forma = v.id_pago ? formaPorPago.get(v.id_pago as string) ?? null : null;
     const real = efectivo ? undefined : reales.get(id);
-    const f = { mercaderia: 0, paraMarcas: 0, iva: 0, iibb: 0, cobro: 0, creditos: 0, retenciones: 0 };
-    const productos: FilaVentaDia["productos"] = [];
+    // Cada producto con lo suyo (sin redondear todavía).
+    const crudos: (Omit<ProductoVenta, keyof Desglose> & Omit<Desglose, "vendido" | "queda">)[] = [];
     let todoReal = !efectivo;
     for (const d of renglones.filter((x) => x.id_venta === id)) {
       const neto = netearRenglon(d.cantidad as number, d.subtotal as number, devueltos.get(d.id_detalle as string));
       if (neto.cantidad <= 0 && neto.subtotal <= 0) continue;
       const va = varPorId.get(d.id_variante as string);
       const marca = marcaPorId.get(d.id_marca as string);
-      productos.push({
+      const propia = !d.id_marca || esPropia(d.id_marca as string);
+      const p = {
+        idVariante: (d.id_variante as string) ?? "",
         nombre: `${va?.productos?.nombre ?? "Producto"}${va?.nombre && va.nombre !== "Único" ? ` — ${va.nombre}` : ""}`,
         marca: marca?.nombre ?? "",
+        propia,
         cantidad: neto.cantidad,
-        subtotal: r2(neto.subtotal),
-      });
-      if (d.id_marca && !esPropia(d.id_marca as string)) {
+        subtotal: neto.subtotal,
+        mercaderia: 0,
+        paraMarcas: 0,
+        iva: 0,
+        iibb: 0,
+        cobro: 0,
+        creditos: 0,
+        retenciones: 0,
+      };
+      crudos.push(p);
+      if (!propia) {
         const l = lineaConsig.get(d.id_detalle as string);
         if (!l) continue;
         // Lo que se va de la venta: lo que se le rinde a la marca (con lo del programa de profesionales).
-        f.paraMarcas += l.netoARendir + l.programaProfesionales;
-        f.iva += l.ivaComision;
-        f.cobro += l.feeMp;
-        f.creditos += l.impCreditos + l.impDebitos;
-        f.retenciones += l.sircreb;
+        p.paraMarcas = l.netoARendir + l.programaProfesionales;
+        p.iva = l.ivaComision;
+        p.cobro = l.feeMp;
+        p.creditos = l.impCreditos + l.impDebitos;
+        p.retenciones = l.sircreb;
         if (l.dato !== "REAL") todoReal = false;
         continue;
       }
       // Propia (como Rentabilidad).
       const bruto = neto.subtotal;
       const netoSinIva = reglas.iva ? bruto / (1 + tasas.ivaGeneral / 100) : bruto;
-      f.iva += bruto - netoSinIva;
-      f.iibb += reglas.iibb ? netoSinIva * (tasas.iibb / 100) : 0;
-      f.mercaderia += costoDelRenglon(d.costo_unitario, va?.productos?.costo_informado) * neto.cantidad;
+      p.iva = bruto - netoSinIva;
+      p.iibb = reglas.iibb ? netoSinIva * (tasas.iibb / 100) : 0;
+      p.mercaderia = costoDelRenglon(d.costo_unitario, va?.productos?.costo_informado) * neto.cantidad;
       if (real && real.pagoCliente > 0) {
         const parte = bruto / real.pagoCliente;
-        f.cobro += real.comision * parte;
+        p.cobro = real.comision * parte;
         // Nave no informa el impuesto a los créditos (lo cobra el banco): ese sigue estimado.
-        f.creditos += real.impCreditos != null ? real.impCreditos * parte : reglas.impCreditos ? bruto * (tasas.impCreditos / 100) : 0;
-        f.retenciones += real.retenciones * parte;
+        p.creditos = real.impCreditos != null ? real.impCreditos * parte : reglas.impCreditos ? bruto * (tasas.impCreditos / 100) : 0;
+        p.retenciones = real.retenciones * parte;
       } else {
         if (!efectivo) todoReal = false;
         const tasa = forma ? tasas.mpComisionPorFormaPago[forma] ?? 0 : 0;
-        f.cobro += entraPorCuenta(v.medio_pago as string) && reglas.comision ? bruto * ((tasa * (1 + tasas.ivaGeneral / 100)) / 100) : 0;
-        f.creditos += reglas.impCreditos ? bruto * (tasas.impCreditos / 100) : 0;
+        p.cobro = entraPorCuenta(v.medio_pago as string) && reglas.comision ? bruto * ((tasa * (1 + tasas.ivaGeneral / 100)) / 100) : 0;
+        p.creditos = reglas.impCreditos ? bruto * (tasas.impCreditos / 100) : 0;
       }
     }
     const vendido = r2(Math.max(Number(v.total ?? 0) - (devPorVenta.get(id) ?? 0), 0));
-    const redondeado = Object.fromEntries(Object.entries(f).map(([k, x]) => [k, r2(x)])) as typeof f;
-    const queda = r2(vendido - Object.values(redondeado).reduce((a, x) => a + x, 0));
+    const f = Object.fromEntries(CAMPOS.map((k) => [k, r2(crudos.reduce((a, p) => a + p[k], 0))])) as Record<(typeof CAMPOS)[number], number>;
+    const queda = r2(vendido - CAMPOS.reduce((a, k) => a + f[k], 0));
+
+    // Lo que la venta tuvo de menos (o de más) contra sus renglones, repartido por lo que vale cada uno.
+    const sumaRenglones = crudos.reduce((a, p) => a + p.subtotal, 0);
+    let vendidoRepartido = 0;
+    const productos: ProductoVenta[] = crudos.map((p, i) => {
+      const ultimo = i === crudos.length - 1;
+      const vend = ultimo ? r2(vendido - vendidoRepartido) : r2(sumaRenglones > 0 ? (vendido * p.subtotal) / sumaRenglones : 0);
+      vendidoRepartido += vend;
+      const redondo = Object.fromEntries(CAMPOS.map((k) => [k, r2(p[k])])) as Record<(typeof CAMPOS)[number], number>;
+      return {
+        ...p,
+        subtotal: r2(p.subtotal),
+        ...redondo,
+        vendido: vend,
+        queda: r2(vend - CAMPOS.reduce((a, k) => a + redondo[k], 0)),
+      };
+    });
+
     const cobrado = Number(v.total_cobrado ?? 0);
+    const cuando = fechaHoraArgentina(v.fecha);
     return {
       id,
-      numero: v.numero as number,
-      hora: fechaHoraArgentina(v.fecha as string).hora.slice(0, 5),
+      numero: v.numero,
+      dia: `${cuando.fecha.slice(8, 10)}/${cuando.fecha.slice(5, 7)}`,
+      hora: cuando.hora.slice(0, 5),
       donde: DONDE[v.canal as string] ?? "Caja",
       pago: etiquetaPago(v.medio_pago as string, forma),
+      medio: v.medio_pago ?? "",
       dato: efectivo ? "SIN_COSTO" : todoReal ? "REAL" : "ESTIMADO",
       vendido,
-      ...redondeado,
+      ...f,
       queda,
       productos,
       pagoCon: efectivo && cobrado > vendido ? cobrado : null,
     };
   });
 
-  const total = filas.reduce(
-    (a, x) => ({
-      vendido: r2(a.vendido + x.vendido),
-      mercaderia: r2(a.mercaderia + x.mercaderia),
-      paraMarcas: r2(a.paraMarcas + x.paraMarcas),
-      iva: r2(a.iva + x.iva),
-      iibb: r2(a.iibb + x.iibb),
-      cobro: r2(a.cobro + x.cobro),
-      creditos: r2(a.creditos + x.creditos),
-      retenciones: r2(a.retenciones + x.retenciones),
-      queda: r2(a.queda + x.queda),
-    }),
-    vacio
-  );
-  return { fecha, filas, total };
+  return { fecha, hasta: hastaDia, filas, total: sumarDesgloses(filas) };
 }
