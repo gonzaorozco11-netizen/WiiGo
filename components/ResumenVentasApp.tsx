@@ -141,7 +141,9 @@ export default function ResumenVentasApp() {
   const ventas = useMemo(() => {
     if (!datos) return [];
     const q = busqueda.trim().toLowerCase();
-    return datos.filas
+    // La más nueva arriba (Gonzalo, 1/12).
+    return [...datos.filas]
+      .reverse()
       .filter((f) => pago === "TODOS" || f.medio === pago)
       .map((f) => {
         const productos = f.productos.filter((p) => ver === "TODO" || (ver === "PROPIA" ? p.propia : !p.propia));
