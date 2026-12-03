@@ -121,9 +121,20 @@ export default function PedidoProveedorApp({
           </div>
         )}
       </div>
-      <p className="text-sm text-neutral-500 mt-0.5 mb-4">
+      <p className="text-sm text-neutral-500 mt-0.5 mb-3">
         Lo que llegó al mínimo, para llenarlo hasta el máximo. Sacá lo que no quieras pedir o cambiá la cantidad.
       </p>
+      {/* Pedido en blanco, elegido a mano (Gonzalo, 2/12). */}
+      <Link
+        href="/compras/pedir/nuevo"
+        className="mb-4 flex items-center justify-between gap-3 rounded-xl border-2 border-dashed border-sky-300 bg-white px-4 py-3 text-sm text-sky-900 hover:bg-sky-50"
+      >
+        <span>
+          <b>+ Armar un pedido nuevo</b>
+          <span className="block text-xs text-neutral-500">En blanco: elegís vos cada producto y cuánto, sin lo sugerido.</span>
+        </span>
+        <span className="font-semibold shrink-0">→</span>
+      </Link>
 
       {esperando.length > 0 && (
         <div className="mb-4 rounded-xl bg-sky-50 text-sky-900 px-4 py-3 text-sm">

@@ -30,22 +30,35 @@ export async function productosParaAgregar(idOrden: string): Promise<{ error: st
   const supabase = getSupabaseServerClient();
   const { data: orden } = await supabase.from("ordenes_compra_proveedor").select("id_proveedor").eq("id_orden", idOrden).maybeSingle();
   if (!orden) return { error: "Ese pedido no existe.", productos: [] };
+  return { error: null, productos: await listaDelProveedor(orden.id_proveedor as string) };
+}
+
+/** Pedido nuevo en blanco (2/12): todos los productos del proveedor, para elegir. */
+export async function productosDelProveedor(idProveedor: string): Promise<{ error: string | null; productos: ProductoParaAgregar[] }> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !(puedeVerPantalla(sesion, "compras-pedir") || puedeVerPantalla(sesion, "compras"))) {
+    return { error: "No tenés habilitado armar pedidos.", productos: [] };
+  }
+  return { error: null, productos: await listaDelProveedor(idProveedor) };
+}
+
+async function listaDelProveedor(idProveedor: string): Promise<ProductoParaAgregar[]> {
+  const supabase = getSupabaseServerClient();
   const { data } = await supabase
     .from("variantes_producto")
     .select("id_variante, nombre, estado, productos!inner(nombre, estado, id_proveedor_liquidacion)")
-    .eq("productos.id_proveedor_liquidacion", orden.id_proveedor as string)
+    .eq("productos.id_proveedor_liquidacion", idProveedor)
     .in("productos.estado", ["ACTIVO", ESTADO_GRANEL])
     .eq("estado", "ACTIVO")
     .range(0, 1999);
   type F = { id_variante: string; nombre: string | null; productos: { nombre: string; estado: string } };
-  const productos = ((data ?? []) as unknown as F[])
+  return ((data ?? []) as unknown as F[])
     .map((v) => ({
       idVariante: v.id_variante,
       nombre: `${v.productos.nombre}${v.nombre && v.nombre !== "Único" ? ` — ${v.nombre}` : ""}`,
       esGranel: v.productos.estado === ESTADO_GRANEL,
     }))
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  return { error: null, productos };
 }
 
 /**
