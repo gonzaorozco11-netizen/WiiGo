@@ -8,6 +8,7 @@ import { fechaHoraArgentina, minutosDeHora } from "@/lib/horarios";
 import { calcularPresentismoMes, obtenerNovedadesMes } from "@/app/(app)/rrhh/actions";
 import { armarTramos, horasDeTramos, minutoQueCuenta, quedoSinSalida, type MarcaDia, type Tramo } from "@/lib/tramos";
 import { EMISOR } from "@/lib/emisor";
+import { presentismoDesde, rigePresentismo } from "@/lib/presentismoDesde";
 
 // Asistencia: la grilla del mes, persona por día.
 //
@@ -121,6 +122,8 @@ export async function armarAsistenciaMes(periodoPedido?: string): Promise<Asiste
   if (personasRes.error) throw new Error(friendlyDbError(personasRes.error));
 
   const personas = personasRes.data ?? [];
+  // Antes del mes en que arranca el presentismo (3/12) se muestra que no rige.
+  const rigeElPresentismo = rigePresentismo(periodo, await presentismoDesde(supabase));
   const faltaSql = personas.length > 0 && !("horario_libre" in personas[0]);
   const usuarioPorPersona = new Map((usuariosRes.data ?? []).filter((u) => u.id_persona).map((u) => [u.id_persona as string, u]));
   const horarios = horariosRes.data ?? [];
@@ -271,6 +274,7 @@ export async function armarAsistenciaMes(periodoPedido?: string): Promise<Asiste
     let presentismoTexto: FilaAsistencia["presentismo"];
     if (horario.tipo === "SIN") presentismoTexto = { texto: "Sin definir", tono: "ojo" };
     else if (!cobraPresentismo) presentismoTexto = { texto: "No cobra", tono: "gris" };
+    else if (!rigeElPresentismo) presentismoTexto = { texto: "No rige este mes", tono: "gris" };
     else if (horario.tipo === "LIBRE") presentismoTexto = { texto: "Completo · libre", tono: "bien" };
     else {
       const r = presentismoPorPersona.get(idPersona)?.resultado ?? "COMPLETO";

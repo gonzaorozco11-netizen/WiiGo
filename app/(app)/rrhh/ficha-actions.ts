@@ -5,6 +5,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { friendlyDbError } from "@/lib/errors";
 import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos";
 import { fechaHoraArgentina } from "@/lib/horarios";
+import { presentismoDesde, rigePresentismo } from "@/lib/presentismoDesde";
 import {
   pagoPorHoraDelMes,
   calcularPresentismoMes,
@@ -201,7 +202,8 @@ export async function obtenerFichaPersona(idPersona: string): Promise<FichaPerso
     const base = valorHora > 0 ? (estimadoMes?.montoBase ?? 0) : ((usuario?.sueldo_base as number | null) ?? 0);
     const resultado = presentismoMes.find((x) => x.idPersona === idPersona)?.resultado ?? "COMPLETO";
     const factor = resultado === "COMPLETO" ? 1 : resultado === "PARCIAL" ? 0.5 : 0;
-    const presentismo = cobraPresentismo && parametros ? Math.round(base * (parametros.PRESENTISMO_PORCENTAJE_INCENTIVO / 100) * factor) : 0;
+    const rige = rigePresentismo(periodoActual, await presentismoDesde(supabase));
+    const presentismo = rige && cobraPresentismo && parametros ? Math.round(base * (parametros.PRESENTISMO_PORCENTAJE_INCENTIVO / 100) * factor) : 0;
     const adelantos = (adelantosRes.data ?? []).reduce((a, g) => a + ((g.monto as number) ?? 0), 0);
     if (base > 0) {
       pagos.unshift({ periodo: periodoActual, sueldo: base, presentismo, extras: 0, adelantos, neto: base + presentismo - adelantos, estado: "SIN_CERRAR" });

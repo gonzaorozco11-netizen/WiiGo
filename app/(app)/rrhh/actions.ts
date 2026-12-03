@@ -9,6 +9,7 @@ import { puedeCerrarseAguinaldo } from "@/lib/aguinaldo";
 import { devueltoParcialPorVenta, devueltoPorDetalle, netearRenglon } from "@/lib/devueltoPorDetalle";
 import { armarTramos, horasDeTramos, quedoSinSalida, type MarcaDia } from "@/lib/tramos";
 import { equipoDeHoy, type EquipoHoy } from "@/lib/equipoHoy";
+import { presentismoDesde, rigePresentismo } from "@/lib/presentismoDesde";
 
 async function requireAcceso() {
   const sesion = await obtenerSesionConPermisos();
@@ -1699,6 +1700,8 @@ export async function obtenerNovedadesMes(periodo: string, opciones?: { incluirS
   const { data: cierresExistentes } = await supabase.from("nomina_cierres").select("*").eq("periodo", periodo).in("id_persona", idsPersona);
   const cierrePorPersona = new Map((cierresExistentes ?? []).map((c) => [c.id_persona as string, c as CierreNomina]));
   const cobraPorUsuario = await cobraPresentismoPorUsuario(supabase, idsUsuario);
+  // Antes del mes en que arranca el presentismo, nadie lo cobra (3/12).
+  const rige = rigePresentismo(periodo, await presentismoDesde(supabase));
 
   const filas = await Promise.all(
     usuariosConSueldo.map(async (u) => {
@@ -1712,7 +1715,7 @@ export async function obtenerNovedadesMes(periodo: string, opciones?: { incluirS
       const montoBase = esPorHora ? (pagoPorHora?.montoBase ?? 0) : sueldoBase;
       const presentismoResultado = presentismoPorPersona.get(idPersona) ?? "COMPLETO";
       const factor = presentismoResultado === "COMPLETO" ? 1 : presentismoResultado === "PARCIAL" ? 0.5 : 0;
-      const cobraPresentismo = cobraPorUsuario.get(u.id_usuario as string) ?? true;
+      const cobraPresentismo = rige && (cobraPorUsuario.get(u.id_usuario as string) ?? true);
       return {
         idPersona,
         idUsuario: u.id_usuario as string,
@@ -1789,7 +1792,7 @@ export async function cerrarNomina(idPersona: string, idUsuario: string, periodo
     // quien cierra, cierre a cierre.
     // A quien no le corresponde presentismo no se le suma nunca, aunque el
     // tilde llegue marcado.
-    const cobra = (await cobraPresentismoPorUsuario(supabase, [idUsuario])).get(idUsuario) ?? true;
+    const cobra = rigePresentismo(periodo, await presentismoDesde(supabase)) && ((await cobraPresentismoPorUsuario(supabase, [idUsuario])).get(idUsuario) ?? true);
     const incluirIncentivo = cobra && formData.get("incluir_incentivo") === "on";
     const incentivoPresentismo = incluirIncentivo ? redondear2(montoBase * (params.PRESENTISMO_PORCENTAJE_INCENTIVO / 100) * factor) : 0;
 
