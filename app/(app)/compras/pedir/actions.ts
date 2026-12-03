@@ -48,6 +48,36 @@ export async function productosParaAgregar(idOrden: string): Promise<{ error: st
   return { error: null, productos: await listaDelProveedor(orden.id_proveedor as string) };
 }
 
+/**
+ * Cuántas unidades trae la caja de cada producto que el proveedor vende por caja
+ * (3/12: en Recepción, «10 = 1 estuche de 10»). Solo los que vienen por caja.
+ */
+export async function unidadesPorCaja(idsVariante: string[]): Promise<Record<string, number>> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || idsVariante.length === 0) return {};
+  const supabase = getSupabaseServerClient();
+  const { data: vars } = await supabase
+    .from("variantes_producto")
+    .select("id_variante, productos!inner(id_granel, estado)")
+    .in("id_variante", idsVariante.slice(0, 500));
+  const granelDe = new Map<string, string>();
+  for (const v of vars ?? []) {
+    const p = v.productos as unknown as { id_granel: string | null; estado: string };
+    if (p.id_granel && p.estado !== ESTADO_GRANEL) granelDe.set(v.id_variante as string, p.id_granel);
+  }
+  if (granelDe.size === 0) return {};
+  const { data: costos } = await supabase.from("costos_granel").select("id_granel, unidad, kg_bulto").in("id_granel", [...new Set(granelDe.values())]);
+  const porCaja = new Map(
+    (costos ?? []).filter((c) => c.unidad === "CAJA" && Number(c.kg_bulto) > 1).map((c) => [c.id_granel as string, Math.round(Number(c.kg_bulto))])
+  );
+  const salida: Record<string, number> = {};
+  for (const [idVariante, idGranel] of granelDe) {
+    const n = porCaja.get(idGranel);
+    if (n) salida[idVariante] = n;
+  }
+  return salida;
+}
+
 /** Pedido nuevo en blanco (2/12): todos los productos del proveedor, para elegir. */
 export async function productosDelProveedor(idProveedor: string): Promise<{ error: string | null; productos: ProductoParaAgregar[] }> {
   const sesion = await obtenerSesionConPantallas();

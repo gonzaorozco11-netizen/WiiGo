@@ -8,6 +8,7 @@ import { ESTADO_ESTILO_COMPRA } from "@/components/ProveedoresApp";
 import { estaAbierta, etiquetaEstado, RECIBIDA_PARCIAL } from "@/lib/estadosOrden";
 import { FotosRecepcion } from "@/components/RemitoRecepcion";
 import AgregarAlPedido from "@/components/AgregarAlPedido";
+import { unidadesPorCaja } from "@/app/(app)/compras/pedir/actions";
 import { kgAGramos, textoGramos } from "@/lib/gramos";
 
 // Recibir mercadería, una entrega por vez.
@@ -39,6 +40,27 @@ export default function RecepcionCompraModal({
 }) {
   // Lo que se escribió en kilos, tal cual, para no pisarle la coma a quien escribe.
   const [textoKg, setTextoKg] = useState<Record<string, string>>({});
+  // Lo que viene por caja (3/12): se cuenta en unidades, y al lado dice cuántas cajas son.
+  const [cajas, setCajas] = useState<Record<string, number>>({});
+  const idsDetalle = detalle.map((d) => d.id_variante).join(",");
+  useEffect(() => {
+    let vivo = true;
+    unidadesPorCaja(idsDetalle ? idsDetalle.split(",") : [])
+      .then((r) => {
+        if (vivo) setCajas(r);
+      })
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [idsDetalle]);
+  const enCajas = (idVariante: string, n: number) => {
+    const c = cajas[idVariante];
+    if (!c || n <= 0) return null;
+    const k = n / c;
+    const texto = Number.isInteger(k) ? String(k) : k.toLocaleString("es-AR", { maximumFractionDigits: 1 });
+    return `${texto} ${k === 1 ? "caja" : "cajas"} de ${c}`;
+  };
   const cant = (idVariante: string, n: number) => (enGramos.has(idVariante) ? textoGramos(n) : String(n));
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -201,8 +223,18 @@ export default function RecepcionCompraModal({
                       key={d.id_detalle}
                       className={`border-b border-neutral-100 last:border-0 ${yaCerrado && abierta ? "opacity-50" : ""}`}
                     >
-                      <td className="p-3 text-neutral-900">{nombrePorVariante.get(d.id_variante) ?? "—"}</td>
-                      <td className="p-3 text-right text-neutral-500 tabular-nums">{cant(d.id_variante, pedido)}</td>
+                      <td className="p-3 text-neutral-900">
+                        {nombrePorVariante.get(d.id_variante) ?? "—"}
+                        {cajas[d.id_variante] && (
+                          <span className="block text-xs text-amber-700 font-medium">
+                            Viene en caja de {cajas[d.id_variante]}: contá las unidades sueltas
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right text-neutral-500 tabular-nums">
+                        {cant(d.id_variante, pedido)}
+                        {enCajas(d.id_variante, pedido) && <span className="block text-[11px] text-neutral-400">= {enCajas(d.id_variante, pedido)}</span>}
+                      </td>
                       {esSegundaVuelta && (
                         <td className="p-3 text-right text-neutral-500 tabular-nums">{cant(d.id_variante, previo)}</td>
                       )}
@@ -255,6 +287,9 @@ export default function RecepcionCompraModal({
                                   : "border border-accent bg-white"
                               }`}
                             />
+                          )}
+                          {!yaCerrado && !enGramos.has(d.id_variante) && enCajas(d.id_variante, ahora) && (
+                            <span className="block text-[11px] text-accent mt-0.5">= {enCajas(d.id_variante, ahora)}</span>
                           )}
                         </td>
                       )}
