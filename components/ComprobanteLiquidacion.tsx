@@ -76,8 +76,9 @@ export default function ComprobanteLiquidacion({
 
   const ordenadas = [...lineas].sort((a, b) => (a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : a.numeroVenta - b.numeroVenta));
   const grupos = [
-    { titulo: "Ventas en efectivo", pie: "Se te entrega en efectivo", ls: ordenadas.filter((l) => l.medioPago === "EFECTIVO") },
-    { titulo: "Ventas por QR y posnet", pie: "Se te transfiere", ls: ordenadas.filter((l) => l.medioPago !== "EFECTIVO") },
+    // Antes de pagar, «a entregar / a transferir»; ya pagada, lo que se hizo (Gonzalo, 3/12).
+    { titulo: "Ventas en efectivo", pie: previa ? "A entregar en efectivo" : "Entregado en efectivo", ls: ordenadas.filter((l) => l.medioPago === "EFECTIVO") },
+    { titulo: "Ventas por QR y posnet", pie: previa ? "A transferir" : "Transferido", ls: ordenadas.filter((l) => l.medioPago !== "EFECTIVO") },
   ].filter((g) => g.ls.length > 0);
 
   const pasos: { texto: string; valor: number; signo: "+" | "-" }[] = [
@@ -209,11 +210,11 @@ export default function ComprobanteLiquidacion({
               <div className="grande">{plata(efectivo + transferencia)}</div>
             </div>
             <div className="linea">
-              <span>💵 En efectivo</span>
+              <span>💵 {previa ? "A entregar en efectivo" : "Entregado en efectivo"}</span>
               <span>{plata(efectivo)}</span>
             </div>
             <div className="linea">
-              <span>🏦 Por transferencia</span>
+              <span>🏦 {previa ? "A transferir" : "Transferido"}</span>
               <span>{plata(transferencia)}</span>
             </div>
             <div className="chico">
