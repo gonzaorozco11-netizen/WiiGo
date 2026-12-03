@@ -571,8 +571,8 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
     if (sinFirmar.n > 0) {
       seguimiento.push({
         color: "azul",
-        titulo: sinFirmar.n === 1 && sinFirmar.ultimo ? `Firmá tu recibo de ${sinFirmar.ultimo.toLowerCase()}` : `Firmá tus ${sinFirmar.n} recibos de sueldo`,
-        detalle: "Ya te pagaron: firmalo con el dedo y queda en tu legajo",
+        titulo: sinFirmar.n === 1 && sinFirmar.ultimo ? `Firmá tu sueldo de ${sinFirmar.ultimo.toLowerCase()}` : `Firmá tus ${sinFirmar.n} sueldos`,
+        detalle: "Revisá tus horas del mes y firmá con el dedo",
         valor: String(sinFirmar.n),
         href: "/mis-recibos",
       });

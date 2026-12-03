@@ -6,6 +6,8 @@ import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import { EMISOR } from "@/lib/emisor";
 import BotonImprimirRecibo from "@/components/BotonImprimirRecibo";
+import PlanillaTabla from "@/components/PlanillaTabla";
+import { planillaDeRecibo } from "@/app/(app)/rrhh/asistencia-actions";
 
 // Recibo para imprimir, firmar y volver a subir como comprobante del pago.
 //
@@ -54,6 +56,8 @@ export default async function ReciboPage({ params }: { params: Promise<{ idCierr
     if (!cierre || !usuario?.id_persona || usuario.id_persona !== cierre.id_persona) return <PantallaBloqueada />;
   }
   if (!cierre) notFound();
+  // La planilla del mes (si tiene horario fijo): va como anexo, firmada junto con el recibo.
+  const planilla = await planillaDeRecibo(idCierre).catch(() => null);
   const firma = (cierre.firma as string | null | undefined) ?? null;
   const firmadoEn = (cierre.firmado_en as string | null | undefined) ?? null;
 
@@ -235,9 +239,8 @@ export default async function ReciboPage({ params }: { params: Promise<{ idCierr
           </div>
 
           <p className="recibo-leyenda">
-            Recibí de {EMISOR.razonSocial} la suma indicada como pago de mis haberes correspondientes al período
-            {" "}{nombrePeriodo(cierre.periodo as string)}, en concepto de saldo y sin nada más que reclamar por dicho
-            período.
+            {planilla ? "Estoy de acuerdo con mis horas del período (planilla adjunta) y recibí" : "Recibí"} de {EMISOR.razonSocial} la suma indicada como pago de mis
+            haberes correspondientes al período {nombrePeriodo(cierre.periodo as string)}, en concepto de saldo y sin nada más que reclamar por dicho período.
           </p>
 
           {/* Firmado con el dedo (Mis recibos, o al pagar): la firma va sobre la línea. */}
@@ -256,6 +259,27 @@ export default async function ReciboPage({ params }: { params: Promise<{ idCierr
           </div>
         </div>
       ))}
+
+      {/* La planilla que revisó y firmó junto con el recibo (3/12). */}
+      {planilla && (
+        <div className="recibo-hoja">
+          <p className="recibo-copia">Anexo — planilla firmada junto con el recibo</p>
+          <p className="recibo-titulo" style={{ marginTop: 8 }}>
+            Planilla de asistencia · {nombrePeriodo(cierre.periodo as string)}
+          </p>
+          <p className="recibo-periodo">
+            {nombreCompleto} · {planilla.horario}
+          </p>
+          <div style={{ fontSize: 11 }}>
+            <PlanillaTabla p={planilla} conPresentismo={false} />
+          </div>
+          {firma && (
+            <p style={{ fontSize: 11, color: "#444", marginTop: 12 }}>
+              Firmada digitalmente por {nombreCompleto} el {formatearFecha(firmadoEn)}, junto con el recibo de este período.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

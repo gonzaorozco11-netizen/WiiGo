@@ -1410,7 +1410,7 @@ function ModalPagarNomina({ fila, onClose, onPagado }: { fila: NovedadNomina; on
           <div className="space-y-1.5">
             {(
               [
-                ["SU_USUARIO", "Le llega a su usuario", "Lo firma desde su celular, en Mis recibos"],
+                ["SU_USUARIO", "Le llega a su usuario", "En la tablet o su celular revisa su planilla del mes y firma con el dedo"],
                 ["ACA", "Firma acá, ahora", "Con el dedo, en esta pantalla"],
                 ["PAPEL", "En papel", "Imprimís el recibo, lo firma y lo subís"],
               ] as const

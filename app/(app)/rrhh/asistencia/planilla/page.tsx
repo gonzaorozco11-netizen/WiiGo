@@ -2,7 +2,8 @@ import Link from "next/link";
 import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import BotonImprimirRecibo from "@/components/BotonImprimirRecibo";
-import { armarPlanillasAsistencia, type DiaPlanilla, type MarcaPlanilla } from "@/app/(app)/rrhh/asistencia-actions";
+import { armarPlanillasAsistencia } from "@/app/(app)/rrhh/asistencia-actions";
+import PlanillaTabla from "@/components/PlanillaTabla";
 import type { ParamsRrhh } from "../../pantalla";
 
 // Planilla de asistencia del mes para imprimir o guardar en PDF: una hoja por
@@ -10,36 +11,8 @@ import type { ParamsRrhh } from "../../pantalla";
 // ?mes=AAAA-MM y ?persona=<id> (sin persona, salen todas juntas).
 export const dynamic = "force-dynamic";
 
-const DIA = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
-
 const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
 const horas = (n: number) => n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
-
-function Marca({ m }: { m: MarcaPlanilla | null }) {
-  if (!m) return <span className="pl-vacio">—</span>;
-  return (
-    <span className="pl-marca">
-      <span className="pl-hora">{m.hora}</span>
-      {m.firma ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={m.firma} alt="Firma" className="pl-firma" />
-      ) : (
-        <span className="pl-sinfirma">{m.manual ? "adm." : "sin firma"}</span>
-      )}
-    </span>
-  );
-}
-
-const CLASE_FILA: Partial<Record<DiaPlanilla["tipo"], string>> = {
-  no_trabaja: "pl-gris",
-  futuro: "pl-gris",
-  antes_ingreso: "pl-gris",
-  feriado: "pl-gris",
-  lic: "pl-lic",
-  tarde: "pl-tarde",
-  falta: "pl-falta",
-  sin_salida: "pl-falta",
-};
 
 export default async function PlanillaAsistenciaPage({ searchParams }: { searchParams: ParamsRrhh }) {
   const sesion = await obtenerSesionConPermisos();
@@ -167,63 +140,7 @@ export default async function PlanillaAsistenciaPage({ searchParams }: { searchP
             </div>
           </div>
 
-          <table className="pl-tabla">
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th>Día</th>
-                <th>Entrada y firma</th>
-                <th>Salida y firma</th>
-                <th className="pl-der">Horas</th>
-                <th>Observaciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {p.filas.map((f) => {
-                // Lo que todavía no pasó (o pasó antes de que entrara) va sin casilleros.
-                const enBlanco = f.tipo === "futuro" || f.tipo === "antes_ingreso";
-                return (
-                  <tr key={f.fecha} className={CLASE_FILA[f.tipo] ?? ""}>
-                    <td className="pl-num">{f.fecha.slice(8, 10)}/{f.fecha.slice(5, 7)}</td>
-                    <td>{DIA[f.diaSemana]}</td>
-                    <td>
-                      {enBlanco ? "" : f.tramos.length === 0 ? <Marca m={null} /> : f.tramos.map((t, i) => <div key={i}><Marca m={t.entrada} /></div>)}
-                    </td>
-                    <td>
-                      {enBlanco ? "" : f.tramos.length === 0 ? <Marca m={null} /> : f.tramos.map((t, i) => <div key={i}><Marca m={t.salida} /></div>)}
-                    </td>
-                    <td className="pl-der pl-num">{f.horas !== null ? horas(f.horas) : enBlanco ? "" : "—"}</td>
-                    <td className="pl-obs">{f.obs}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          <div className="pl-totales">
-            <div>
-              <span>Horas del mes</span>
-              <b>{horas(p.totales.horas)} h</b>
-            </div>
-            <div>
-              <span>Días trabajados</span>
-              <b>
-                {p.totales.diasTrabajados} de {p.totales.diasEsperados}
-              </b>
-            </div>
-            <div>
-              <span>Llegadas tarde</span>
-              <b>{p.totales.tardanzas}</b>
-            </div>
-            <div>
-              <span>Faltas</span>
-              <b>{p.totales.faltas}</b>
-            </div>
-            <div>
-              <span>Presentismo</span>
-              <b>{p.presentismo}</b>
-            </div>
-          </div>
+          <PlanillaTabla p={p} />
 
           {p.ganado ? (
             <div className="pl-ganado">

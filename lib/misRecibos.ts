@@ -15,6 +15,11 @@ export type MiRecibo = {
   fechaPago: string | null;
   firmado: boolean;
   firmadoEn: string | null;
+  /** La cuenta del recibo (3/12: se muestra al firmar). */
+  base: number;
+  presentismo: number;
+  extras: number;
+  adelantos: number;
 };
 
 export function etiquetaPeriodo(periodo: string) {
@@ -33,11 +38,12 @@ export async function recibosDePersona(supabase: SupabaseClient, idPersona: stri
       .eq("es_estimado", false)
       .order("periodo", { ascending: false });
   let faltaSql = false;
-  let res = await traer("id_cierre, periodo, neto_a_pagar, fecha_pago, firma, firmado_en");
+  const cuenta = "sueldo_base, incentivo_presentismo, horas_extra_monto, premios_monto, adelantos";
+  let res = await traer(`id_cierre, periodo, neto_a_pagar, fecha_pago, ${cuenta}, firma, firmado_en`);
   if (res.error) {
     // Sin sql/pagos-equipo.sql no hay columna de firma: se listan igual.
     faltaSql = true;
-    res = await traer("id_cierre, periodo, neto_a_pagar, fecha_pago");
+    res = await traer(`id_cierre, periodo, neto_a_pagar, fecha_pago, ${cuenta}`);
   }
   const recibos = ((res.data ?? []) as unknown as Record<string, unknown>[]).map((c) => ({
     idCierre: c.id_cierre as string,
@@ -47,6 +53,10 @@ export async function recibosDePersona(supabase: SupabaseClient, idPersona: stri
     fechaPago: (c.fecha_pago as string | null) ?? null,
     firmado: Boolean(c.firma),
     firmadoEn: (c.firmado_en as string | null) ?? null,
+    base: Number(c.sueldo_base ?? 0),
+    presentismo: Number(c.incentivo_presentismo ?? 0),
+    extras: Number(c.horas_extra_monto ?? 0) + Number(c.premios_monto ?? 0),
+    adelantos: Number(c.adelantos ?? 0),
   }));
   return { recibos, faltaSql };
 }

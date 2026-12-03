@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { getSupabaseServerClient } from "@/lib/supabase";
+import { SESSION_COOKIE, readSessionToken } from "@/lib/session";
 import { friendlyDbError } from "@/lib/errors";
 import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos";
 import { fechaHoraArgentina, minutosDeHora } from "@/lib/horarios";
@@ -442,7 +444,32 @@ function textoDiasLargo(dias: number[] | null) {
 export async function armarPlanillasAsistencia(periodoPedido: string, idPersona?: string): Promise<PlanillasMes> {
   const permisoError = await requireAcceso();
   if (permisoError) throw new Error(permisoError);
+  return construirPlanillas(periodoPedido, idPersona, true);
+}
 
+/**
+ * La planilla del mes de un recibo de sueldo (Gonzalo, 3/12): la misma que ve
+ * administración, para que cada uno la revise y la firme al cobrar en su
+ * usuario. La pide quien maneja sueldos o el dueño del recibo; sin la cuenta
+ * de lo ganado (esa sale del recibo).
+ */
+export async function planillaDeRecibo(idCierre: string): Promise<PlanillaPersona | null> {
+  const supabase = getSupabaseServerClient();
+  const { data: cierre } = await supabase.from("nomina_cierres").select("id_persona, periodo").eq("id_cierre", idCierre).maybeSingle();
+  if (!cierre) return null;
+  if (await requireAcceso()) {
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    const propia = await readSessionToken(token, process.env.AUTH_SECRET ?? "");
+    const { data: usuario } = propia ? await supabase.from("usuarios").select("id_persona").eq("id_usuario", propia.sub).maybeSingle() : { data: null };
+    if (!usuario?.id_persona || usuario.id_persona !== cierre.id_persona) return null;
+  }
+  const datos = await construirPlanillas(cierre.periodo as string, cierre.id_persona as string, false);
+  return datos.planillas[0] ?? null;
+}
+
+// Sin control de permisos: no se exporta (en un archivo «use server» lo
+// exportado se puede llamar desde afuera). Lo usan las dos de arriba.
+async function construirPlanillas(periodoPedido: string, idPersona: string | undefined, conGanado: boolean): Promise<PlanillasMes> {
   const supabase = getSupabaseServerClient();
   const ahora = fechaHoraArgentina();
   const periodoActual = ahora.fecha.slice(0, 7);
@@ -503,7 +530,7 @@ export async function armarPlanillasAsistencia(periodoPedido: string, idPersona?
     supabase.from("feriados").select("fecha, nombre").gte("fecha", desde).lte("fecha", hasta),
     supabase.from("persona_puestos").select("id_persona, id_puesto, es_principal").in("id_persona", ids),
     supabase.from("puestos").select("id_puesto, nombre"),
-    hoyDia === 0 ? Promise.resolve([]) : obtenerNovedadesMes(periodo),
+    hoyDia === 0 || !conGanado ? Promise.resolve([]) : obtenerNovedadesMes(periodo),
   ]);
   let fichajes = fichajesConFirma;
   let faltaSqlFirma = false;
