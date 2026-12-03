@@ -51,6 +51,22 @@ function corteSugerido() {
   return ahora.toISOString().slice(0, 10);
 }
 
+// Por mes (Gonzalo, 3/12: «que sea por mes» en vez de «corte cobrado hasta el»).
+// Cada mes cerrado corta su último día; el que corre, hoy.
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function nombreDelMes(corte: string) {
+  const m = MESES[Number(corte.slice(5, 7)) - 1] ?? "";
+  return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${corte.slice(0, 4)}`;
+}
+function opcionesDeMes() {
+  const ahora = new Date(Date.now() - 3 * 3600 * 1000); // Argentina
+  const hoy = ahora.toISOString().slice(0, 10);
+  return Array.from({ length: 12 }, (_, i) => {
+    const corte = i === 0 ? hoy : new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth() - i + 1, 0)).toISOString().slice(0, 10);
+    return { corte, texto: i === 0 ? `${nombreDelMes(corte)} (hasta hoy)` : nombreDelMes(corte) };
+  });
+}
+
 const fechaCorta = (dia: string | null | undefined) => (dia ? dia.slice(8, 10) + "/" + dia.slice(5, 7) : "—");
 
 type Resultado = {
@@ -149,7 +165,7 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
     <div>
       <h1 className="text-lg font-semibold text-neutral-900 mb-1">Liquidaciones</h1>
       <p className="text-sm text-neutral-500 mb-4">
-        Se liquida lo vendido cuya plata ya entró al corte. Lo que está en camino (crédito, QR sin liberar) pasa solo a la próxima.
+        Se liquida por mes lo vendido cuya plata ya entró. Lo que está en camino (crédito, QR sin liberar) pasa solo al mes siguiente.
       </p>
 
       <div className="flex flex-wrap gap-2 items-end mb-5">
@@ -168,16 +184,24 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium text-neutral-500 mb-1">Corte (cobrado hasta)</label>
-          <input
-            type="date"
+          <label htmlFor="liq-mes" className="block text-xs font-medium text-neutral-500 mb-1">
+            Mes
+          </label>
+          <select
+            id="liq-mes"
             value={corte}
             onChange={(e) => {
               setCorte(e.target.value);
               setResultado(null);
             }}
-            className="border border-neutral-300 rounded-lg px-3 py-2 text-sm"
-          />
+            className="border border-neutral-300 rounded-lg px-3 py-2 text-sm bg-white"
+          >
+            {opcionesDeMes().map((o) => (
+              <option key={o.corte} value={o.corte}>
+                {o.texto}
+              </option>
+            ))}
+          </select>
         </div>
         <button
           onClick={handleCalcular}
@@ -254,7 +278,7 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
             <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide">Ya cobrado · se liquida</p>
             <p className="text-2xl font-extrabold text-neutral-900 tabular-nums">${formatearMonto(resultado.resumen.ventaBruta)}</p>
             <p className="text-xs text-neutral-500 mt-0.5">
-              Neto a la marca <b className="text-neutral-800">${formatearMonto(resultado.resumen.netoARendir)}</b> · cobrado hasta el {formatearFecha(resultado.corte)}
+              Neto a la marca <b className="text-neutral-800">${formatearMonto(resultado.resumen.netoARendir)}</b> · {nombreDelMes(resultado.corte)}
             </p>
           </div>
           <div className="bg-white border border-neutral-200 border-l-4 border-l-amber-500 rounded-xl p-4">
@@ -269,7 +293,7 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
         <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
           {resultado.lineas.length === 0 ? (
             <p className="text-sm text-neutral-400 text-center py-12">
-              No hay nada cobrado para liquidarle a {resultado.marca} al {formatearFecha(resultado.corte)}.
+              No hay nada cobrado para liquidarle a {resultado.marca} en {nombreDelMes(resultado.corte)}.
             </p>
           ) : (
             <>
@@ -411,6 +435,20 @@ export default function LiquidacionesApp({ marcas }: { marcas: Marca[] }) {
                     <p className="text-xs text-neutral-400 mt-1">Ventas por Mercado Pago u otro medio bancario — con todas las deducciones.</p>
                   </div>
                 </div>
+
+                {/* El PDF para la marca antes de pagarle (3/12): la misma cuenta, sin cerrar nada. */}
+                <a
+                  href={`/liquidaciones/previa?marca=${idMarca}&corte=${resultado.corte}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-neutral-300 bg-white px-4 py-3 text-sm hover:bg-neutral-50"
+                >
+                  <span>
+                    <b className="text-neutral-900">📄 PDF para mandarle a {resultado.marca}</b>
+                    <span className="block text-xs text-neutral-500">La liquidación de {nombreDelMes(resultado.corte)} con el detalle de cada producto, para que la revise. No cierra nada.</span>
+                  </span>
+                  <span className="font-semibold text-accent shrink-0">Abrir →</span>
+                </a>
 
                 {/* «Lo pagué» (1/12): cuánto se le dio en efectivo y cuánto por transferencia. */}
                 <div className="bg-white border border-neutral-200 rounded-xl p-4 mb-3">

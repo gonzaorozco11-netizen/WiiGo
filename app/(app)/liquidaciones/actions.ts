@@ -661,7 +661,9 @@ export async function marcarComoLiquidada(
     if (Math.abs(efectivo + transferencia - resumen.netoARendir) > 1) {
       return { error: `Efectivo + transferencia tiene que dar $${resumen.netoARendir.toLocaleString("es-AR")} (lo que se le liquida).` };
     }
-    const desde = fresco.lineas.reduce((min, l) => (l.fecha < min ? l.fecha : min), fresco.lineas[0].fecha).slice(0, 10);
+    // El día de Argentina de la primera venta (una de las 21 h ya es el día siguiente en UTC).
+    const primera = fresco.lineas.reduce((min, l) => (l.fecha < min ? l.fecha : min), fresco.lineas[0].fecha);
+    const desde = new Date(new Date(primera).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
     const hasta = corte;
 
     const programa = resumen.programaProfesionales ?? 0;
