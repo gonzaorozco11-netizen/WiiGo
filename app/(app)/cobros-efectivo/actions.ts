@@ -291,6 +291,7 @@ export async function confirmarCobro(
     idCodigo: venta.id_codigo_profesional,
     idCliente: venta.id_cliente,
     compradorEsProfesional: false,
+    idVentaActual: idVenta,
   });
   if (!referido.error && referido.idCodigo && referido.idProfesional) {
     const resultado = await calcularBeneficioReferido(

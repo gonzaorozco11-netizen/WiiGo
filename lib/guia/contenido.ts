@@ -351,9 +351,10 @@ export const GUIAS: Guia[] = [
     nueva: "2026-11-02",
     puntos: [
       "<b>Quién participa:</b> cada marca decide si entra y qué % da. Hoy participan {marcasPrograma}, con {pctCliente} para el paciente y {pctProfesional} para la profesional. Las que no participan no dan descuento ni suman saldo.",
-      "<b>El paciente:</b> en su <b>primera compra</b> tiene el descuento, solo en productos de las marcas que participan, y en esa compra <b>no suma puntos</b> del WiiGo Club. Después es un cliente WiiGo común: paga el precio normal y suma puntos. Tiene que estar registrado con DNI.",
+      "<b>El paciente:</b> en su <b>primera compra en WiiGo</b> tiene el descuento, solo en productos de las marcas que participan, <b>hasta $5.000</b>, y en esa compra <b>no suma puntos</b> del WiiGo Club. Es <b>una sola vez por persona</b>: aunque después diga el código de otra profesional, no tiene otro. Después es un cliente WiiGo común: paga el precio normal y suma puntos. Tiene que estar registrado con DNI.",
+      "<b>El código es para clientes nuevos:</b> si alguien que ya compró en WiiGo dice un código en la caja o el tótem, no se acepta (sacás el código y cobrás normal). Así un cliente de siempre no se vuelve paciente por un código que vio en redes.",
       "<b>La profesional:</b> suma su % de <b>todo lo que compre su paciente durante {meses} meses</b>, aunque no diga el código: la caja lo reconoce por el DNI.",
-      "<b>Cómo se registra un paciente:</b> con un pedido armado por ella, con «Sumar paciente» desde su espacio, o cuando dice el código en la caja. Si otra profesional lo registra, pasa a la nueva.",
+      "<b>Cómo se registra un paciente:</b> con un pedido armado por ella, con «Sumar paciente» desde su espacio, o cuando un cliente nuevo dice el código en la caja. Si atiende a alguien que ya era cliente, lo suma ella desde su espacio: suma su %, pero el paciente no tiene descuento. Si otra profesional lo registra, pasa a la nueva.",
       "<b>Su saldo:</b> en pesos y separado por marca. Lo usa en la caja con su DNI y su PIN, o con un «Pedido para mí». Puede usar una parte y guardar el resto.",
       "<b>Quién paga:</b> cada marca, en su liquidación (columna Prog. profesionales). Cuando la profesional canjea su saldo, esa plata ya la puso la marca: no se cobra dos veces. En WiiGo Dietética la marca es WiiGo.",
       "<b>Lo que no puede:</b> usar su propio código ni el de otra en sus compras, y en sus compras no suma puntos del club.",
@@ -1165,7 +1166,8 @@ export const GUIAS: Guia[] = [
     nueva: "2026-11-02",
     puntos: [
       `<b>Tu código:</b> tus pacientes lo dicen en la caja de WiiGo junto con su DNI. También quedan registrados si ${conPedidos("les armás un pedido o ")}los sumás desde «Sumar paciente».`,
-      "<b>Tu paciente:</b> en su <b>primera compra</b> tiene un descuento en los productos de las marcas que participan (hoy {marcasPrograma}, con {pctCliente}); esa compra no suma puntos del WiiGo Club. Después es un cliente WiiGo común y suma puntos en cada compra.",
+      "<b>Tu paciente:</b> en su <b>primera compra en WiiGo</b> tiene un descuento en los productos de las marcas que participan (hoy {marcasPrograma}, con {pctCliente}), hasta $5.000; esa compra no suma puntos del WiiGo Club. Después es un cliente WiiGo común y suma puntos en cada compra.",
+      "<b>Tu código es para clientes nuevos:</b> si alguien que ya compraba en WiiGo dice tu código en la caja, no se acepta. Si de verdad es tu paciente, sumalo desde «Sumar paciente»: vos sumás tu %, pero él no tiene descuento (ya no es su primera compra).",
       "<b>Vos:</b> sumás el % de cada marca (hoy {pctProfesional}) de <b>todo lo que compre tu paciente durante {meses} meses</b>, aunque no diga tu código: la caja lo reconoce por el DNI.",
       "<b>Si otra profesional lo registra</b>, pasa a ser paciente de ella.",
       "<b>Tu saldo:</b> está en pesos y <b>separado por marca</b>: lo que sumaste con una marca lo usás en productos de esa marca. Lo ves en Mi saldo.",

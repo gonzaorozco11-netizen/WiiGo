@@ -61,6 +61,38 @@ async function configVigente(supabase: SupabaseClient, idMarca: string, fecha: s
   return data;
 }
 
+// ===================== BIENVENIDA DEL PACIENTE (Gonzalo, 2026-12-03) =====================
+//
+// - Una sola bienvenida por persona en toda la vida de WiiGo: es la primera
+//   compra con su DNI. Si ya compró antes (con cualquier código o sin código),
+//   no hay otra, aunque diga el código de otra profesional.
+// - El código dicho en la caja o el tótem solo vale para clientes NUEVOS (que
+//   nunca compraron con su DNI). Un cliente de siempre no se vuelve paciente por
+//   un código que vio en Instagram; si de verdad lo atiende una nutri, ella lo
+//   suma desde su espacio («Sumar paciente») y suma su %, pero sin descuento.
+// - La bienvenida tiene tope en pesos (configuracion PROFESIONAL_TOPE_BIENVENIDA,
+//   $5.000 al empezar): pasado el tope, el descuento se reparte entre los
+//   renglones en la misma proporción.
+
+export const PARAM_TOPE_BIENVENIDA = "PROFESIONAL_TOPE_BIENVENIDA";
+export const TOPE_BIENVENIDA_DEFECTO = 5000;
+
+async function topeBienvenida(supabase: SupabaseClient): Promise<number> {
+  const { data } = await supabase.from("configuracion").select("valor").eq("parametro", PARAM_TOPE_BIENVENIDA).maybeSingle();
+  const n = Number(data?.valor);
+  // 0 o vacío = sin tope cargado: se usa el de siempre.
+  return Number.isFinite(n) && n > 0 ? n : TOPE_BIENVENIDA_DEFECTO;
+}
+
+/** Si el cliente ya tiene alguna compra pagada en WiiGo (sin contar la que se está cobrando). */
+export async function clienteYaCompro(supabase: SupabaseClient, idCliente: string | null, idVentaActual?: string | null): Promise<boolean> {
+  if (!idCliente) return false;
+  let q = supabase.from("ventas").select("id_venta").eq("id_cliente", idCliente).eq("estado", "PAGADA").limit(1);
+  if (idVentaActual) q = q.neq("id_venta", idVentaActual);
+  const { data } = await q;
+  return (data?.length ?? 0) > 0;
+}
+
 // Se llama ANTES de crear la venta, para saber si hay que restarle un
 // descuento al total (tipo_beneficio_cliente = DESCUENTO).
 //
@@ -108,9 +140,31 @@ export async function calcularBeneficioReferido(
       recompensaProfesional,
     });
 
-    if (config.tipo_beneficio_cliente === "DESCUENTO") descuentoTotal += beneficioCliente;
-    else puntosExtraMonto += beneficioCliente;
     recompensaProfesionalTotal += recompensaProfesional;
+  }
+
+  // Tope de la bienvenida: si el beneficio pasa el tope, cada renglón baja en
+  // la misma proporción (y lo que sobra del redondeo va a los primeros), así la
+  // liquidación de cada marca descuenta solo su parte.
+  const beneficioTotal = lineas.reduce((s, l) => s + l.beneficioCliente, 0);
+  if (beneficioTotal > 0) {
+    const tope = await topeBienvenida(supabase);
+    if (beneficioTotal > tope) {
+      const factor = tope / beneficioTotal;
+      let repartido = 0;
+      for (const l of lineas) {
+        l.beneficioCliente = Math.floor(l.beneficioCliente * factor);
+        repartido += l.beneficioCliente;
+      }
+      for (const l of lineas) {
+        if (repartido >= tope) break;
+        if (l.porcentajeCliente > 0) { l.beneficioCliente += 1; repartido += 1; }
+      }
+    }
+  }
+  for (const l of lineas) {
+    if (l.tipoBeneficioCliente === "DESCUENTO") descuentoTotal += l.beneficioCliente;
+    else puntosExtraMonto += l.beneficioCliente;
   }
 
   return { lineas, descuentoTotal, puntosExtraMonto, recompensaProfesionalTotal };
@@ -269,11 +323,16 @@ export async function resolverReferidoVenta(
     /** Para explicar bien qué falta si el código no se puede usar sin cliente. */
     dni?: string;
     donde?: "caja" | "totem";
+    /** Al confirmar un cobro que ya existe: esa venta no cuenta como «compra anterior». */
+    idVentaActual?: string | null;
   }
 ): Promise<ReferidoVenta> {
   if (p.compradorEsProfesional) return SIN_REFERIDO;
 
-  const vinculo = await vinculoActivo(supabase, p.idCliente);
+  const [vinculo, yaCompro] = await Promise.all([
+    vinculoActivo(supabase, p.idCliente),
+    clienteYaCompro(supabase, p.idCliente, p.idVentaActual),
+  ]);
 
   // Nadie dijo el código, o dijo el de la profesional de la que ya es
   // paciente (la caja lo pone sola): suma para ella como su paciente. No es un
@@ -291,7 +350,8 @@ export async function resolverReferidoVenta(
       idCodigo: suyo.id_codigo as string,
       usosActuales: Number(suyo.usos ?? 0),
       contarUso: false,
-      conBeneficioCliente: !v.bienvenidaUsada,
+      // Una sola bienvenida por persona: solo si es su primera compra en WiiGo.
+      conBeneficioCliente: !v.bienvenidaUsada && !yaCompro,
       idVinculo: v.idVinculo,
       crearVinculo: false,
     };
@@ -341,8 +401,16 @@ export async function resolverReferidoVenta(
             : "Para usar el código de una profesional hace falta el DNI del cliente: así queda como su paciente.";
       return { ...SIN_REFERIDO, error };
     }
-    // Dijo el código de una profesional de la que todavía no es paciente (si
-    // era de otra, pasa a esta): primera compra con ella, tiene su beneficio.
+    // El código es solo para clientes nuevos (Gonzalo, 2026-12-03).
+    if (yaCompro) {
+      const error =
+        p.donde === "totem"
+          ? "El código de una profesional es para tu primera compra en WiiGo, y vos ya compraste antes. Sacalo y seguí con tu compra."
+          : "Este cliente ya compró antes en WiiGo: el código de una profesional es solo para clientes nuevos. Sacá el código y cobrá normal. Si es paciente de ella, ella lo suma desde su espacio.";
+      return { ...SIN_REFERIDO, error };
+    }
+    // Cliente nuevo que dijo el código de una profesional de la que todavía no
+    // es paciente: es su primera compra en WiiGo, tiene su bienvenida.
     return {
       error: null,
       idProfesional: codigo.idProfesional,

@@ -16,6 +16,7 @@ import {
   registrarReferido,
   puntosExtraPorMonto,
   enlazarDetalleVenta,
+  clienteYaCompro,
 } from "@/lib/referidosProfesionales";
 import { vinculoActivo, permisoCompras, cambiarPermisoCompras } from "@/lib/pacientesProfesional";
 import { buscarProfesionalPorDni, verificarPinProfesional, calcularDescuentoCanje, registrarCanje, esProfesionalActivo } from "@/lib/canjesProfesionales";
@@ -87,17 +88,19 @@ export async function buscarClientePorDni(dni: string): Promise<{
   let profesional = null;
   const vinculo = await vinculoActivo(supabase, data.id_cliente as string);
   if (vinculo && vinculo !== "sin-tabla") {
-    const [{ data: p }, { data: c }, comparte] = await Promise.all([
+    const [{ data: p }, { data: c }, comparte, yaCompro] = await Promise.all([
       supabase.from("profesionales").select("nombre, apellido, estado").eq("id_profesional", vinculo.idProfesional).maybeSingle(),
       supabase.from("codigos_profesionales").select("codigo").eq("id_profesional", vinculo.idProfesional).eq("estado", "ACTIVO").limit(1),
       permisoCompras(supabase, vinculo.idVinculo),
+      clienteYaCompro(supabase, data.id_cliente as string),
     ]);
     if (p && p.estado === "ACTIVO") {
       profesional = {
         nombre: [p.nombre, p.apellido].filter(Boolean).join(" "),
         codigo: (c?.[0]?.codigo as string | undefined) ?? null,
         hasta: vinculo.hasta,
-        conBienvenida: !vinculo.bienvenidaUsada,
+        // Una sola bienvenida por persona: solo en su primera compra en WiiGo.
+        conBienvenida: !vinculo.bienvenidaUsada && !yaCompro,
         comparteCompras: comparte,
       };
     }

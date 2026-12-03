@@ -12,6 +12,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 //   lo reconoce por el DNI.
 // - Se registra de tres formas: cuando ella le arma un pedido, desde "Sumar
 //   paciente" en su espacio, o en la caja si dice el código y da su DNI.
+// - Desde 2026-12-03 (ver lib/referidosProfesionales.ts): la bienvenida es una
+//   sola por persona (su primera compra en WiiGo), con tope en pesos, y el
+//   código en la caja o el tótem solo vale para clientes nuevos.
 // - Si otra profesional lo registra, pasa a la nueva. Nunca suman dos a la vez.
 // - Si la misma profesional lo vuelve a registrar (un pedido nuevo), los
 //   meses vuelven a contar desde ese día.
