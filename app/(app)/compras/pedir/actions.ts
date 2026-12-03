@@ -21,7 +21,22 @@ type Linea = { idVariante: string; cantidad: number };
    que pediste») o al recibirlo («+ Llegó algo que no estaba en el pedido»). Es el
    mismo renglón de siempre, así Recepción, el costo del día y la liquidación andan igual. */
 
-export type ProductoParaAgregar = { idVariante: string; nombre: string; esGranel: boolean };
+/**
+ * Lo que se le puede pedir al proveedor, en su unidad (Gonzalo, 3/12: «lo que le
+ * pido a Alifrut con sus unidades, 1 kg o la bolsa cerrada»): el granel (por kilo
+ * o por bolsa cerrada) y lo envasado que se compra así (por unidad o por caja).
+ * Las bolsitas de WiiGo no van: se arman con el granel (`para` dice cuáles).
+ */
+export type ProductoParaAgregar = {
+  idVariante: string;
+  nombre: string;
+  esGranel: boolean;
+  /** KG: por kilo · BULTO: bolsa cerrada de `paso` gramos · CAJA: caja de `paso` unidades · UNIDAD. */
+  unidad: "KG" | "BULTO" | "CAJA" | "UNIDAD";
+  paso: number;
+  /** Las bolsitas de WiiGo que salen de este granel (para encontrarlo buscando «maní con sal 250 g»). */
+  para: string[];
+};
 
 /** Los productos del proveedor del pedido, para elegir qué sumar. */
 export async function productosParaAgregar(idOrden: string): Promise<{ error: string | null; productos: ProductoParaAgregar[] }> {
@@ -46,18 +61,61 @@ async function listaDelProveedor(idProveedor: string): Promise<ProductoParaAgreg
   const supabase = getSupabaseServerClient();
   const { data } = await supabase
     .from("variantes_producto")
-    .select("id_variante, nombre, estado, productos!inner(nombre, estado, id_proveedor_liquidacion)")
+    .select("id_variante, nombre, estado, productos!inner(nombre, estado, id_proveedor_liquidacion, id_granel, id_envase, peso_neto_g)")
     .eq("productos.id_proveedor_liquidacion", idProveedor)
     .in("productos.estado", ["ACTIVO", ESTADO_GRANEL])
     .eq("estado", "ACTIVO")
     .range(0, 1999);
-  type F = { id_variante: string; nombre: string | null; productos: { nombre: string; estado: string } };
-  return ((data ?? []) as unknown as F[])
-    .map((v) => ({
-      idVariante: v.id_variante,
-      nombre: `${v.productos.nombre}${v.nombre && v.nombre !== "Único" ? ` — ${v.nombre}` : ""}`,
-      esGranel: v.productos.estado === ESTADO_GRANEL,
-    }))
+  type F = {
+    id_variante: string;
+    nombre: string | null;
+    productos: { nombre: string; estado: string; id_granel: string | null; id_envase: string | null; peso_neto_g: number | null };
+  };
+  const filas = (data ?? []) as unknown as F[];
+  const nombreDe = (v: F) => `${v.productos.nombre}${v.nombre && v.nombre !== "Único" ? ` — ${v.nombre}` : ""}`;
+  // Bolsita de WiiGo: se embolsa en el local con el granel; no se le pide al proveedor.
+  const esBolsita = (v: F) => v.productos.estado === "ACTIVO" && Boolean(v.productos.id_envase) && Boolean(v.productos.id_granel) && Number(v.productos.peso_neto_g ?? 0) > 0;
+
+  // Cómo lo vende el proveedor (costos_granel) y cómo lo llama (su catálogo).
+  const idsGranel = [...new Set(filas.map((v) => v.productos.id_granel).filter((x): x is string => Boolean(x)))];
+  const { data: costos } = idsGranel.length
+    ? await supabase.from("costos_granel").select("id_granel, unidad, kg_bulto, id_item").in("id_granel", idsGranel)
+    : { data: [] as Record<string, unknown>[] };
+  const costoDe = new Map((costos ?? []).map((c) => [c.id_granel as string, c as { unidad: string | null; kg_bulto: number | null; id_item: string | null }]));
+  const idsItem = [...costoDe.values()].map((c) => c.id_item).filter((x): x is string => Boolean(x));
+  const { data: items } = idsItem.length ? await supabase.from("catalogo_proveedor").select("id_item, nombre").in("id_item", idsItem) : { data: [] as Record<string, unknown>[] };
+  const nombreProveedor = new Map((items ?? []).map((i) => [i.id_item as string, i.nombre as string]));
+
+  const para = new Map<string, string[]>();
+  for (const v of filas.filter(esBolsita)) {
+    const g = v.productos.id_granel as string;
+    para.set(g, [...(para.get(g) ?? []), nombreDe(v)]);
+  }
+
+  return filas
+    .filter((v) => !esBolsita(v))
+    .map((v) => {
+      const esGranel = v.productos.estado === ESTADO_GRANEL;
+      const c = v.productos.id_granel ? costoDe.get(v.productos.id_granel) : undefined;
+      const kgBulto = Number(c?.kg_bulto ?? 0);
+      const unidad: ProductoParaAgregar["unidad"] = esGranel
+        ? c?.unidad === "BULTO" && kgBulto > 0
+          ? "BULTO"
+          : "KG"
+        : c?.unidad === "CAJA" && kgBulto > 1
+          ? "CAJA"
+          : "UNIDAD";
+      // El nombre como en la web del proveedor, si está; si no, el nuestro sin «· a granel».
+      const deLista = c?.id_item ? nombreProveedor.get(c.id_item) : undefined;
+      return {
+        idVariante: v.id_variante,
+        nombre: deLista ?? nombreDe(v).replace(" · a granel", ""),
+        esGranel,
+        unidad,
+        paso: unidad === "BULTO" ? Math.round(kgBulto * 1000) : unidad === "CAJA" ? Math.round(kgBulto) : unidad === "KG" ? 1000 : 1,
+        para: v.productos.id_granel && esGranel ? para.get(v.productos.id_granel) ?? [] : [],
+      };
+    })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
 

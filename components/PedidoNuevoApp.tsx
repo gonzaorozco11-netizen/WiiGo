@@ -12,10 +12,40 @@ import { kgAGramos } from "@/lib/gramos";
 // el pedido (armarPedidoProveedor), así no quedan pedidos vacíos dando vueltas.
 // Después sigue igual que el sugerido: cargarlo en la web y Recepción.
 
+// En la unidad del proveedor (3/12): el granel por kilo o por bolsa cerrada, lo
+// envasado por unidad o por caja. `cantidad` es lo que se guarda: gramos o unidades.
 type Renglon = { p: ProductoParaAgregar; cantidad: number };
 
-const mostrar = (r: Renglon) =>
-  r.p.esGranel ? `${(r.cantidad / 1000).toLocaleString("es-AR", { maximumFractionDigits: 3 })} kg` : `${r.cantidad} ${r.cantidad === 1 ? "unidad" : "unidades"}`;
+const kg = (g: number) => `${(g / 1000).toLocaleString("es-AR", { maximumFractionDigits: 3 })} kg`;
+const plural = (n: number, uno: string, varios: string) => `${n.toLocaleString("es-AR")} ${n === 1 ? uno : varios}`;
+
+/** Cómo se vende: «bolsa cerrada de 5 kg», «por kilo», «caja de 12», «por unidad». */
+function comoSeVende(p: ProductoParaAgregar) {
+  if (p.unidad === "BULTO") return `bolsa cerrada de ${kg(p.paso)}`;
+  if (p.unidad === "KG") return "por kilo";
+  if (p.unidad === "CAJA") return `caja de ${p.paso}`;
+  return "por unidad";
+}
+/** Lo que se escribe en el casillero. */
+function etiquetaCantidad(p: ProductoParaAgregar) {
+  if (p.unidad === "BULTO") return `Bolsas de ${kg(p.paso)}`;
+  if (p.unidad === "KG") return "Kilos";
+  if (p.unidad === "CAJA") return `Cajas de ${p.paso}`;
+  return "Unidades";
+}
+/** Lo escrito → gramos (granel) o unidades. */
+function aCantidad(p: ProductoParaAgregar, texto: string) {
+  if (p.unidad === "KG") return kgAGramos(texto);
+  const n = Math.round(Number(texto.replace(",", ".")));
+  if (!n || n <= 0) return 0;
+  return p.unidad === "BULTO" || p.unidad === "CAJA" ? n * p.paso : n;
+}
+const mostrar = (r: Renglon) => {
+  if (r.p.unidad === "BULTO") return `${plural(r.cantidad / r.p.paso, "bolsa", "bolsas")} de ${kg(r.p.paso)} (${kg(r.cantidad)})`;
+  if (r.p.unidad === "KG") return kg(r.cantidad);
+  if (r.p.unidad === "CAJA") return `${plural(r.cantidad / r.p.paso, "caja", "cajas")} (${r.cantidad} u.)`;
+  return plural(r.cantidad, "unidad", "unidades");
+};
 
 export default function PedidoNuevoApp({
   proveedor,
@@ -45,14 +75,14 @@ export default function PedidoNuevoApp({
 
   const yaEstan = useMemo(() => new Set(renglones.map((r) => r.p.idVariante)), [renglones]);
   const visibles = useMemo(
-    () => (productos ?? []).filter((p) => busqueda.trim() && coincide([p.nombre], busqueda)).slice(0, 10),
+    () => (productos ?? []).filter((p) => busqueda.trim() && coincide([p.nombre, ...p.para], busqueda)).slice(0, 10),
     [productos, busqueda]
   );
 
   function agregar() {
     if (!elegido) return;
-    const n = elegido.esGranel ? kgAGramos(cantidad) : Math.round(Number(cantidad.replace(",", ".")));
-    if (!n || n <= 0) return setError(elegido.esGranel ? "Poné cuántos kilos." : "Poné cuántas unidades.");
+    const n = aCantidad(elegido, cantidad);
+    if (!n || n <= 0) return setError(`Poné cuántas: ${etiquetaCantidad(elegido).toLowerCase()}.`);
     setError(null);
     setRenglones((rs) =>
       yaEstan.has(elegido.idVariante) ? rs.map((r) => (r.p.idVariante === elegido.idVariante ? { ...r, cantidad: r.cantidad + n } : r)) : [...rs, { p: elegido, cantidad: n }]
@@ -123,8 +153,9 @@ export default function PedidoNuevoApp({
                     className="w-full text-left rounded-lg px-3 py-2 text-sm hover:bg-neutral-50 border border-neutral-100"
                   >
                     {p.nombre}
-                    {p.esGranel && <span className="ml-2 text-[11px] font-semibold text-amber-700">granel · en kilos</span>}
+                    <span className="ml-2 text-[11px] font-semibold text-amber-700">{comoSeVende(p)}</span>
                     {yaEstan.has(p.idVariante) && <span className="ml-2 text-[11px] font-semibold text-emerald-700">ya está en el pedido</span>}
+                    {p.para.length > 0 && <span className="block text-[11.5px] text-neutral-500">Para: {p.para.join(" · ")}</span>}
                   </button>
                 </li>
               ))}
@@ -139,12 +170,13 @@ export default function PedidoNuevoApp({
           <div className="flex flex-wrap items-end gap-2">
             <div className="flex-1 min-w-[12rem]">
               <p className="text-sm font-semibold text-neutral-900">{elegido.nombre}</p>
+              <p className="text-xs text-neutral-500">Alifrut lo vende {comoSeVende(elegido)}</p>
               <button type="button" onClick={() => setElegido(null)} className="text-xs text-accent hover:underline">
                 Elegir otro
               </button>
             </div>
             <label className="text-xs text-neutral-600">
-              {elegido.esGranel ? "Kilos" : "Unidades"}
+              {etiquetaCantidad(elegido)}
               <input
                 autoFocus
                 inputMode="decimal"

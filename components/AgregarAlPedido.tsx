@@ -48,7 +48,7 @@ export default function AgregarAlPedido({
   }
 
   const visibles = useMemo(
-    () => (productos ?? []).filter((p) => busqueda.trim() && coincide([p.nombre], busqueda)).slice(0, 8),
+    () => (productos ?? []).filter((p) => busqueda.trim() && coincide([p.nombre, ...p.para], busqueda)).slice(0, 8),
     [productos, busqueda]
   );
 
