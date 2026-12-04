@@ -122,6 +122,7 @@ const GROUPS: NavGroup[] = [
     items: [
       { href: "/clientes", label: "Clientes" },
       { href: "/profesionales", label: "Profesionales" },
+      { href: "/deportistas", label: "Deportistas" },
     ],
   },
   // Todo lo que tenga que ver con tus contrapartes. Una marca no es un

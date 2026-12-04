@@ -25,6 +25,7 @@ import { cargarGondola, soloLoPuesto } from "@/lib/gondola";
 import { traerCombos } from "@/lib/combosServidor";
 import type { OpinionPaciente } from "@/components/PerfilProfesional";
 import { cargarMarcasFabrica, nombresConMarca } from "@/lib/marcaFabrica";
+import { deportistasParaAsesor } from "@/lib/deportistas";
 
 export const dynamic = "force-dynamic";
 
@@ -265,8 +266,20 @@ export default async function AsesorPage({ params }: { params: Promise<{ idLocal
   // Combos (lib/combos.ts): la pantalla los muestra; el descuento lo hace la caja sola.
   const combos = await traerCombos(supabase);
 
+  // Deportistas WiiGo (4/12): los publicados, con un QR a su Instagram armado acá.
+  // Sin sql/deportistas.sql devuelve [] y el inicio queda como antes.
+  const deportistas = await deportistasParaAsesor(supabase, idsVisibles).catch(() => []);
+  const qrPorDeportista: Record<string, string> = {};
+  for (const d of deportistas) {
+    if (!d.instagram) continue;
+    const qr = await QRCode.toString(`https://www.instagram.com/${d.instagram}/`, { type: "svg", margin: 0, color: { dark: "#22301f", light: "#0000" } }).catch(() => null);
+    if (qr) qrPorDeportista[d.id_deportista] = qr;
+  }
+
   return (
     <AsesorApp
+      deportistas={deportistas}
+      qrPorDeportista={qrPorDeportista}
       combos={combos}
       local={local as Local}
       opinionesPorProfesional={opinionesPorProfesional}

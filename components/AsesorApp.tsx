@@ -29,6 +29,8 @@ import IconoRed, { colorDeRed } from "@/components/IconoRed";
 import type { ClaveRed } from "@/lib/redesProfesional";
 import type { Combo } from "@/lib/combos";
 import MundoAsesor, { productosDelMundo } from "@/components/MundoAsesor";
+import { DeportistasQueAcompana, FichaDeportista, ListaDeportistas, MediaTarjetaDeportistas } from "@/components/DeportistasAsesor";
+import type { DeportistaPublico } from "@/lib/deportistas";
 
 /** Black Friday de los combos: hasta el lunes 30/11 inclusive (martes 1/12, 0 h de Argentina). */
 const FIN_BLACK_FRIDAY = Date.parse("2026-12-01T03:00:00Z");
@@ -66,7 +68,20 @@ function listaOpciones(opciones: string[], o: string): string {
   return opciones.length < 2 ? opciones.join("") : `${opciones.slice(0, -1).join(", ")} ${o} ${opciones[opciones.length - 1]}`;
 }
 
-type Pantalla = "home" | "objetivo" | "resultado" | "marcas" | "ofertas" | "combos" | "mundo" | "profesionales" | "fichaProfesional" | "conoceme" | "reservarTurno";
+type Pantalla =
+  | "home"
+  | "objetivo"
+  | "resultado"
+  | "marcas"
+  | "ofertas"
+  | "combos"
+  | "mundo"
+  | "profesionales"
+  | "fichaProfesional"
+  | "conoceme"
+  | "reservarTurno"
+  | "deportistas"
+  | "fichaDeportista";
 
 // Una red de la profesional, lista para mostrar: el usuario y el QR en SVG
 // (se arma en el servidor; ver app/asesor/[idLocal]/page.tsx).
@@ -998,7 +1013,13 @@ export default function AsesorApp({
   gondola = [],
   sinStock = [],
   combos = [],
+  deportistas = [],
+  qrPorDeportista = {},
 }: {
+  /** Deportistas WiiGo publicados (sql/deportistas.sql, 4/12). Sin ninguno, el inicio queda como antes. */
+  deportistas?: DeportistaPublico[];
+  /** El QR a su Instagram, en SVG, armado en el servidor. */
+  qrPorDeportista?: Record<string, string>;
   /** Los productos que en este local están en 0: la tarjeta dice «Sin stock». */
   sinStock?: string[];
   /** Combos activos (lib/combos.ts): se muestran en «Combos»; el descuento lo hace la caja sola. */
@@ -1034,6 +1055,7 @@ export default function AsesorApp({
   const [subcategoriaId, setSubcategoriaId] = useState<string | null>(null);
   const [categoriaProf, setCategoriaProf] = useState<string | null>(null);
   const [profesionalId, setProfesionalId] = useState<string | null>(null);
+  const [deportistaId, setDeportistaId] = useState<string | null>(null);
   const [slideIndex, setSlideIndex] = useState(0);
   const [mostrarComoAyuda, setMostrarComoAyuda] = useState(false);
   const [modalidadTurno, setModalidadTurno] = useState<"presencial" | "online" | null>(null);
@@ -1545,6 +1567,17 @@ export default function AsesorApp({
     setPantalla("fichaProfesional");
   }
 
+  // Deportistas WiiGo (4/12): con uno solo, el inicio abre su ficha directo.
+  function irADeportistas() {
+    if (deportistas.length === 1) return irAFichaDeportista(deportistas[0].id_deportista);
+    setPantalla("deportistas");
+  }
+
+  function irAFichaDeportista(id: string) {
+    setDeportistaId(id);
+    setPantalla("fichaDeportista");
+  }
+
   function irAConoceme() {
     // Un Conóceme de una sola filmina se vio entero apenas se abre.
     if (slidesDelProfesionalActual.length === 1) contarVisita(profesionalId, "CONOCEME_FIN");
@@ -1574,6 +1607,7 @@ export default function AsesorApp({
     setSubcategoriaId(null);
     setCategoriaProf(null);
     setProfesionalId(null);
+    setDeportistaId(null);
     setMostrarComoAyuda(false);
     setSlideIndex(0);
     setModalidadTurno(null);
@@ -2013,8 +2047,57 @@ export default function AsesorApp({
 
                 {/* Todas las profesionales juntas en una sola tarjeta: las caras
                     encimadas dicen «son varias» sin llenar la pantalla de
-                    nombres. Con una sola, abre su ficha directo. */}
-                {profesionales.length > 0 && (
+                    nombres. Con una sola, abre su ficha directo.
+                    Con deportistas publicados (4/12) la tarjeta se parte en dos:
+                    Nutricionistas | Deportistas WiiGo, sin sumar alto al inicio. */}
+                {deportistas.length > 0 ? (
+                  <div className={`grid gap-3 ${profesionales.length > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
+                    {profesionales.length > 0 && (
+                      <button
+                        onClick={() =>
+                          profesionales.length === 1 ? irAFichaProfesional(profesionales[0].id_profesional) : setPantalla("profesionales")
+                        }
+                        className="rounded-[24px] border border-[#e8dfcd] px-4 py-4 text-left flex flex-col justify-center min-w-0"
+                        style={{ background: "#fffaf2" }}
+                      >
+                        <span className={`${titular.className} block font-extrabold text-[19px] xl:text-[22px] tracking-[-.01em] text-[#1f261c] leading-tight mb-2.5`}>
+                          {categoriasProf.length === 1 && idioma === "es" ? enPlural(categoriasProf[0]) : t("profesionalesWiigo")}
+                        </span>
+                        <span className="flex items-center gap-3 min-w-0">
+                          <span className="flex shrink-0 pl-2.5">
+                            {profesionales.slice(0, 4).map((p, i) => (
+                              <span
+                                key={p.id_profesional}
+                                className="w-[50px] h-[50px] -ml-2.5 rounded-full overflow-hidden grid place-items-center text-white"
+                                style={{ background: CARAS_PROFESIONALES[i % CARAS_PROFESIONALES.length], boxShadow: "0 0 0 3px #fffaf2" }}
+                              >
+                                {p.foto ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img src={p.foto} alt="" className="w-full h-full object-cover" />
+                                ) : (
+                                  <span className={`${titular.className} font-extrabold text-[15px]`}>{p.nombre.charAt(0).toUpperCase()}</span>
+                                )}
+                              </span>
+                            ))}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[14px] font-bold text-[#1f261c] leading-tight">
+                              {idioma === "en"
+                                ? `${profesionales.length} to advise you`
+                                : idioma === "pt"
+                                  ? `${profesionales.length} para te orientar`
+                                  : `${profesionales.length} te ${profesionales.length === 1 ? "asesora" : "asesoran"}`}
+                            </span>
+                            <span className="inline-block mt-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold" style={{ background: "#fde7d9", color: "#a34713" }}>
+                              {profesionales.length === 1 ? t("conocerla") : t("conocelos")} →
+                            </span>
+                          </span>
+                        </span>
+                      </button>
+                    )}
+                    <MediaTarjetaDeportistas deportistas={deportistas} idioma={idioma} onAbrir={irADeportistas} />
+                  </div>
+                ) : profesionales.length > 0 && (
                   <div className="rounded-[24px] border border-[#e8dfcd] px-5 py-4" style={{ background: "#fffaf2" }}>
                     <h2 className={`${titular.className} font-extrabold text-[20px] xl:text-[23px] tracking-[-.01em] text-[#1f261c] mb-3`}>
                       {t("profesionalesWiigo")}
@@ -3050,6 +3133,36 @@ export default function AsesorApp({
         </div>
       )}
 
+      {/* Deportistas WiiGo (4/12): ver components/DeportistasAsesor.tsx. */}
+      {pantalla === "deportistas" && (
+        <ListaDeportistas
+          deportistas={deportistas}
+          idioma={idioma}
+          barra={<Navbar onVolver={volverAInicio} onInicio={volverAInicio} idioma={idioma} />}
+          onAbrir={irAFichaDeportista}
+        />
+      )}
+
+      {pantalla === "fichaDeportista" &&
+        (() => {
+          const d = deportistas.find((x) => x.id_deportista === deportistaId);
+          if (!d) return null;
+          const n = d.id_profesional ? profesionales.find((p) => p.id_profesional === d.id_profesional) : undefined;
+          return (
+            <FichaDeportista
+              key={d.id_deportista}
+              d={d}
+              idioma={idioma}
+              qrInstagram={qrPorDeportista[d.id_deportista] ?? null}
+              nutri={n ? { id_profesional: n.id_profesional, nombre: `${n.nombre} ${n.apellido ?? ""}`.trim(), foto: n.foto } : null}
+              onNutri={irAFichaProfesional}
+              barra={
+                <Navbar onVolver={() => (deportistas.length > 1 ? setPantalla("deportistas") : volverAInicio())} onInicio={volverAInicio} idioma={idioma} />
+              }
+            />
+          );
+        })()}
+
       {pantalla === "fichaProfesional" && profesionalActual && (
         <div className="flex-1 flex flex-col min-h-0">
           <Navbar onVolver={() => setPantalla("profesionales")} onInicio={volverAInicio} idioma={idioma} />
@@ -3146,6 +3259,13 @@ export default function AsesorApp({
                   ))}
                 </div>
               )}
+
+              {/* Los deportistas que tienen a esta profesional como nutricionista (4/12). */}
+              <DeportistasQueAcompana
+                deportistas={deportistas.filter((x) => x.id_profesional === profesionalActual.id_profesional)}
+                idioma={idioma}
+                onAbrir={irAFichaDeportista}
+              />
             </div>
 
             <div

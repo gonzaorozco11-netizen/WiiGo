@@ -92,6 +92,8 @@ export const PANTALLAS_DISPONIBLES: PantallaDisponible[] = [
   { clave: "gastos-ingresos", label: "Gastos e Ingresos", grupo: "Tesorería" },
   { clave: "clientes", label: "Clientes", grupo: "Base de Datos" },
   { clave: "profesionales", label: "Profesionales", grupo: "Base de Datos" },
+  // Los deportistas amateurs de la pantalla asesora (4/12): datos, carreras y lo que usan.
+  { clave: "deportistas", label: "Deportistas", grupo: "Base de Datos" },
   // Suelta y adelante en el menú, no adentro de un grupo: es una bandeja de
   // entrada con contador, y además junta solicitudes de marca con etiquetas
   // vencidas — no es solo cosa de marcas.

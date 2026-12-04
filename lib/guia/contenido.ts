@@ -325,6 +325,25 @@ export const GUIAS: Guia[] = [
 
   // ===================== EQUIPO: PROFESIONALES =====================
   {
+    id: "deportistas",
+    audiencias: [...I],
+    pantalla: "deportistas",
+    tema: "Profesionales",
+    titulo: "Cargar un deportista",
+    donde: "Base de Datos → Deportistas",
+    rutas: ["/deportistas"],
+    nueva: "2026-12-04",
+    pasos: [
+      "Tocá <b>+ Sumar deportista</b>: nombre, apellido y deporte (hasta 16 letras, por ejemplo ULTRA TRAIL o JUDO). Si el deporte ya está, elegilo de la lista.",
+      "Subí la <b>foto principal</b> (él en acción, vertical) y tocala donde está su cara: así ninguna miniatura le corta la cabeza.",
+      "Completá <b>sus datos</b>: su frase en primera persona, la línea en cursiva, las 3 etiquetas (zona · especialidad · dónde), Instagram, team, fecha de nacimiento y su nutricionista.",
+      "En <b>Sus carreras</b> sumá cada una con nombre, lugar, año, kilómetros y su foto. Sin puesto ni tiempo.",
+      "En <b>Lo que usa</b> buscá los productos del catálogo: hasta 4 en carrera y 4 en el día a día, con un nombre corto y cuándo lo usa.",
+      "Tocá <b>Publicar</b>: sale en la pantalla del local, en «Deportistas WiiGo». Con <b>Historia de Instagram</b> bajás su tarjeta para la destacada.",
+    ],
+    tip: "En la tarjeta de Instagram no va nada que se venza: ni números, ni edad, ni team. Lo que cambia (carreras, edad, team) se actualiza solo en la pantalla.",
+  },
+  {
     id: "prog-prof-admin",
     audiencias: [...I],
     pantalla: "profesionales",
@@ -1336,6 +1355,7 @@ export const GLOSARIO: Termino[] = [
 ];
 
 export const NOVEDADES: Novedad[] = [
+  { audiencias: ["interno"], soloAdmin: true, fecha: "2026-12-04", titulo: "Deportistas WiiGo", detalle: "Base de Datos → Deportistas: cargás a los deportistas con sus carreras y lo que usan, y salen en la pantalla del local." },
   { audiencias: ["interno"], fecha: "2026-11-02", titulo: "Guía WiiGo", detalle: "El botón «¿Alguna duda?» está en todas las pantallas. Si algo no está, mandá la pregunta desde ahí." },
   { audiencias: ["marca"], fecha: "2026-11-02", titulo: "Guía para marcas", detalle: "El botón «¿Alguna duda?» explica tu tablero, tus liquidaciones y el programa de profesionales." },
   { audiencias: ["profesional"], fecha: "2026-11-02", titulo: "Objetivos en redes y ranking", detalle: "Avisá tus historias y reels desde Objetivos. Las 3 primeras del mes salen en las pantallas del local." },
