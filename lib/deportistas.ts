@@ -55,6 +55,9 @@ export type Deportista = {
   foto: string | null;
   foto_foco: string | null;
   id_profesional: string | null;
+  proxima_nombre: string | null;
+  proxima_lugar: string | null;
+  proxima_fecha: string | null;
   publicado: boolean;
   orden: number;
   estado: "ACTIVO" | "INACTIVO";
@@ -67,7 +70,15 @@ export type DeportistaCompleto = Deportista & { carreras: CarreraDeportista[]; p
 export type DeportistaPublico = Omit<DeportistaCompleto, "fecha_nacimiento" | "publicado" | "estado" | "orden"> & { edad: number | null };
 
 const COLUMNAS =
-  "id_deportista, nombre, apellido, deporte, frase, linea, chip_1, chip_2, chip_3, instagram, team, fecha_nacimiento, foto, foto_foco, id_profesional, publicado, orden, estado";
+  "id_deportista, nombre, apellido, deporte, frase, linea, chip_1, chip_2, chip_3, instagram, team, fecha_nacimiento, foto, foto_foco, id_profesional, proxima_nombre, proxima_lugar, proxima_fecha, publicado, orden, estado";
+
+/** Días que faltan para la próxima carrera (hora de Argentina). null si no hay o ya pasó. */
+export function diasParaCarrera(fecha: string | null, ahora = new Date()): number | null {
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null;
+  const carrera = new Date(`${fecha}T00:00:00-03:00`).getTime();
+  const dias = Math.ceil((carrera - ahora.getTime()) / 86400000);
+  return dias >= 0 ? dias : null;
+}
 
 export function nombreCompleto(d: { nombre: string; apellido: string | null }) {
   return [d.nombre, d.apellido].filter(Boolean).join(" ");
@@ -172,6 +183,9 @@ export async function deportistasParaAsesor(supabase: SupabaseClient, idsProduct
     foto: d.foto,
     foto_foco: d.foto_foco,
     id_profesional: d.id_profesional,
+    proxima_nombre: d.proxima_nombre,
+    proxima_lugar: d.proxima_lugar,
+    proxima_fecha: d.proxima_fecha,
     carreras: d.carreras,
     edad: edadDe(d.fecha_nacimiento),
     // Un producto que ya no se vende (o no está en la pantalla) no se muestra.

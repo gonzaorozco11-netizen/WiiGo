@@ -69,6 +69,9 @@ function datosDe(d: DeportistaCompleto | null): DatosDeportista {
     fecha_nacimiento: d?.fecha_nacimiento ?? "",
     id_profesional: d?.id_profesional ?? "",
     foto_foco: d?.foto_foco ?? "",
+    proxima_nombre: d?.proxima_nombre ?? "",
+    proxima_lugar: d?.proxima_lugar ?? "",
+    proxima_fecha: d?.proxima_fecha ?? "",
   };
 }
 
@@ -362,6 +365,16 @@ function Editor({ d, deportes, profesionales, productos }: { d: DeportistaComple
               <span className={etiqueta}>Fecha de nacimiento <span className="font-normal text-neutral-400">(se muestra solo la edad)</span></span>
               <input type="date" className={campo} value={datos.fecha_nacimiento} onChange={cambio("fecha_nacimiento")} />
             </label>
+            <div className="sm:col-span-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+              <span className={etiqueta}>
+                Su próxima carrera <span className="font-normal text-neutral-400">(sale con cuenta regresiva y se esconde sola cuando pasa)</span>
+              </span>
+              <div className="grid sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] gap-2">
+                <input className={`${campo} bg-white`} placeholder="Puerto Vallarta by UTMB" value={datos.proxima_nombre} onChange={cambio("proxima_nombre")} />
+                <input className={`${campo} bg-white`} placeholder="Jalisco, México" value={datos.proxima_lugar} onChange={cambio("proxima_lugar")} />
+                <input type="date" className={`${campo} bg-white`} value={datos.proxima_fecha} onChange={cambio("proxima_fecha")} />
+              </div>
+            </div>
             <label className="sm:col-span-2">
               <span className={etiqueta}>Su nutricionista</span>
               <select className={campo} value={datos.id_profesional} onChange={cambio("id_profesional")}>

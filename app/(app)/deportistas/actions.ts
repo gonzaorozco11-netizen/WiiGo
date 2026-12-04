@@ -42,6 +42,9 @@ export type DatosDeportista = {
   fecha_nacimiento: string;
   id_profesional: string;
   foto_foco: string;
+  proxima_nombre: string;
+  proxima_lugar: string;
+  proxima_fecha: string;
 };
 
 function limpiarDatos(d: DatosDeportista): { error: string } | { fila: Record<string, unknown> } {
@@ -56,8 +59,15 @@ function limpiarDatos(d: DatosDeportista): { error: string } | { fila: Record<st
   const nacimiento = texto(d.fecha_nacimiento, 10);
   if (nacimiento && !/^\d{4}-\d{2}-\d{2}$/.test(nacimiento)) return { error: "La fecha de nacimiento no es válida." };
   const foco = texto(d.foto_foco, 10);
+  const proximaFecha = texto(d.proxima_fecha, 10);
+  if (proximaFecha && !/^\d{4}-\d{2}-\d{2}$/.test(proximaFecha)) return { error: "La fecha de la próxima carrera no es válida." };
+  const proximaNombre = texto(d.proxima_nombre, 80);
+  if (proximaFecha && !proximaNombre) return { error: "Falta el nombre de la próxima carrera." };
   return {
     fila: {
+      proxima_nombre: proximaNombre,
+      proxima_lugar: texto(d.proxima_lugar, 80),
+      proxima_fecha: proximaFecha,
       nombre,
       apellido: texto(d.apellido, 60),
       deporte,

@@ -32,6 +32,10 @@ create table if not exists deportistas (
   creado_el        timestamptz not null default now()
 );
 alter table deportistas enable row level security;
+-- Su próxima carrera: sale con cuenta regresiva y se esconde sola cuando pasa la fecha.
+alter table deportistas add column if not exists proxima_nombre text;
+alter table deportistas add column if not exists proxima_lugar text;
+alter table deportistas add column if not exists proxima_fecha date;
 
 -- 2) Sus carreras (o torneos), cada una con su foto.
 create table if not exists carreras_deportista (

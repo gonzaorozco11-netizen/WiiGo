@@ -12,7 +12,7 @@
 // grandes, y todo entra sin deslizar salvo la fila de carreras si son muchas.
 import { useMemo, useState, type ReactNode } from "react";
 import { bricolage } from "@/app/fuentes/asesor";
-import { MAX_PRODUCTOS_GRUPO, km, marcador, nombreCompleto, type DeportistaPublico } from "@/lib/deportistas";
+import { MAX_PRODUCTOS_GRUPO, diasParaCarrera, km, marcador, nombreCompleto, type DeportistaPublico } from "@/lib/deportistas";
 
 const titular = bricolage;
 const BOSQUE = "#22301f";
@@ -152,6 +152,7 @@ export function FichaDeportista({
 }) {
   const [ampliada, setAmpliada] = useState<string | null>(null);
   const m = marcador(d.carreras);
+  const faltan = d.proxima_nombre ? diasParaCarrera(d.proxima_fecha) : null;
   const carreraAmpliada = d.carreras.find((c) => c.id_carrera === ampliada) ?? null;
   const enCarrera = d.productos.filter((p) => p.grupo === "CARRERA").slice(0, MAX_PRODUCTOS_GRUPO);
   const enElDia = d.productos.filter((p) => p.grupo === "DIA").slice(0, MAX_PRODUCTOS_GRUPO);
@@ -255,18 +256,38 @@ export function FichaDeportista({
 
         {/* Derecha: números, carreras y lo que usa */}
         <div className="min-h-0 min-w-0 flex flex-col justify-between gap-4">
-          {numeros.length > 0 && (
-            <div className="grid rounded-2xl bg-white" style={{ gridTemplateColumns: `repeat(${numeros.length}, minmax(0,1fr))`, border: `1px solid ${BORDE}` }}>
-              {numeros.map((x, i) => (
-                <div key={x.t} className="px-4 py-2.5" style={i ? { borderLeft: `1px solid ${BORDE}` } : undefined}>
-                  <b className={`${titular.className} block font-extrabold text-[34px] leading-none`} style={{ color: BOSQUE }}>
-                    {x.n}
-                  </b>
-                  <span className="text-[13.5px]" style={{ color: GRIS }}>
-                    {x.t}
+          {(numeros.length > 0 || faltan !== null) && (
+            <div className="flex gap-3 min-w-0">
+              {numeros.length > 0 && (
+                <div className="flex-1 min-w-0 grid rounded-2xl bg-white" style={{ gridTemplateColumns: `repeat(${numeros.length}, minmax(0,1fr))`, border: `1px solid ${BORDE}` }}>
+                  {numeros.map((x, i) => (
+                    <div key={x.t} className="px-3.5 py-2.5 min-w-0" style={i ? { borderLeft: `1px solid ${BORDE}` } : undefined}>
+                      <b className={`${titular.className} block font-extrabold text-[32px] leading-none`} style={{ color: BOSQUE }}>
+                        {x.n}
+                      </b>
+                      <span className="text-[13px]" style={{ color: GRIS }}>
+                        {x.t}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {/* La próxima carrera con cuenta regresiva: se esconde sola cuando pasa la fecha. */}
+              {faltan !== null && (
+                <div className="flex items-center gap-3 rounded-2xl px-4 py-2 shrink-0 max-w-[330px]" style={{ background: BOSQUE, color: CREMA }}>
+                  <span className="text-center">
+                    <b className={`${titular.className} block font-extrabold text-[34px] leading-none`} style={{ color: NARANJA }} suppressHydrationWarning>
+                      {faltan}
+                    </b>
+                    <span className="text-[11px] font-bold tracking-[.12em]">{faltan === 1 ? tx(idioma, "DÍA", "DAY", "DIA") : tx(idioma, "DÍAS", "DAYS", "DIAS")}</span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[11px] font-bold tracking-[.1em] uppercase opacity-75">{tx(idioma, "Próxima carrera", "Next race", "Próxima prova")}</span>
+                    <span className="block text-[15px] font-bold leading-tight truncate">{d.proxima_nombre}</span>
+                    {d.proxima_lugar && <span className="block text-[12.5px] opacity-80 truncate">{d.proxima_lugar}</span>}
                   </span>
                 </div>
-              ))}
+              )}
             </div>
           )}
 
