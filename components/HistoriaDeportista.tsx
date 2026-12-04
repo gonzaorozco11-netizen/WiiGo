@@ -16,8 +16,22 @@ type Fuentes = { condensada: string; playfair: string };
 const W = 1080;
 const H = 1920;
 const ALTO_FOTO = Math.round(H * 0.69);
-const MARGEN = 60;
 const FONDO = "#0c1014";
+// Medidas tomadas píxel por píxel de la historia de Florencia Cutri (4/12), en 1080 × 1920.
+const M = {
+  logo: { x: 80, y: 152, alto: 53 },
+  pill: { derecha: 998, y: 136, alto: 82, padding: 58, anchoProfesionales: 227 },
+  texto: 100,
+  deporte: { tam: 48, espaciado: 4 },
+  nombre: { tam: 84, renglon: 86 },
+  frase: { tam: 46, renglon: 45, x: 131, barra: 103 },
+  linea: 44,
+  chip: { x: 92, tam: 38, alto: 61, padding: 32, separacion: 22, borde: 2.5 },
+  arroba: 50,
+  boton: { x: 82, abajo: 1836, alto: 84, tam: 38 },
+  // Espacios entre líneas de base, de abajo hacia arriba.
+  espacios: { arrobaABoton: 84, chipsAArroba: 81, lineaAChips: 34, fraseALinea: 90, nombreAFrase: 82, deporteANombre: 126 },
+};
 const SALVIA = "#b0b494";
 const BOTON = "#b3b893";
 const CREMA = "#f6f2e6";
@@ -89,122 +103,110 @@ function dibujar(canvas: HTMLCanvasElement, d: DeportistaCompleto, f: Fuentes, f
   ctx.fillStyle = g;
   ctx.fillRect(0, ALTO_FOTO - 400, W, 402);
 
-  // Arriba: el logo y la pastilla «Deportistas» (como «Profesionales» en la de las nutris).
-  if (logo) ctx.drawImage(logo, 56, 92, (logo.width / logo.height) * 62, 62);
-  ctx.font = `italic 400 58px ${f.playfair}`;
-  const anchoPill = ctx.measureText("Deportistas").width + 96;
+  // Arriba: el logo y la pastilla «Deportistas», en el lugar y del tamaño de «Profesionales».
+  if (logo) ctx.drawImage(logo, M.logo.x, M.logo.y, (logo.width / logo.height) * M.logo.alto, M.logo.alto);
+  ctx.font = `italic 400 100px ${f.playfair}`;
+  const tamPill = (100 * M.pill.anchoProfesionales) / ctx.measureText("Profesionales").width;
+  ctx.font = `italic 400 ${tamPill}px ${f.playfair}`;
+  const anchoPill = ctx.measureText("Deportistas").width + M.pill.padding * 2;
   ctx.fillStyle = "#2b2b2b";
   ctx.beginPath();
-  ctx.roundRect(W - 52 - anchoPill, 72, anchoPill, 104, 52);
+  ctx.roundRect(M.pill.derecha - anchoPill, M.pill.y, anchoPill, M.pill.alto, M.pill.alto / 2);
   ctx.fill();
   ctx.fillStyle = CREMA;
   ctx.textBaseline = "middle";
-  ctx.fillText("Deportistas", W - 52 - anchoPill + 48, 126);
-
-  // Abajo: se mide todo primero y se apoya contra el borde de abajo.
-  const ancho = W - MARGEN * 2;
+  ctx.fillText("Deportistas", M.pill.derecha - anchoPill + M.pill.padding, M.pill.y + M.pill.alto / 2 + 3);
   ctx.textBaseline = "alphabetic";
-  ctx.font = `700 80px ${RC}`;
-  const nombre = renglones(ctx, nombreCompleto(d), ancho).slice(0, 2);
-  ctx.font = `400 48px ${RC}`;
-  const frase = d.frase ? renglones(ctx, d.frase, ancho - 32).slice(0, 3) : [];
-  ctx.font = `400 38px ${RC}`;
+
+  // Abajo: se apoya en el botón y sube, con los mismos espacios que la de Florencia.
+  ctx.font = `700 ${M.nombre.tam}px ${RC}`;
+  const nombre = renglones(ctx, nombreCompleto(d), W - M.texto * 2).slice(0, 2);
+  ctx.font = `400 ${M.frase.tam}px ${RC}`;
+  const frase = d.frase ? renglones(ctx, d.frase, W - M.frase.x - M.texto).slice(0, 3) : [];
+  ctx.font = `400 ${M.chip.tam}px ${RC}`;
   const chips = [d.chip_1, d.chip_2, d.chip_3].filter(Boolean) as string[];
   const filasChips: { texto: string; ancho: number }[][] = [[]];
   let usado = 0;
   for (const c of chips) {
-    const a = ctx.measureText(c).width + 64;
-    if (usado + a > ancho && filasChips[filasChips.length - 1].length) {
+    const a = ctx.measureText(c).width + M.chip.padding * 2;
+    if (usado + a > W - M.chip.x * 2 && filasChips[filasChips.length - 1].length) {
       filasChips.push([]);
       usado = 0;
     }
     filasChips[filasChips.length - 1].push({ texto: c, ancho: a });
-    usado += a + 18;
+    usado += a + M.chip.separacion;
   }
   const arroba = d.instagram ? `@${d.instagram}` : null;
 
-  const alto =
-    46 + 34 +
-    nombre.length * 88 + 30 +
-    (frase.length ? frase.length * 58 + 34 : 0) +
-    (d.linea ? 44 + 34 : 0) +
-    (chips.length ? filasChips.length * 80 + 44 : 0) +
-    (arroba ? 54 + 56 : 0) +
-    86;
-  let y = Math.max(ALTO_FOTO - 200, H - 64 - alto);
+  const botonY = M.boton.abajo - M.boton.alto;
+  let y = botonY;
+  const arrobaY = arroba ? (y -= M.espacios.arrobaABoton) : null;
+  if (chips.length) y -= M.espacios.chipsAArroba;
+  const chipsArriba = chips.length ? (y -= filasChips.length * M.chip.alto + (filasChips.length - 1) * 14) : null;
+  const lineaY = d.linea ? (y -= chips.length ? M.espacios.lineaAChips : M.espacios.chipsAArroba) : null;
+  const fraseUltima = frase.length ? (y -= M.espacios.fraseALinea) : null;
+  const frasePrimera = frase.length ? (y -= (frase.length - 1) * M.frase.renglon) : null;
+  y -= M.espacios.nombreAFrase;
+  const nombrePrimero = (y -= (nombre.length - 1) * M.nombre.renglon);
+  const deporteY = nombrePrimero - M.espacios.deporteANombre;
 
-  // Deporte: siempre igual, letra espaciada color salvia.
-  ctx.font = `700 46px ${RC}`;
-  espaciado(ctx, 5);
+  // Deporte: siempre del mismo tamaño, espaciado y color salvia (como «NUTRICIONISTA»).
+  ctx.font = `700 ${M.deporte.tam}px ${RC}`;
+  espaciado(ctx, M.deporte.espaciado);
   ctx.fillStyle = SALVIA;
-  y += 46;
-  ctx.fillText(d.deporte.toUpperCase(), MARGEN, y);
+  ctx.fillText(d.deporte.toUpperCase(), M.texto, deporteY);
   espaciado(ctx, 0);
-  y += 34;
 
-  ctx.font = `700 80px ${RC}`;
+  ctx.font = `700 ${M.nombre.tam}px ${RC}`;
   ctx.fillStyle = CREMA;
-  for (const r of nombre) {
-    y += 88;
-    ctx.fillText(r, MARGEN - 2, y - 12);
-  }
-  y += 30;
+  nombre.forEach((r, i) => ctx.fillText(r, M.texto - 4, nombrePrimero + i * M.nombre.renglon));
 
-  if (frase.length) {
-    ctx.fillStyle = "rgba(246,242,230,.6)";
-    ctx.fillRect(MARGEN, y + 4, 5, frase.length * 58 + 4);
-    ctx.font = `400 48px ${RC}`;
+  if (frasePrimera !== null && fraseUltima !== null) {
+    ctx.fillStyle = "rgba(246,242,230,.55)";
+    ctx.fillRect(M.frase.barra, frasePrimera - 36, 4, fraseUltima - frasePrimera + 48);
+    ctx.font = `400 ${M.frase.tam}px ${RC}`;
     ctx.fillStyle = CREMA;
-    for (const r of frase) {
-      y += 58;
-      ctx.fillText(r, MARGEN + 28, y - 8);
-    }
-    y += 34;
+    frase.forEach((r, i) => ctx.fillText(r, M.frase.x, frasePrimera + i * M.frase.renglon));
   }
 
-  if (d.linea) {
-    ctx.font = `italic 300 44px ${RC}`;
+  if (lineaY !== null && d.linea) {
+    ctx.font = `italic 300 ${M.linea}px ${RC}`;
     ctx.fillStyle = CREMA;
-    y += 44;
-    ctx.fillText(d.linea, MARGEN, y - 4);
-    y += 34;
+    ctx.fillText(d.linea, M.texto + 4, lineaY);
   }
 
-  if (chips.length) {
-    ctx.font = `400 38px ${RC}`;
-    ctx.lineWidth = 3;
+  if (chipsArriba !== null) {
+    ctx.font = `400 ${M.chip.tam}px ${RC}`;
+    ctx.lineWidth = M.chip.borde;
     ctx.strokeStyle = CREMA;
     ctx.fillStyle = CREMA;
     ctx.textBaseline = "middle";
-    for (const fila of filasChips) {
-      let x = MARGEN;
+    filasChips.forEach((fila, k) => {
+      let x = M.chip.x;
+      const yy = chipsArriba + k * (M.chip.alto + 14);
       for (const c of fila) {
         ctx.beginPath();
-        ctx.roundRect(x, y, c.ancho, 62, 31);
+        ctx.roundRect(x, yy, c.ancho, M.chip.alto, M.chip.alto / 2);
         ctx.stroke();
-        ctx.fillText(c.texto, x + 32, y + 32);
-        x += c.ancho + 18;
+        ctx.fillText(c.texto, x + M.chip.padding, yy + M.chip.alto / 2 + 1);
+        x += c.ancho + M.chip.separacion;
       }
-      y += 80;
-    }
+    });
     ctx.textBaseline = "alphabetic";
-    y += 44;
   }
 
-  if (arroba) {
-    ctx.font = `italic 800 54px ${RC}`;
+  if (arroba && arrobaY !== null) {
+    ctx.font = `italic 800 ${M.arroba}px ${RC}`;
     ctx.fillStyle = CREMA;
     const a = ctx.measureText(arroba).width;
-    y += 54;
-    ctx.fillText(arroba, (W - a) / 2, y - 8);
-    ctx.fillRect((W - a) / 2, y + 2, a, 4);
-    y += 56;
+    ctx.fillText(arroba, (W - a) / 2, arrobaY);
+    ctx.fillRect((W - a) / 2, arrobaY + 7, a, 4);
   }
 
   // El botón: salvia con letra crema, como en la de las nutris.
   ctx.fillStyle = BOTON;
   ctx.beginPath();
-  ctx.roundRect(MARGEN, y, ancho, 86, 43);
+  ctx.roundRect(M.boton.x, botonY, W - M.boton.x * 2, M.boton.alto, M.boton.alto / 2);
   ctx.fill();
   ctx.fillStyle = CREMA;
   ctx.textBaseline = "middle";
@@ -218,12 +220,12 @@ function dibujar(canvas: HTMLCanvasElement, d: DeportistaCompleto, f: Fuentes, f
       ctx.font = `${peso} ${tam}px ${RC}`;
       return s + ctx.measureText(t).width;
     }, 0);
-  let tam = 38;
-  while (medir(tam) > ancho - 56 && tam > 28) tam--;
+  let tam = M.boton.tam;
+  while (medir(tam) > W - M.boton.x * 2 - 56 && tam > 28) tam--;
   let x = (W - medir(tam)) / 2;
   for (const [t, peso] of partes) {
     ctx.font = `${peso} ${tam}px ${RC}`;
-    ctx.fillText(t, x, y + 45);
+    ctx.fillText(t, x, botonY + M.boton.alto / 2 + 1);
     x += ctx.measureText(t).width;
   }
   ctx.textBaseline = "alphabetic";
