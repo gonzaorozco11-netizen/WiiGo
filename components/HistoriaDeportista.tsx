@@ -4,7 +4,7 @@
 // (Gonzalo, 2026-12-04). Igual a la de las nutricionistas (la de Florencia Cutri):
 // mismas letras en cada parte —Roboto Condensed en todo y Playfair Display
 // cursiva en la pastilla de arriba— y mismos colores (salvia, crema, fondo casi
-// negro, botón salvia con letra crema). Foto arriba sin letras encima; abajo el
+// negro, botón salvia con letra crema). La foto entera, oscurecida abajo; encima el
 // deporte (siempre del mismo tamaño), el nombre, su frase, la línea en cursiva,
 // 3 etiquetas, su @ y el botón. Nada que se venza: ni números, ni edad, ni team.
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,8 +15,12 @@ type Fuentes = { condensada: string; playfair: string };
 
 const W = 1080;
 const H = 1920;
-const ALTO_FOTO = Math.round(H * 0.69);
-const FONDO = "#0c1014";
+// La foto ocupa toda la historia, como la de Florencia (Gonzalo eligió esta, 4/12):
+// se oscurece de a poco desde y=930 hasta negro puro en y=1720, igual que la de ella.
+const ALTO_FOTO = H;
+const OSCURO_DESDE = 930;
+const OSCURO_HASTA = 1720;
+const FONDO = "#000000";
 // Medidas tomadas píxel por píxel de la historia de Florencia Cutri (4/12), en 1080 × 1920.
 const M = {
   logo: { x: 80, y: 152, alto: 53 },
@@ -78,7 +82,7 @@ function dibujar(canvas: HTMLCanvasElement, d: DeportistaCompleto, f: Fuentes, f
   ctx.fillStyle = FONDO;
   ctx.fillRect(0, 0, W, H);
 
-  // La foto arriba, recortada hacia donde está él.
+  // La foto en toda la historia, recortada hacia donde está él.
   if (foto) {
     const [fx, fy] = foco(d.foto_foco);
     const escala = Math.max(W / foto.width, ALTO_FOTO / foto.height);
@@ -96,12 +100,13 @@ function dibujar(canvas: HTMLCanvasElement, d: DeportistaCompleto, f: Fuentes, f
   g.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, 260);
-  g = ctx.createLinearGradient(0, ALTO_FOTO - 400, 0, ALTO_FOTO + 2);
-  g.addColorStop(0, "rgba(12,16,20,0)");
-  g.addColorStop(0.6, "rgba(12,16,20,.9)");
-  g.addColorStop(1, FONDO);
+  g = ctx.createLinearGradient(0, OSCURO_DESDE, 0, OSCURO_HASTA);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(0,0,0,1)");
   ctx.fillStyle = g;
-  ctx.fillRect(0, ALTO_FOTO - 400, W, 402);
+  ctx.fillRect(0, OSCURO_DESDE, W, OSCURO_HASTA - OSCURO_DESDE);
+  ctx.fillStyle = FONDO;
+  ctx.fillRect(0, OSCURO_HASTA, W, H - OSCURO_HASTA);
 
   // Arriba: el logo y la pastilla «Deportistas», en el lugar y del tamaño de «Profesionales».
   if (logo) ctx.drawImage(logo, M.logo.x, M.logo.y, (logo.width / logo.height) * M.logo.alto, M.logo.alto);
