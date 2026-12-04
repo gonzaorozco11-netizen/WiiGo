@@ -8,7 +8,7 @@
 //     sobrevive al cerrar sesión: después los chicos entran con su usuario de
 //     siempre. La cookie es httpOnly: no se ve ni se copia desde la pantalla.
 //   - Un operativo en otro aparato (su celular) solo puede abrir lo de la lista
-//     RUTAS_EN_EL_CELULAR (mirar la góndola, sus recibos, Aprender). Fichar,
+//     RUTAS_EN_EL_CELULAR (mirar la góndola, Aprender). Fichar,
 //     caja, ventas, cobros y todo lo demás lo manda a /solo-tablet.
 //   - El Dueño, las marcas y las profesionales entran desde cualquier lado.
 //
@@ -26,7 +26,7 @@ export const RENOVAR_CADA_MS = 30 * 24 * 60 * 60 * 1000;
 export type Aparato = { id: string; nombre: string; iat: number };
 
 /** Lo único que un operativo puede abrir fuera de la tablet. */
-const RUTAS_EN_EL_CELULAR = ["/gondola", "/mis-recibos", "/aprender", "/solo-tablet"];
+const RUTAS_EN_EL_CELULAR = ["/gondola", "/aprender", "/solo-tablet"];
 
 export function sePuedeEnElCelular(pathname: string): boolean {
   return RUTAS_EN_EL_CELULAR.some((r) => pathname === r || pathname.startsWith(`${r}/`));

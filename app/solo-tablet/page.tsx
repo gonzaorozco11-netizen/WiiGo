@@ -51,9 +51,6 @@ export default async function SoloTabletPage({ searchParams }: { searchParams: P
                 <Link href="/gondola" className={opcion}>
                   Góndola <span className="text-neutral-400 text-sm font-medium">cuánto hay y dónde va</span>
                 </Link>
-                <Link href="/mis-recibos" className={opcion}>
-                  Mis recibos <span aria-hidden="true" className="text-neutral-400">→</span>
-                </Link>
                 <Link href="/aprender" className={opcion}>
                   Aprender <span aria-hidden="true" className="text-neutral-400">→</span>
                 </Link>

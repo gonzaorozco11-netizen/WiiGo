@@ -315,7 +315,7 @@ function FilaPersona({
           {f.pagado.idCierre && (
             <>
               <span className={f.pagado.firmado ? "text-emerald-700 font-semibold" : "text-amber-700"}>
-                {f.pagado.firmado ? "Recibo firmado ✓" : "Falta que firme el recibo (le aparece en su usuario)"}
+                {f.pagado.firmado ? "Recibo firmado ✓" : "Falta que firme el recibo (imprimilo desde Ver recibo)"}
               </span>
               <a href={`/rrhh/recibo/${f.pagado.idCierre}`} target="_blank" rel="noopener noreferrer" className="text-accent font-semibold hover:underline">
                 Ver recibo

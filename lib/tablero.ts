@@ -10,7 +10,6 @@ import { cuantosParaPedir, pedidosEsperando, proveedorDelPedido } from "@/lib/pe
 import { localDeSesion } from "@/lib/fraccionado";
 import { equipoDeHoy, type EquipoHoy } from "@/lib/equipoHoy";
 import { ventasDelDia, type VentasDelDia } from "@/lib/ventasDelDia";
-import { recibosSinFirmar } from "@/lib/misRecibos";
 
 // Tablero de inicio.
 //
@@ -133,7 +132,6 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
     : Promise.resolve({ proveedor: null, paraPedir: 0 });
   const pEsperando = puede("compras") ? pedidosEsperando(supabase).catch(() => []) : Promise.resolve([]);
   const pFaltanContar = puede("conteo") ? faltanContar(supabase, sesion.idUsuario).catch(() => 0) : Promise.resolve(0);
-  const pRecibos = recibosSinFirmar(supabase, sesion.idUsuario).catch(() => ({ n: 0, ultimo: null as string | null }));
   const pDiferencias = puede("stock-conteos")
     ? contar(supabase.from("diferencias_stock").select("id_diferencia", { count: "exact", head: true }).neq("estado", "RESUELTA"))
     : Promise.resolve(0);
@@ -562,19 +560,6 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
         detalle: "El control de tu turno: contalos cuando no haya clientes y firmá",
         valor: String(faltan),
         href: "/conteo",
-      });
-    }
-  }
-  // El recibo de sueldo de cada uno, para firmar desde su usuario (Mis recibos).
-  {
-    const sinFirmar = await pRecibos;
-    if (sinFirmar.n > 0) {
-      seguimiento.push({
-        color: "azul",
-        titulo: sinFirmar.n === 1 && sinFirmar.ultimo ? `Firmá tu sueldo de ${sinFirmar.ultimo.toLowerCase()}` : `Firmá tus ${sinFirmar.n} sueldos`,
-        detalle: "Revisá tus horas del mes y firmá con el dedo",
-        valor: String(sinFirmar.n),
-        href: "/mis-recibos",
       });
     }
   }

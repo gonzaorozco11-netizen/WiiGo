@@ -65,21 +65,6 @@ export const GUIAS: Guia[] = [
     rel: ["cobrar", "cerrar-caja"],
   },
   {
-    id: "mis-recibos",
-    audiencias: [...I],
-    tema: "Sueldo",
-    titulo: "Firmar tu recibo de sueldo",
-    donde: "Mis recibos (en el menú, debajo de Mis Tareas)",
-    rutas: ["/mis-recibos"],
-    nueva: "2026-11-12",
-    pasos: [
-      "Cuando te pagan el sueldo, en <b>Mis Tareas</b> te aparece «Firmá tu recibo».",
-      "Entrá a <b>Mis recibos</b>. Con <b>Ver el recibo</b> lo ves completo.",
-      "Tocá <b>Firmar</b>, firmá con el dedo en el recuadro y tocá <b>Confirmar firma</b>.",
-    ],
-    tip: "Firmás que recibiste esa plata. Queda guardado en tu legajo y lo podés volver a ver cuando quieras.",
-  },
-  {
     id: "pagos-equipo",
     audiencias: [...I],
     soloAdmin: true,
@@ -93,10 +78,9 @@ export const GUIAS: Guia[] = [
       "Cada persona con su estado: pagado, por pagar, atrasado, sin cargar o todavía no empezó.",
       "<b>Editar</b> te pregunta de a una: si es empleado o te factura, si se paga todos los meses, si el monto es fijo, qué día, cómo le pagás y si ya empezó. Quien todavía no empezó no suma en los costos.",
       "A los que te facturan los pagás con <b>Pagar</b>: monto, cómo, fecha, comprobante y su factura (si llega después, la subís con «Subirla»).",
-      "A los empleados se les cierra y paga el sueldo en <b>Sueldos del mes</b>. Al pagar elegís si el recibo le llega a su usuario para firmar, si firma ahí con el dedo o en papel.",
+      "A los empleados se les cierra y paga el sueldo en <b>Sueldos del mes</b>. Al pagar elegís si firma el recibo ahí con el dedo o en papel. El equipo no ve sus recibos en el sistema.",
       "Si aparece un honorario fijo «que no es de nadie» (por ejemplo, repetido), lo das de baja ahí mismo.",
     ],
-    rel: ["mis-recibos"],
   },
   {
     id: "posnet",
@@ -526,7 +510,7 @@ export const GUIAS: Guia[] = [
       "Si hay carteles de precio pendientes, te los pide antes: marcá <b>Lo puse</b> en cada uno, o <b>No pude ponerlos</b> con el motivo.",
       "Antes de fichar la salida tenés que haber hecho <b>Las 5 de hoy</b> en Aprender. Si te faltan, el aviso tiene el link para ir.",
     ],
-    tip: "Se ficha <b>solo en la tablet del local</b>: desde el celular no se puede (ahí te quedan la Góndola, Mis recibos y Aprender). Si dice que tu usuario no está vinculado a ninguna persona, avisale a administración.",
+    tip: "Se ficha <b>solo en la tablet del local</b>: desde el celular no se puede (ahí te quedan la Góndola y Aprender). Si dice que tu usuario no está vinculado a ninguna persona, avisale a administración.",
     rel: ["abrir-caja", "cerrar-caja", "carteles"],
   },
   {

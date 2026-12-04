@@ -1353,9 +1353,9 @@ function ModalPagarNomina({ fila, onClose, onPagado }: { fila: NovedadNomina; on
   const cierre = fila.cierre!;
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // El recibo (Gonzalo, 2026-11-12): le llega a su usuario para firmar, lo
-  // firma acá con el dedo, o se sube el papel firmado como antes.
-  const [recibo, setRecibo] = useState<"SU_USUARIO" | "ACA" | "PAPEL">("SU_USUARIO");
+  // El recibo: lo firma acá con el dedo, o se sube el papel firmado. La opción
+  // «le llega a su usuario» se sacó el 4/12 (el equipo no ve sus recibos).
+  const [recibo, setRecibo] = useState<"ACA" | "PAPEL">("ACA");
   const [firma, setFirma] = useState<string | null>(null);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -1364,12 +1364,11 @@ function ModalPagarNomina({ fila, onClose, onPagado }: { fila: NovedadNomina; on
     const formData = new FormData(e.currentTarget);
     if (recibo === "ACA") {
       if (!firma) {
-        setError("Que firme en el recuadro, o elegí que le llegue a su usuario.");
+        setError("Que firme en el recuadro, o elegí En papel.");
         return;
       }
       formData.set("firma", firma);
     }
-    if (recibo === "SU_USUARIO") formData.set("firma_despues", "1");
     setGuardando(true);
     pagarNomina(cierre.id_cierre, formData)
       .then((res) => {
@@ -1410,7 +1409,6 @@ function ModalPagarNomina({ fila, onClose, onPagado }: { fila: NovedadNomina; on
           <div className="space-y-1.5">
             {(
               [
-                ["SU_USUARIO", "Le llega a su usuario", "En la tablet o su celular revisa su planilla del mes y firma con el dedo"],
                 ["ACA", "Firma acá, ahora", "Con el dedo, en esta pantalla"],
                 ["PAPEL", "En papel", "Imprimís el recibo, lo firma y lo subís"],
               ] as const

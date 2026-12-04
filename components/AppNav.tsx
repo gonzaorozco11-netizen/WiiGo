@@ -233,7 +233,6 @@ function itemActivo(pathname: string): { grupo: string | null; item: NavItem } |
   const candidatos: { grupo: string | null; item: NavItem }[] = [
     ...GROUPS.flatMap((g) => g.items.map((item) => ({ grupo: g.label, item }))),
     { grupo: null, item: { href: "/mis-tareas", label: "Mis Tareas" } },
-    { grupo: null, item: { href: "/mis-recibos", label: "Mis recibos" } },
     { grupo: null, item: { href: "/junta", label: "Junta" } },
     { grupo: null, item: { href: "/configuracion", label: "Configuración" } },
     { grupo: null, item: { href: "/auditoria", label: "Auditoría" } },
@@ -341,7 +340,6 @@ export default function AppNav({
         <nav className="flex-1 overflow-y-auto px-2.5 pb-3" aria-label="Menú principal">
           {[
             { href: "/gondola", label: "Góndola", icono: "stock" as const },
-            { href: "/mis-recibos", label: "Mis recibos", icono: "rrhh" as const },
             { href: "/aprender", label: "Aprender", icono: "catalogo" as const },
           ].map((l) => (
             <Link key={l.href} href={l.href} className={`mt-0.5 ${claseLink(pathname === l.href)}`}>
@@ -377,13 +375,7 @@ export default function AppNav({
             </span>
           )}
         </Link>
-        {/* Los recibos de sueldo de cada uno, para verlos y firmarlos. El Dueño no cobra sueldo. */}
-        {!esAdmin && (
-          <Link href="/mis-recibos" className={`mt-0.5 ${claseLink(pathname === "/mis-recibos")}`}>
-            <Icono nombre="rrhh" className={pathname === "/mis-recibos" ? "text-accent" : "text-neutral-500"} />
-            Mis recibos
-          </Link>
-        )}
+        {/* Mis recibos se sacó (Gonzalo, 4/12): el equipo no ve sus recibos en el sistema. */}
         {/* Suelto y arriba, como Mis Tareas: un pedido nuevo es algo que hay
             que hacer ya, y adentro de un grupo cerrado el número no se ve. */}
         {puedeVer("/pedidos") && (

@@ -1,7 +1,5 @@
 import { notFound } from "next/navigation";
-import { cookies } from "next/headers";
 import { getSupabaseServerClient } from "@/lib/supabase";
-import { SESSION_COOKIE, readSessionToken } from "@/lib/session";
 import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import { EMISOR } from "@/lib/emisor";
@@ -48,13 +46,9 @@ export default async function ReciboPage({ params }: { params: Promise<{ idCierr
   const supabase = getSupabaseServerClient();
 
   const { data: cierre } = await supabase.from("nomina_cierres").select("*").eq("id_cierre", idCierre).maybeSingle();
-  // Lo ve quien maneja sueldos, y cada empleado el suyo (desde Mis recibos).
-  if (!tienePermiso(sesion, PERMISOS.GESTIONAR_NOMINA)) {
-    const token = (await cookies()).get(SESSION_COOKIE)?.value;
-    const propia = await readSessionToken(token, process.env.AUTH_SECRET ?? "");
-    const { data: usuario } = propia ? await supabase.from("usuarios").select("id_persona").eq("id_usuario", propia.sub).maybeSingle() : { data: null };
-    if (!cierre || !usuario?.id_persona || usuario.id_persona !== cierre.id_persona) return <PantallaBloqueada />;
-  }
+  // Solo lo ve quien maneja sueldos. Desde el 4/12 el empleado ya no ve sus
+  // recibos en el sistema (se sacó Mis recibos).
+  if (!tienePermiso(sesion, PERMISOS.GESTIONAR_NOMINA)) return <PantallaBloqueada />;
   if (!cierre) notFound();
   // La planilla del mes (si tiene horario fijo): va como anexo, firmada junto con el recibo.
   const planilla = await planillaDeRecibo(idCierre).catch(() => null);
@@ -161,7 +155,7 @@ export default async function ReciboPage({ params }: { params: Promise<{ idCierr
         <p style={{ fontSize: 13, color: "#555", margin: 0 }}>
           {firma
             ? "Firmado digitalmente por el trabajador."
-            : "Lo firma desde su usuario (Mis recibos), o imprimilo y que lo firme en papel."}
+            : "Imprimilo y que lo firme en papel."}
         </p>
       </div>
 
