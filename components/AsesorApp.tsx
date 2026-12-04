@@ -2088,8 +2088,9 @@ export default function AsesorApp({
                                   ? `${profesionales.length} para te orientar`
                                   : `${profesionales.length} te ${profesionales.length === 1 ? "asesora" : "asesoran"}`}
                             </span>
-                            <span className="inline-block mt-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold" style={{ background: "#fde7d9", color: "#a34713" }}>
-                              {profesionales.length === 1 ? t("conocerla") : t("conocelos")} →
+                            {/* Corto: en media tarjeta «Conocelos y reservá turno» ocupaba 3 renglones. */}
+                            <span className="inline-block mt-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold whitespace-nowrap" style={{ background: "#fde7d9", color: "#a34713" }}>
+                              {idioma === "en" ? "Meet them" : idioma === "pt" ? "Conheça" : profesionales.length === 1 ? "Conocela" : "Conocelas"} →
                             </span>
                           </span>
                         </span>

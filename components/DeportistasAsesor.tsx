@@ -26,15 +26,20 @@ const tx = (idioma: Idioma, es: string, en: string, pt: string) => (idioma === "
 
 export type NutriEnFicha = { id_profesional: string; nombre: string; foto: string | null };
 
+/** El circulito con su cara: la foto agrandada y centrada en el punto de foco (su cara), no la foto entera achicada. */
 function Cara({ d, tam, borde }: { d: DeportistaPublico; tam: number; borde: string }) {
   return (
-    <span className="rounded-full overflow-hidden shrink-0 grid place-items-center text-white font-extrabold" style={{ width: tam, height: tam, background: "#3b4a33", boxShadow: `0 0 0 3px ${borde}` }}>
-      {d.foto ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={d.foto} alt="" className="w-full h-full object-cover" style={{ objectPosition: d.foto_foco ?? "50% 30%" }} />
-      ) : (
-        `${d.nombre.charAt(0)}${(d.apellido ?? "").charAt(0)}`.toUpperCase()
-      )}
+    <span
+      className="rounded-full overflow-hidden shrink-0 grid place-items-center text-white font-extrabold"
+      style={{
+        width: tam,
+        height: tam,
+        backgroundColor: "#3b4a33",
+        boxShadow: `0 0 0 3px ${borde}`,
+        ...(d.foto ? { backgroundImage: `url(${d.foto})`, backgroundSize: "300% auto", backgroundPosition: d.foto_foco ?? "50% 30%" } : {}),
+      }}
+    >
+      {!d.foto && `${d.nombre.charAt(0)}${(d.apellido ?? "").charAt(0)}`.toUpperCase()}
     </span>
   );
 }
@@ -197,7 +202,8 @@ export function FichaDeportista({
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {barra}
-      <div className="flex-1 min-h-0 grid grid-cols-[360px_minmax(0,1fr)] gap-6 px-6 pt-3 pb-5">
+      {/* pt-5: con pt-3 el recuadro de la próxima carrera quedaba pegado a los idiomas (arriba a la derecha). */}
+      <div className="flex-1 min-h-0 grid grid-cols-[360px_minmax(0,1fr)] gap-6 px-6 pt-5 pb-5">
         {/* Izquierda: él */}
         <div className="relative rounded-[22px] overflow-hidden min-h-0" style={{ background: BOSQUE }}>
           {d.foto && (
