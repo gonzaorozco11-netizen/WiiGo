@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { friendlyDbError } from "@/lib/errors";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
-import { MAX_LETRAS_DEPORTE, usuarioInstagram } from "@/lib/deportistas";
+import { MAX_LETRAS_DEPORTE, MAX_PRODUCTOS_GRUPO, usuarioInstagram } from "@/lib/deportistas";
 
 // Base de Datos → Deportistas (Gonzalo, 2026-12-04). Por ahora los carga WiiGo:
 // datos, foto, carreras con foto y lo que usa de WiiGo. Sin SQL.
@@ -196,8 +196,9 @@ export async function agregarProductoDeportista(
   if (grupo !== "CARRERA" && grupo !== "DIA") return { error: "Grupo no válido." };
   const supabase = getSupabaseServerClient();
   const { count } = await supabase.from("productos_deportista").select("id", { count: "exact", head: true }).eq("id_deportista", idDeportista).eq("grupo", grupo);
-  // 4 por grupo: es lo que entra prolijo en la pantalla del local.
-  if ((count ?? 0) >= 4) return { error: "Ya tiene 4 productos en ese grupo: es lo que entra en la pantalla. Sacá uno para sumar otro." };
+  // 6 por grupo (3 filas de 2): es lo que entra prolijo en la pantalla del local.
+  if ((count ?? 0) >= MAX_PRODUCTOS_GRUPO)
+    return { error: `Ya tiene ${MAX_PRODUCTOS_GRUPO} productos en ese grupo: es lo que entra en la pantalla. Sacá uno para sumar otro.` };
   const { error } = await supabase
     .from("productos_deportista")
     .insert({ id_deportista: idDeportista, id_producto: idProducto, grupo, titulo: texto(titulo, 24), cuando: texto(cuando, 28), orden: (count ?? 0) + 1 });

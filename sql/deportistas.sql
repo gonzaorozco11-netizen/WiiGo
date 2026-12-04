@@ -49,7 +49,7 @@ create table if not exists carreras_deportista (
 create index if not exists carreras_deportista_idx on carreras_deportista(id_deportista);
 alter table carreras_deportista enable row level security;
 
--- 3) Lo que usa de WiiGo. CARRERA = lo que lleva en la competencia · DIA = el día a día.
+-- 3) Lo que usa de WiiGo. CARRERA = «En carrera» (lo que lleva) · DIA = «Antes de la carrera» (con qué se suplementa).
 create table if not exists productos_deportista (
   id             uuid primary key default gen_random_uuid(),
   id_deportista  uuid not null references deportistas(id_deportista) on delete cascade,

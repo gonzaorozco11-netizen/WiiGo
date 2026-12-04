@@ -12,7 +12,7 @@
 // grandes, y todo entra sin deslizar salvo la fila de carreras si son muchas.
 import { useMemo, useState, type ReactNode } from "react";
 import { bricolage } from "@/app/fuentes/asesor";
-import { km, marcador, nombreCompleto, type DeportistaPublico } from "@/lib/deportistas";
+import { MAX_PRODUCTOS_GRUPO, km, marcador, nombreCompleto, type DeportistaPublico } from "@/lib/deportistas";
 
 const titular = bricolage;
 const BOSQUE = "#22301f";
@@ -153,8 +153,8 @@ export function FichaDeportista({
   const [ampliada, setAmpliada] = useState<string | null>(null);
   const m = marcador(d.carreras);
   const carreraAmpliada = d.carreras.find((c) => c.id_carrera === ampliada) ?? null;
-  const enCarrera = d.productos.filter((p) => p.grupo === "CARRERA").slice(0, 4);
-  const enElDia = d.productos.filter((p) => p.grupo === "DIA").slice(0, 4);
+  const enCarrera = d.productos.filter((p) => p.grupo === "CARRERA").slice(0, MAX_PRODUCTOS_GRUPO);
+  const enElDia = d.productos.filter((p) => p.grupo === "DIA").slice(0, MAX_PRODUCTOS_GRUPO);
   const numeros = [
     { n: String(m.carreras), t: tx(idioma, "carreras", "races", "provas") },
     m.ultras > 0 ? { n: String(m.ultras), t: tx(idioma, "ultras", "ultras", "ultras") } : null,
@@ -210,6 +210,12 @@ export function FichaDeportista({
             </p>
             <p className={`${titular.className} font-extrabold text-[40px] leading-[.98] tracking-[-.02em]`}>{nombreCompleto(d)}</p>
             {d.frase && <p className="text-[15.5px] leading-snug opacity-95">«{d.frase}»</p>}
+            {/* El team va acá y no en la historia de Instagram: cambian de team (Gonzalo, 4/12). */}
+            {d.team && (
+              <p className="text-[13.5px] opacity-80">
+                {tx(idioma, "Entrena con", "Trains with", "Treina com")} {d.team}
+              </p>
+            )}
             {nutri && (
               <button
                 onClick={() => onNutri(nutri.id_profesional)}
@@ -298,7 +304,7 @@ export function FichaDeportista({
           {(enCarrera.length > 0 || enElDia.length > 0) && (
             <div className="grid grid-cols-2 gap-5">
               {grupo(tx(idioma, "En carrera", "During races", "Na prova"), enCarrera)}
-              {grupo(tx(idioma, "En el día a día", "Every day", "No dia a dia"), enElDia)}
+              {grupo(tx(idioma, "Antes de la carrera", "Before racing", "Antes da prova"), enElDia)}
             </div>
           )}
         </div>

@@ -10,6 +10,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // - Por ahora sin código ni descuento, y entran gratis.
 
 export const MAX_LETRAS_DEPORTE = 16;
+/** Productos por grupo: 3 filas de 2 es lo que entra prolijo en la pantalla del local. */
+export const MAX_PRODUCTOS_GRUPO = 6;
+/** Cómo se llaman los dos grupos de «Lo que usa» (Nicolás, 4/12: lo que lleva y con qué se suplementa antes). */
+export const GRUPOS_PRODUCTO = { CARRERA: "En carrera", DIA: "Antes de la carrera" } as const;
 
 export type CarreraDeportista = {
   id_carrera: string;

@@ -17,7 +17,7 @@ import {
   type DatosDeportista,
   type DatosCarrera,
 } from "@/app/(app)/deportistas/actions";
-import { MAX_LETRAS_DEPORTE, edadDe, km, marcador, nombreCompleto, type CarreraDeportista, type DeportistaCompleto } from "@/lib/deportistas";
+import { GRUPOS_PRODUCTO, MAX_LETRAS_DEPORTE, MAX_PRODUCTOS_GRUPO, edadDe, km, marcador, nombreCompleto, type CarreraDeportista, type DeportistaCompleto } from "@/lib/deportistas";
 
 // Base de Datos → Deportistas (Gonzalo, 2026-12-04). Se carga todo acá: datos,
 // foto, carreras con su foto y lo que usa de WiiGo. Lo que se publica sale en la
@@ -587,7 +587,7 @@ function LoQueUsa({ d, productos }: { d: DeportistaCompleto; productos: Producto
     return (
       <div>
         <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2">
-          {titulo} <span className="font-normal normal-case tracking-normal">({lista.length} de 4)</span>
+          {titulo} <span className="font-normal normal-case tracking-normal">({lista.length} de {MAX_PRODUCTOS_GRUPO})</span>
         </h3>
         {lista.length === 0 ? (
           <p className="text-sm text-neutral-400">Nada todavía.</p>
@@ -623,11 +623,12 @@ function LoQueUsa({ d, productos }: { d: DeportistaCompleto; productos: Producto
     <div className={`${caja} p-4`}>
       <h2 className="font-bold text-neutral-900">Lo que usa</h2>
       <p className="text-xs text-neutral-500 mb-4">
-        Del catálogo, con la foto de siempre. Hasta 4 en cada grupo, que es lo que entra prolijo en la pantalla. Solo lo que de verdad usa, sin prometer resultados.
+        Del catálogo, con la foto de siempre. Hasta {MAX_PRODUCTOS_GRUPO} en cada grupo, que es lo que entra prolijo en la pantalla. Solo lo que de verdad usa, sin
+        prometer resultados.
       </p>
       <div className="grid md:grid-cols-2 gap-5 mb-5">
-        {grupoLista("CARRERA", "En carrera")}
-        {grupoLista("DIA", "En el día a día")}
+        {grupoLista("CARRERA", GRUPOS_PRODUCTO.CARRERA)}
+        {grupoLista("DIA", GRUPOS_PRODUCTO.DIA)}
       </div>
 
       <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
@@ -650,8 +651,8 @@ function LoQueUsa({ d, productos }: { d: DeportistaCompleto; productos: Producto
             <label>
               <span className={etiqueta}>Grupo</span>
               <select className={campo} value={grupo} onChange={(e) => setGrupo(e.target.value as "CARRERA" | "DIA")}>
-                <option value="CARRERA">En carrera</option>
-                <option value="DIA">En el día a día</option>
+                <option value="CARRERA">{GRUPOS_PRODUCTO.CARRERA}</option>
+                <option value="DIA">{GRUPOS_PRODUCTO.DIA}</option>
               </select>
             </label>
             <label>
