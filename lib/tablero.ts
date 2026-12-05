@@ -10,6 +10,7 @@ import { cuantosParaPedir, pedidosEsperando, proveedorDelPedido } from "@/lib/pe
 import { localDeSesion } from "@/lib/fraccionado";
 import { equipoDeHoy, type EquipoHoy } from "@/lib/equipoHoy";
 import { ventasDelDia, type VentasDelDia } from "@/lib/ventasDelDia";
+import { vueltosSinDevolver } from "@/lib/vueltoEmpleado";
 
 // Tablero de inicio.
 //
@@ -123,6 +124,8 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
       ])
     : Promise.resolve([0, 0, 0] as const);
   const pPrestados = esAdmin ? cargarPreciosPrestados(supabase).catch(() => ({})) : Promise.resolve({});
+  // Vuelto que alguien del equipo puso de su plata y hay que devolverle (4/12, lib/vueltoEmpleado.ts).
+  const pVueltos = esAdmin ? vueltosSinDevolver(supabase).catch(() => []) : Promise.resolve([]);
   const pAlifrut = puede("compras")
     ? (async () => {
         const [proveedor, idLocal] = await Promise.all([proveedorDelPedido(supabase).catch(() => null), localDeSesion(supabase, sesion.idUsuario).catch(() => null)]);
@@ -322,6 +325,18 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
       urgentes.push(...avisos.urgentes);
       seguimiento.push(...avisos.seguimiento);
     }
+  }
+
+  // ---------- Vuelto de su plata (solo el Dueño) ----------
+  // Se apaga solo al tocar «Ya se lo transferí» en Turnos.
+  for (const p of await pVueltos) {
+    urgentes.push({
+      color: "ambar",
+      titulo: `Devolverle ${pesos(p.monto)} a ${p.nombre}`,
+      detalle: `Dio vuelto de su plata porque no había cambio (${plural(p.ventas.length, "venta", "ventas")}: ${p.ventas.map((v) => `#${String(v.numero).padStart(4, "0")}`).join(", ")})`,
+      valor: "→",
+      href: "/turnos#vueltos",
+    });
   }
 
   // ---------- Aprobaciones ----------

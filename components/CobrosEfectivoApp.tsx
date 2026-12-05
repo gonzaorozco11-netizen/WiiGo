@@ -87,7 +87,8 @@ export default function CobrosEfectivoApp({
   const [otroEfectivo, setOtroEfectivo] = useState("");
   const [dniVuelto, setDniVuelto] = useState("");
   // Lo que no se le da en mano (28/11): a su cuenta, o «lo deja» (turistas, sin DNI).
-  const [destinoResto, setDestinoResto] = useState<"CUENTA" | "DEJA" | null>(null);
+  // «YO» (4/12): no hay cambio en la caja y el operativo se lo da de su plata (lib/vueltoEmpleado.ts).
+  const [destinoResto, setDestinoResto] = useState<"CUENTA" | "DEJA" | "YO" | null>(null);
   const [avisoVuelto, setAvisoVuelto] = useState<string | null>(null);
 
   // Los pedidos del totem entran en cualquier momento. Sin esto la pantalla
@@ -196,11 +197,12 @@ export default function CobrosEfectivoApp({
   const destino = destinoResto ?? (clienteVenta ? "CUENTA" : null);
   const vueltoAGuardar = destino === "CUENTA" ? resto : 0;
   const vueltoDejado = destino === "DEJA" ? resto : 0;
+  const vueltoDeMiPlata = destino === "YO" ? resto : 0;
   const vueltoInvalido =
     modoVuelto === "OTRO" && otroEfectivoNum > Math.round(vuelto)
       ? "Le estás dando más que el vuelto."
       : resto > 0 && !destino
-        ? `Elegí qué pasa con los $${formatearMonto(resto)}: a su cuenta o los deja.`
+        ? `Elegí qué pasa con los $${formatearMonto(resto)}: a su cuenta, los deja o se los das vos.`
         : vueltoAGuardar > TOPE_VUELTO_GUARDADO
           ? `A su cuenta van hasta $${formatearMonto(TOPE_VUELTO_GUARDADO)}: dale más en efectivo.`
           : vueltoAGuardar > 0 && !clienteVenta && dniVuelto.replace(/\D/g, "").length < 7
@@ -213,6 +215,7 @@ export default function CobrosEfectivoApp({
     setProcesando(true);
     const guardar = vueltoAGuardar;
     const dejado = vueltoDejado;
+    const deMiPlata = vueltoDeMiPlata;
     const nombre = clienteVenta?.nombre ?? null;
     confirmarCobro(
       ventaSeleccionada.id_venta,
@@ -220,7 +223,7 @@ export default function CobrosEfectivoApp({
       esMercadoPago ? formaPagoMp : undefined,
       undefined,
       undefined,
-      guardar > 0 || dejado > 0 ? { guardarVuelto: guardar, dni: dniVuelto, dejaVuelto: dejado } : undefined
+      guardar > 0 || dejado > 0 || deMiPlata > 0 ? { guardarVuelto: guardar, dni: dniVuelto, dejaVuelto: dejado, vueltoEmpleado: deMiPlata } : undefined
     )
       .then((res) => {
         if (res.error) setError(res.error);
@@ -230,11 +233,16 @@ export default function CobrosEfectivoApp({
           setIdVentaSeleccionada(null);
           const g = res.vueltoGuardado ?? 0;
           const d = res.vueltoDejado ?? 0;
-          if (g > 0 || d > 0) {
-            const mano = Math.round(vuelto) - g - d;
+          const e = res.vueltoEmpleado ?? 0;
+          if (g > 0 || d > 0 || e > 0) {
+            const mano = Math.round(vuelto) - g - d - e;
             setAvisoVuelto(
-              `${mano > 0 ? `Dale $${formatearMonto(mano)} en efectivo. ` : "No le des vuelto. "}` +
-                (g > 0 ? `$${formatearMonto(g)} quedaron a favor de ${nombre ?? "su cuenta"} para la próxima compra.` : `Los $${formatearMonto(d)} los dejó: quedan en la caja.`)
+              `${mano > 0 ? `Dale $${formatearMonto(mano)} de la caja. ` : "No le des vuelto de la caja. "}` +
+                (g > 0
+                  ? `$${formatearMonto(g)} quedaron a favor de ${nombre ?? "su cuenta"} para la próxima compra.`
+                  : d > 0
+                    ? `Los $${formatearMonto(d)} los dejó: quedan en la caja.`
+                    : `Los $${formatearMonto(e)} se los das vos, de tu plata: quedaron anotados a tu nombre y Gonzalo te los devuelve.`)
             );
           }
         }
@@ -510,7 +518,7 @@ export default function CobrosEfectivoApp({
                               >
                                 <span>
                                   <b>Otro monto</b>
-                                  <span className="block text-xs text-neutral-500">¿Cuánto le das en efectivo?</span>
+                                  <span className="block text-xs text-neutral-500">¿Cuánto le das de la caja? (puede ser $0)</span>
                                 </span>
                                 <input
                                   value={otroEfectivo}
@@ -546,6 +554,15 @@ export default function CobrosEfectivoApp({
                                     <b className="block">🤝 Los deja</b>
                                     <span className={`text-xs ${destino === "DEJA" ? "text-neutral-300" : "text-neutral-500"}`}>No los quiere: quedan en la caja, sin DNI</span>
                                   </button>
+                                  {/* Sin cambio en la caja (4/12): se los da el operativo de su plata y WiiGo se los devuelve. */}
+                                  <button
+                                    type="button"
+                                    onClick={() => setDestinoResto("YO")}
+                                    className={`col-span-2 rounded-lg border-2 px-3 py-2 text-left text-sm ${destino === "YO" ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 bg-white"}`}
+                                  >
+                                    <b className="block">🙋 Se los doy yo, de mi plata</b>
+                                    <span className={`text-xs ${destino === "YO" ? "text-neutral-300" : "text-neutral-500"}`}>No hay cambio en la caja: quedan anotados a tu nombre y WiiGo te los devuelve</span>
+                                  </button>
                                 </div>
                               </div>
                             )}
@@ -570,6 +587,12 @@ export default function CobrosEfectivoApp({
                             {vueltoDejado > 0 && !vueltoInvalido && (
                               <p className="text-xs font-semibold text-[#3f4d33] mt-2">
                                 Dale ${formatearMonto(Math.round(vuelto) - vueltoDejado)}. Los ${formatearMonto(vueltoDejado)} quedan en la caja: solo si el cliente dice que los deja.
+                              </p>
+                            )}
+                            {vueltoDeMiPlata > 0 && !vueltoInvalido && (
+                              <p className="text-xs font-semibold text-[#3f4d33] mt-2">
+                                {Math.round(vuelto) - vueltoDeMiPlata > 0 ? `Dale $${formatearMonto(Math.round(vuelto) - vueltoDeMiPlata)} de la caja y ` : "No saques nada de la caja: dale "}
+                                ${formatearMonto(vueltoDeMiPlata)} de tu plata. Quedan anotados a tu nombre y te los devuelven. No los pongas «a su cuenta»: el cliente ya se lleva su vuelto.
                               </p>
                             )}
                             {vueltoInvalido && <p className="text-xs font-semibold text-red-600 mt-2">{vueltoInvalido}</p>}
@@ -651,12 +674,19 @@ export default function CobrosEfectivoApp({
                                 ventaSeleccionada.total_cobrado -
                                   (ventaSeleccionada.total ?? 0) -
                                   (Number((ventaSeleccionada as { vuelto_guardado?: number }).vuelto_guardado) || 0) -
-                                  (Number((ventaSeleccionada as { vuelto_dejado?: number }).vuelto_dejado) || 0),
+                                  (Number((ventaSeleccionada as { vuelto_dejado?: number }).vuelto_dejado) || 0) -
+                                  (Number((ventaSeleccionada as { vuelto_empleado?: number }).vuelto_empleado) || 0),
                                 0
                               )
                             )}
                           </span>
                         </div>
+                        {(Number((ventaSeleccionada as { vuelto_empleado?: number }).vuelto_empleado) || 0) > 0 && (
+                          <div className="flex justify-between mt-1.5 text-[#3f4d33] font-semibold">
+                            <span>De la plata de {(ventaSeleccionada as { vuelto_empleado_nombre?: string | null }).vuelto_empleado_nombre ?? "alguien del equipo"}</span>
+                            <span>${formatearMonto(Number((ventaSeleccionada as { vuelto_empleado?: number }).vuelto_empleado) || 0)}</span>
+                          </div>
+                        )}
                         {(Number((ventaSeleccionada as { vuelto_guardado?: number }).vuelto_guardado) || 0) > 0 && (
                           <div className="flex justify-between mt-1.5 text-[#3f4d33] font-semibold">
                             <span>Guardado en su cuenta</span>

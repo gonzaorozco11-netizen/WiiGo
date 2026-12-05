@@ -22,6 +22,7 @@ import { vinculoActivo, permisoCompras, cambiarPermisoCompras } from "@/lib/paci
 import { buscarProfesionalPorDni, verificarPinProfesional, calcularDescuentoCanje, registrarCanje, esProfesionalActivo } from "@/lib/canjesProfesionales";
 import { calcularCanjePuntos, aplicarCanjePuntos, calcularPuntosGanados, type LineaPuntos } from "@/lib/puntosWiigo";
 import { aplicarUsoSaldo, moverSaldo, saldoDe, validarVueltoAGuardar } from "@/lib/saldoFavor";
+import { quienCobra, validarVueltoEmpleado, faltaSqlVueltoEmpleado, AVISO_FALTA_SQL_VUELTO_EMPLEADO } from "@/lib/vueltoEmpleado";
 import { crearOrdenQrMp } from "@/lib/mercadopago";
 import { confirmarCobro, cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
 import { descontarStockDeVenta } from "@/lib/stockVenta";
@@ -220,6 +221,8 @@ type ResultadoVenta = {
   vueltoGuardado?: number;
   /** El vuelto que el cliente dejó, sin cuenta (28/11). */
   vueltoDejado?: number;
+  /** El vuelto que el cajero le dio de su plata (lib/vueltoEmpleado.ts, 4/12). */
+  vueltoEmpleado?: number;
   /** El saldo a favor que se usó para pagar esta venta. */
   saldoUsado?: number;
   puntosGenerados: number;
@@ -301,7 +304,8 @@ export async function venderPos(
   sinCombos?: boolean,
   // Saldo a favor (28/11): `usar` descuenta el vuelto guardado de otras compras;
   // `guardarVuelto` deja esa parte del vuelto en su cuenta (solo en efectivo).
-  saldo?: { usar?: boolean; guardarVuelto?: number; dejaVuelto?: number }
+  // `vueltoEmpleado` (4/12): la parte que el cajero le da de su plata (lib/vueltoEmpleado.ts).
+  saldo?: { usar?: boolean; guardarVuelto?: number; dejaVuelto?: number; vueltoEmpleado?: number }
 ): Promise<{ error: string | null; venta?: ResultadoVenta; pedido?: ResultadoPedidoMp }> {
   if (items.length === 0) return { error: "El carrito está vacío" };
   const esPosnet = medioPago === "POSNET";
@@ -611,6 +615,14 @@ export async function venderPos(
     vueltoDejado = Math.round(Number(saldo!.dejaVuelto) || 0);
     if (vueltoGuardado + vueltoDejado > Math.round(vuelto)) return { error: "Lo que deja es más que el vuelto: revisá los montos." };
   }
+  // Sin cambio en la caja, el cajero se lo da de su plata (4/12): queda a su nombre.
+  let vueltoEmpleado = 0;
+  const cajero = await quienCobra();
+  if (!esPosnet && (saldo?.vueltoEmpleado ?? 0) > 0) {
+    const v = validarVueltoEmpleado(saldo!.vueltoEmpleado!, vuelto, vueltoGuardado + vueltoDejado);
+    if ("error" in v) return { error: v.error };
+    vueltoEmpleado = v.monto;
+  }
 
   const idTurno = await turnoAbiertoDeLocal(supabase, idLocal);
   if (!idTurno) return { error: "No hay un turno de caja abierto en este local — abrilo en Turnos antes de vender." };
@@ -638,10 +650,13 @@ export async function venderPos(
       ...conSaldo,
       ...(vueltoGuardado > 0 ? { vuelto_guardado: vueltoGuardado } : {}),
       ...(vueltoDejado > 0 ? { vuelto_dejado: vueltoDejado } : {}),
+      ...(vueltoEmpleado > 0
+        ? { vuelto_empleado: vueltoEmpleado, vuelto_empleado_id_usuario: cajero.idUsuario, vuelto_empleado_nombre: cajero.nombre ?? usuario }
+        : {}),
     })
     .select("id_venta, numero")
     .single();
-  if (errorVenta) return { error: friendlyDbError(errorVenta) };
+  if (errorVenta) return { error: faltaSqlVueltoEmpleado(errorVenta.message) ? AVISO_FALTA_SQL_VUELTO_EMPLEADO : friendlyDbError(errorVenta) };
 
   // El efectivo no tiene comisión ni conciliación externa: neto = bruto, y
   // queda acreditado en el momento.
@@ -655,7 +670,7 @@ export async function venderPos(
     fecha_acreditacion: new Date().toISOString(),
     estado: "ACREDITADO",
     estado_conciliacion: "CONCILIADO",
-    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}`,
+    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado - vueltoEmpleado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}${vueltoEmpleado > 0 ? ` + $${vueltoEmpleado} de la plata de ${cajero.nombre ?? usuario ?? "el cajero"}` : ""}`,
   };
   if (esPosnet && posnetManual) {
     const posnet = posnetManual;
@@ -793,9 +808,10 @@ export async function venderPos(
         idVenta: venta.id_venta as string,
         numero: venta.numero as number,
         total,
-        vuelto: vuelto - (avisoSaldo ? 0 : vueltoGuardado) - vueltoDejado,
+        vuelto: vuelto - (avisoSaldo ? 0 : vueltoGuardado) - vueltoDejado - vueltoEmpleado,
         vueltoGuardado: avisoSaldo ? 0 : vueltoGuardado,
         vueltoDejado,
+        vueltoEmpleado,
         saldoUsado,
         puntosGenerados,
         aviso: [avisoSaldo, avisoStock].filter(Boolean).join(" ") || undefined,

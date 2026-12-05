@@ -11,6 +11,10 @@ import {
   confirmarRecuento,
   urlFotoArqueo,
   actualizarFondoCambio,
+  vueltosDelEquipo,
+  yaLeDevolviElVuelto,
+  equipoParaVuelto,
+  marcarVueltoEmpleado,
 } from "@/app/(app)/turnos/actions";
 import ArqueoCaja from "@/components/ArqueoCaja";
 
@@ -22,6 +26,8 @@ type Resumen = {
   totalVueltoGuardado?: number;
   /** El vuelto que el cliente dejó (sin cambio, sin cuenta): también se quedó en la caja (28/11). */
   totalVueltoDejado?: number;
+  /** El vuelto que alguien del equipo dio de su plata: la del cliente se quedó en la caja (4/12). */
+  totalVueltoEmpleado?: number;
   totalGastosEfectivo: number;
   totalPagosProveedorEfectivo: number;
   totalDevolucionesEfectivo: number;
@@ -39,6 +45,11 @@ type VentaTurno = {
   totalCobrado: number | null;
   usuario: string | null;
   productos: string;
+  vueltoGuardado?: number;
+  vueltoDejado?: number;
+  /** El vuelto que alguien del equipo dio de su plata (4/12). */
+  vueltoEmpleado?: number;
+  vueltoEmpleadoNombre?: string | null;
 };
 
 function formatearMonto(valor: number) {
@@ -170,8 +181,32 @@ export default function TurnosApp({
   }
 
   const efectivoRecibido = resumen
-    ? resumen.totalEfectivo + resumen.totalVueltoEntregado + (resumen.totalVueltoGuardado ?? 0) + (resumen.totalVueltoDejado ?? 0)
+    ? resumen.totalEfectivo +
+      resumen.totalVueltoEntregado +
+      (resumen.totalVueltoGuardado ?? 0) +
+      (resumen.totalVueltoDejado ?? 0) +
+      (resumen.totalVueltoEmpleado ?? 0)
     : 0;
+
+  // Lo que pusieron de su plata y falta devolverles (4/12): Mis Tareas trae acá.
+  const [vueltos, setVueltos] = useState<Awaited<ReturnType<typeof vueltosDelEquipo>>>([]);
+  const [devolviendo, setDevolviendo] = useState<string | null>(null);
+  const [marcando, setMarcando] = useState<VentaTurno | null>(null);
+  useEffect(() => {
+    if (!puedeAdministrar) return;
+    vueltosDelEquipo().then(setVueltos).catch(() => setVueltos([]));
+  }, [puedeAdministrar]);
+
+  function handleYaSeLoTransferi(clave: string, idsVenta: string[]) {
+    setDevolviendo(clave);
+    setError(null);
+    yaLeDevolviElVuelto(idsVenta)
+      .then((r) => {
+        if (r.error) setError(r.error);
+        else setVueltos((prev) => prev.filter((p) => p.clave !== clave));
+      })
+      .finally(() => setDevolviendo(null));
+  }
 
   return (
     <div>
@@ -204,6 +239,42 @@ export default function TurnosApp({
         <p className="text-sm text-red-600 mb-4" role="alert">
           {error}
         </p>
+      )}
+
+      {/* Vuelto de su plata (4/12): lo que alguien del equipo puso de su bolsillo y hay que devolverle. */}
+      {puedeAdministrar && vueltos.length > 0 && (
+        <section id="vueltos" className="rounded-xl border border-amber-200 bg-amber-50 p-4 mb-4">
+          <p className="text-sm font-bold text-amber-900">Vuelto que pusieron de su plata</p>
+          <p className="mt-0.5 text-xs text-amber-800">No había cambio en la caja y se lo dieron al cliente de su bolsillo. Transferíselo y tocá «Ya se lo transferí».</p>
+          <ul className="mt-3 space-y-2">
+            {vueltos.map((p) => (
+              <li key={p.clave} className="flex flex-wrap items-center gap-3 rounded-lg bg-white px-3 py-2.5">
+                <span className="min-w-0 flex-1 text-sm">
+                  Devolverle <b className="tabular-nums">${formatearMonto(p.monto)}</b> a <b>{p.nombre}</b>
+                  <span className="block text-xs text-neutral-500">
+                    {p.ventas.map((x) => `venta ${formatearPedido(x.numero)} · $${formatearMonto(x.monto)} · ${formatearFechaHora(x.fecha)}`).join(" — ")}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  disabled={devolviendo !== null}
+                  onClick={() => handleYaSeLoTransferi(p.clave, p.ventas.map((x) => x.idVenta))}
+                  className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white disabled:opacity-50"
+                >
+                  {devolviendo === p.clave ? "Guardando…" : "Ya se lo transferí"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {marcando && (
+        <MarcarVueltoEmpleado
+          venta={marcando}
+          onCerrar={() => setMarcando(null)}
+          onListo={() => window.location.reload()}
+        />
       )}
 
       {/* El sobre de cambio de este local: con eso abre cada turno. */}
@@ -372,7 +443,7 @@ export default function TurnosApp({
               <p className="text-sm text-neutral-400 text-center py-8">Todavía no hay ventas en este turno.</p>
             ) : (
               <div className="overflow-x-auto">
-                <VentasTabla ventas={ventasAbierto} />
+                <VentasTabla ventas={ventasAbierto} onMarcarVuelto={puedeAdministrar ? setMarcando : undefined} />
               </div>
             )}
           </div>
@@ -471,7 +542,7 @@ export default function TurnosApp({
                               </p>
                             ) : (
                               <div className="pl-8 pr-2">
-                                <VentasTabla ventas={ventasPorTurno[t.id_turno] ?? []} compacta />
+                                <VentasTabla ventas={ventasPorTurno[t.id_turno] ?? []} compacta onMarcarVuelto={puedeAdministrar ? setMarcando : undefined} />
                               </div>
                             )}
                           </td>
@@ -617,7 +688,108 @@ function StatCard({
   );
 }
 
-function VentasTabla({ ventas, compacta = false }: { ventas: VentaTurno[]; compacta?: boolean }) {
+/**
+ * Marcar después que el vuelto de una venta lo puso alguien del equipo de su
+ * plata (4/12). Si había quedado en la cuenta del cliente, se le saca el saldo.
+ */
+function MarcarVueltoEmpleado({ venta, onCerrar, onListo }: { venta: VentaTurno; onCerrar: () => void; onListo: () => void }) {
+  const vuelto = Math.max(0, Math.round((venta.totalCobrado ?? 0) - venta.total));
+  const [equipo, setEquipo] = useState<{ idUsuario: string; nombre: string }[]>([]);
+  const [idUsuario, setIdUsuario] = useState("");
+  const [monto, setMonto] = useState(String(vuelto));
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  useEffect(() => {
+    equipoParaVuelto().then(setEquipo).catch(() => setEquipo([]));
+  }, []);
+  const montoNum = Number(monto.replace(/[^\d]/g, "")) || 0;
+  const delCliente = Math.min(venta.vueltoGuardado ?? 0, montoNum);
+
+  function guardar() {
+    setGuardando(true);
+    setError(null);
+    marcarVueltoEmpleado(venta.idVenta, idUsuario, montoNum)
+      .then((r) => {
+        if (r.error) setError(r.error);
+        else if (r.aviso) setAviso(r.aviso);
+        else onListo();
+      })
+      .finally(() => setGuardando(false));
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/40 grid place-items-center p-4" role="dialog" aria-label="El vuelto lo puso alguien del equipo">
+      <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl">
+        <p className="text-base font-bold text-neutral-900">Venta {formatearPedido(venta.numero)}: el vuelto lo puso alguien del equipo</p>
+        <p className="mt-1 text-sm text-neutral-500">
+          Pagó ${formatearMonto(venta.totalCobrado ?? 0)} por ${formatearMonto(venta.total)}: vuelto de ${formatearMonto(vuelto)}.
+        </p>
+        {aviso ? (
+          <>
+            <p className="mt-4 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm font-semibold text-emerald-800">✓ Listo. {aviso}</p>
+            <button onClick={onListo} className="mt-4 w-full rounded-lg bg-neutral-900 py-2.5 text-sm font-bold text-white">
+              Cerrar
+            </button>
+          </>
+        ) : (
+          <>
+            <label className="mt-4 block text-xs font-semibold text-neutral-600">
+              ¿Quién lo puso de su plata?
+              <select value={idUsuario} onChange={(e) => setIdUsuario(e.target.value)} className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-2 text-sm">
+                <option value="">Elegí a la persona</option>
+                {equipo.map((u) => (
+                  <option key={u.idUsuario} value={u.idUsuario}>
+                    {u.nombre}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="mt-3 block text-xs font-semibold text-neutral-600">
+              ¿Cuánto puso?
+              <input
+                value={monto}
+                onChange={(e) => setMonto(e.target.value.replace(/[^\d]/g, ""))}
+                inputMode="numeric"
+                className="mt-1 w-full rounded-lg border border-neutral-300 px-2.5 py-2 text-sm"
+              />
+            </label>
+            {delCliente > 0 && (
+              <p className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-900">
+                Ese vuelto había quedado como saldo a favor del cliente. Como ya lo recibió en mano, se le sacan los ${formatearMonto(delCliente)} de su cuenta.
+              </p>
+            )}
+            <p className="mt-3 text-xs text-neutral-500">Te queda la tarea de devolvérselo, en esta pantalla y en Mis Tareas.</p>
+            {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
+            <div className="mt-4 flex gap-2.5">
+              <button onClick={onCerrar} className="flex-1 rounded-lg border border-neutral-300 py-2.5 text-sm font-semibold text-neutral-700">
+                Cancelar
+              </button>
+              <button
+                onClick={guardar}
+                disabled={guardando || !idUsuario || montoNum <= 0 || montoNum > vuelto}
+                className="flex-1 rounded-lg bg-neutral-900 py-2.5 text-sm font-bold text-white disabled:opacity-40"
+              >
+                {guardando ? "Guardando…" : "Confirmar"}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function VentasTabla({
+  ventas,
+  compacta = false,
+  onMarcarVuelto,
+}: {
+  ventas: VentaTurno[];
+  compacta?: boolean;
+  /** Solo administración: «El vuelto lo puso alguien del equipo» (4/12). */
+  onMarcarVuelto?: (v: VentaTurno) => void;
+}) {
   const tam = compacta ? "text-xs" : "text-sm";
   const pad = compacta ? "p-2.5" : "p-3";
   return (
@@ -654,6 +826,20 @@ function VentasTabla({ ventas, compacta = false }: { ventas: VentaTurno[]; compa
               {v.medioPago === "EFECTIVO" && v.totalCobrado != null && v.totalCobrado > v.total
                 ? `$${formatearMonto(v.totalCobrado - v.total)}`
                 : "—"}
+              {(v.vueltoEmpleado ?? 0) > 0 ? (
+                <span className="block text-[11px] font-semibold text-[#3f4d33]">🙋 de la plata de {v.vueltoEmpleadoNombre ?? "alguien"}</span>
+              ) : (v.vueltoGuardado ?? 0) > 0 ? (
+                <span className="block text-[11px] text-neutral-500">a su cuenta</span>
+              ) : null}
+              {onMarcarVuelto && v.medioPago === "EFECTIVO" && v.totalCobrado != null && v.totalCobrado > v.total && !(v.vueltoEmpleado ?? 0) && (
+                <button
+                  type="button"
+                  onClick={() => onMarcarVuelto(v)}
+                  className="block ml-auto mt-0.5 text-[11px] font-semibold text-accent hover:underline whitespace-nowrap"
+                >
+                  ¿Lo puso alguien de su plata?
+                </button>
+              )}
             </td>
           </tr>
         ))}

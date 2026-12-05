@@ -10,6 +10,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { transferenciasPendientes } from "@/lib/transferenciasPendientes";
 import { after } from "next/server";
 import { mandarResumenDeTurno, turnoDeCierre } from "@/lib/resumenTurno";
+import { vueltosSinDevolver, faltaSqlVueltoEmpleado, AVISO_FALTA_SQL_VUELTO_EMPLEADO, type VueltoAlEquipo } from "@/lib/vueltoEmpleado";
+import { moverSaldo, saldoDe } from "@/lib/saldoFavor";
 
 const pesosAr = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
 
@@ -156,6 +158,10 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
   let totalVueltoGuardado = 0;
   // El vuelto que el cliente dejó (turistas sin cambio, 28/11): también quedó en el cajón.
   let totalVueltoDejado = 0;
+  // El vuelto que alguien del equipo dio de su plata (4/12, lib/vueltoEmpleado.ts):
+  // la plata del cliente quedó entera en el cajón.
+  let totalVueltoEmpleado = 0;
+  const vueltosEmpleado: { numero: number; nombre: string; monto: number }[] = [];
   let totalMercadoPago = 0;
   let totalPosnetDebito = 0;
   let totalPosnetCredito = 0;
@@ -170,6 +176,11 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
       totalRecibidoEfectivo += v.total_cobrado ?? v.total ?? 0;
       totalVueltoGuardado += Number(v.vuelto_guardado ?? 0) || 0;
       totalVueltoDejado += Number(v.vuelto_dejado ?? 0) || 0;
+      const deSuPlata = Number(v.vuelto_empleado ?? 0) || 0;
+      if (deSuPlata > 0) {
+        totalVueltoEmpleado += deSuPlata;
+        vueltosEmpleado.push({ numero: (v.numero as number) ?? 0, nombre: (v.vuelto_empleado_nombre as string | null) ?? "Alguien del equipo", monto: deSuPlata });
+      }
     } else if (v.medio_pago === "POSNET") {
       // Una anulada se anula también en el aparato: no entra al cierre de lote.
       if (v.estado !== "PAGADA") continue;
@@ -240,9 +251,11 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
     totalPosnetCredito,
     cantidadPosnetDebito,
     cantidadPosnetCredito,
-    totalVueltoEntregado: totalRecibidoEfectivo - totalEfectivo - totalVueltoGuardado - totalVueltoDejado,
+    totalVueltoEntregado: totalRecibidoEfectivo - totalEfectivo - totalVueltoGuardado - totalVueltoDejado - totalVueltoEmpleado,
     totalVueltoGuardado,
     totalVueltoDejado,
+    totalVueltoEmpleado,
+    vueltosEmpleado,
     totalGastosEfectivo,
     totalPagosProveedorEfectivo,
     totalDevolucionesEfectivo,
@@ -273,7 +286,8 @@ export async function resumenTurnoAbierto(idTurno: string) {
       turno.monto_inicial_efectivo +
       resumen.totalEfectivo +
       resumen.totalVueltoGuardado +
-      resumen.totalVueltoDejado -
+      resumen.totalVueltoDejado +
+      resumen.totalVueltoEmpleado -
       resumen.totalGastosEfectivo -
       resumen.totalPagosProveedorEfectivo -
       resumen.totalDevolucionesEfectivo,
@@ -337,7 +351,8 @@ export async function cerrarTurno(
       turno.monto_inicial_efectivo +
       resumen.totalEfectivo +
       resumen.totalVueltoGuardado +
-      resumen.totalVueltoDejado -
+      resumen.totalVueltoDejado +
+      resumen.totalVueltoEmpleado -
       resumen.totalGastosEfectivo -
       resumen.totalPagosProveedorEfectivo -
       resumen.totalDevolucionesEfectivo;
@@ -490,7 +505,8 @@ export async function ventasDeTurno(idTurno: string) {
   const supabase = getSupabaseServerClient();
   const { data: ventas, error } = await supabase
     .from("ventas")
-    .select("id_venta, numero, fecha, medio_pago, total, total_cobrado, usuario")
+    // select("*"): las columnas del vuelto (sql/saldo-favor.sql, sql/vuelto-empleado.sql) pueden faltar todavía.
+    .select("*")
     .eq("id_turno", idTurno)
     .eq("estado", "PAGADA")
     .order("fecha", { ascending: true });
@@ -536,5 +552,125 @@ export async function ventasDeTurno(idTurno: string) {
     totalCobrado: v.total_cobrado,
     usuario: v.usuario,
     productos: (detallePorVenta.get(v.id_venta) ?? []).join(", "),
+    vueltoGuardado: Number(v.vuelto_guardado ?? 0) || 0,
+    vueltoDejado: Number(v.vuelto_dejado ?? 0) || 0,
+    vueltoEmpleado: Number(v.vuelto_empleado ?? 0) || 0,
+    vueltoEmpleadoNombre: (v.vuelto_empleado_nombre as string | null) ?? null,
   }));
+}
+
+// ---------- Vuelto de su plata (Gonzalo, 4/12: lib/vueltoEmpleado.ts) ----------
+
+/** Lo que el Dueño le tiene que devolver a cada uno. Solo administración. */
+export async function vueltosDelEquipo(): Promise<VueltoAlEquipo[]> {
+  if (!(await puedeAdministrarCaja())) return [];
+  return vueltosSinDevolver(getSupabaseServerClient());
+}
+
+/** «Ya se lo transferí»: salda esas ventas (las de una persona). */
+export async function yaLeDevolviElVuelto(idsVenta: string[]): Promise<{ error: string | null }> {
+  if (!(await puedeAdministrarCaja())) return { error: "Solo administración puede marcarlo." };
+  if (idsVenta.length === 0) return { error: null };
+  const supabase = getSupabaseServerClient();
+  const { error } = await supabase
+    .from("ventas")
+    .update({ vuelto_empleado_devuelto_el: new Date().toISOString(), vuelto_empleado_devuelto_por: await usuarioActual() })
+    .in("id_venta", idsVenta)
+    .gt("vuelto_empleado", 0)
+    .is("vuelto_empleado_devuelto_el", null);
+  if (error) return { error: faltaSqlVueltoEmpleado(error.message) ? AVISO_FALTA_SQL_VUELTO_EMPLEADO : friendlyDbError(error) };
+  revalidatePath("/turnos");
+  revalidatePath("/");
+  return { error: null };
+}
+
+/** Las personas del equipo (para elegir quién puso el vuelto, al marcarlo después). */
+export async function equipoParaVuelto(): Promise<{ idUsuario: string; nombre: string }[]> {
+  if (!(await puedeAdministrarCaja())) return [];
+  const supabase = getSupabaseServerClient();
+  const { data } = await supabase.from("usuarios").select("id_usuario, nombre, id_marca, id_profesional").eq("estado", "ACTIVO").order("nombre");
+  return (data ?? [])
+    .filter((u) => !u.id_marca && !u.id_profesional)
+    .map((u) => ({ idUsuario: u.id_usuario as string, nombre: (u.nombre as string) ?? "—" }));
+}
+
+/**
+ * Marcar después (venta ya cobrada) que el vuelto lo puso alguien del equipo.
+ * Sale primero de lo que había quedado en la cuenta del cliente (se le saca el
+ * saldo: el vuelto ya lo recibió en mano), después de lo que «dejó», y lo que
+ * falte, de lo que el sistema creía que salió de la caja: eso sí cambia lo que
+ * tenía que haber, y si el turno ya cerró se corrige su diferencia.
+ */
+export async function marcarVueltoEmpleado(idVenta: string, idUsuario: string, monto: number): Promise<{ error: string | null; aviso?: string }> {
+  if (!(await puedeAdministrarCaja())) return { error: "Solo administración puede marcarlo." };
+  const supabase = getSupabaseServerClient();
+  const { data: v, error } = await supabase.from("ventas").select("*").eq("id_venta", idVenta).maybeSingle();
+  if (error) return { error: friendlyDbError(error) };
+  if (!v) return { error: "No se encontró la venta." };
+  if (v.medio_pago !== "EFECTIVO") return { error: "Solo en ventas cobradas en efectivo." };
+  if (!("vuelto_empleado" in v)) return { error: AVISO_FALTA_SQL_VUELTO_EMPLEADO };
+  if ((Number(v.vuelto_empleado) || 0) > 0) return { error: `Esta venta ya tiene anotado el vuelto de ${v.vuelto_empleado_nombre ?? "alguien del equipo"}.` };
+
+  const vuelto = Math.round((Number(v.total_cobrado) || 0) - (Number(v.total) || 0));
+  const m = Math.round(Number(monto) || 0);
+  if (m <= 0) return { error: "Escribí cuánto puso." };
+  if (m > vuelto) return { error: `El vuelto de esta venta fue de ${pesosAr(vuelto)}: no puede ser más.` };
+
+  const { data: persona } = await supabase.from("usuarios").select("id_usuario, nombre").eq("id_usuario", idUsuario).maybeSingle();
+  if (!persona) return { error: "Elegí quién puso la plata." };
+
+  const guardado = Number(v.vuelto_guardado) || 0;
+  const dejado = Number(v.vuelto_dejado) || 0;
+  const deGuardado = Math.min(guardado, m);
+  const deDejado = Math.min(dejado, m - deGuardado);
+  const deCaja = m - deGuardado - deDejado;
+  const quien = await usuarioActual();
+
+  // El saldo que había quedado a favor del cliente se le saca: el vuelto ya lo tuvo en mano.
+  let aviso: string | undefined;
+  if (deGuardado > 0 && v.id_cliente) {
+    const disponible = await saldoDe(supabase, v.id_cliente as string);
+    if (disponible < deGuardado) {
+      return { error: `Ese vuelto había quedado en la cuenta del cliente y ya usó parte (le quedan ${pesosAr(disponible)} de ${pesosAr(deGuardado)}). Revisalo en Clientes antes de marcarlo.` };
+    }
+    const s = await moverSaldo(supabase, { idCliente: v.id_cliente as string, monto: -deGuardado, tipo: "AJUSTE", idVenta, usuario: quien });
+    if (s.error) return { error: s.error };
+    const { data: c } = await supabase.from("clientes").select("nombre, apellido").eq("id_cliente", v.id_cliente).maybeSingle();
+    aviso = `A ${[c?.nombre, c?.apellido].filter(Boolean).join(" ") || "el cliente"} se le sacaron los ${pesosAr(deGuardado)} de saldo a favor.`;
+  }
+
+  const { error: errorVenta } = await supabase
+    .from("ventas")
+    .update({
+      vuelto_guardado: guardado - deGuardado,
+      vuelto_dejado: dejado - deDejado,
+      vuelto_empleado: m,
+      vuelto_empleado_id_usuario: persona.id_usuario,
+      vuelto_empleado_nombre: persona.nombre,
+    })
+    .eq("id_venta", idVenta);
+  if (errorVenta) return { error: friendlyDbError(errorVenta) };
+
+  // Lo que el sistema creía que había salido de la caja: con el turno cerrado, la diferencia se corrige.
+  if (deCaja > 0 && v.id_turno) {
+    const { data: t } = await supabase
+      .from("turnos")
+      .select("estado, efectivo_esperado, diferencia_efectivo, total_vuelto_entregado")
+      .eq("id_turno", v.id_turno)
+      .maybeSingle();
+    if (t?.estado === "CERRADO") {
+      await supabase
+        .from("turnos")
+        .update({
+          efectivo_esperado: (Number(t.efectivo_esperado) || 0) + deCaja,
+          diferencia_efectivo: (Number(t.diferencia_efectivo) || 0) - deCaja,
+          total_vuelto_entregado: Math.max(0, (Number(t.total_vuelto_entregado) || 0) - deCaja),
+        })
+        .eq("id_turno", v.id_turno);
+    }
+  }
+
+  revalidatePath("/turnos");
+  revalidatePath("/");
+  return { error: null, aviso };
 }

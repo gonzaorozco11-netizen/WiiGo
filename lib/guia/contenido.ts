@@ -606,6 +606,23 @@ export const GUIAS: Guia[] = [
     rel: ["comprobante"],
   },
   {
+    id: "vuelto-de-mi-plata",
+    audiencias: [...I],
+    pantalla: "pos",
+    tema: "Caja",
+    titulo: "No hay cambio y le doy el vuelto de mi plata",
+    donde: "Vender (Caja) o Cobros en efectivo → abajo del vuelto",
+    rutas: ["/pos", "/cobros-efectivo"],
+    pasos: [
+      "Cobrá en efectivo y escribí con cuánto pagó.",
+      "Abajo del vuelto tocá <b>Otro monto</b> y escribí cuánto le das <b>de la caja</b> (si no le das nada de la caja, dejalo en $0).",
+      "En «¿Y los $…?» tocá <b>🙋 Se los doy yo, de mi plata</b>.",
+      "Cobrá y dale al cliente el vuelto de tu bolsillo. Queda anotado a tu nombre y WiiGo te lo devuelve por transferencia.",
+    ],
+    tip: "No lo pongas «A su cuenta»: eso le deja la plata a favor al cliente, y si además le diste el vuelto, se lleva el doble. Con «Se los doy yo» el cierre de caja cuadra solo: la plata del cliente queda en el cajón y el arqueo ya lo sabe.",
+    rel: ["vuelto-a-favor"],
+  },
+  {
     id: "historias",
     audiencias: [...I],
     pantalla: "historias",
@@ -1355,6 +1372,7 @@ export const GLOSARIO: Termino[] = [
 ];
 
 export const NOVEDADES: Novedad[] = [
+  { audiencias: ["interno"], fecha: "2026-12-04", titulo: "Vuelto de tu plata", detalle: "Si no hay cambio y le das el vuelto de tu bolsillo, elegí «🙋 Se los doy yo» al cobrar: queda a tu nombre, la caja cuadra y te lo devuelven." },
   { audiencias: ["interno"], soloAdmin: true, fecha: "2026-12-04", titulo: "Deportistas WiiGo", detalle: "Base de Datos → Deportistas: cargás a los deportistas con sus carreras y lo que usan, y salen en la pantalla del local." },
   { audiencias: ["interno"], fecha: "2026-11-02", titulo: "Guía WiiGo", detalle: "El botón «¿Alguna duda?» está en todas las pantallas. Si algo no está, mandá la pregunta desde ahí." },
   { audiencias: ["marca"], fecha: "2026-11-02", titulo: "Guía para marcas", detalle: "El botón «¿Alguna duda?» explica tu tablero, tus liquidaciones y el programa de profesionales." },

@@ -19,6 +19,7 @@ import { facturarAlAcreditarse } from "@/lib/arca/config";
 import { descontarStockDeVenta } from "@/lib/stockVenta";
 import { CLAVE_COMISION_COBRO, POSNET_POR_DEFECTO } from "@/lib/formasPago";
 import { aplicarUsoSaldo, moverSaldo, validarVueltoAGuardar } from "@/lib/saldoFavor";
+import { quienCobra, validarVueltoEmpleado, faltaSqlVueltoEmpleado, AVISO_FALTA_SQL_VUELTO_EMPLEADO } from "@/lib/vueltoEmpleado";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 async function usuarioActual() {
@@ -61,8 +62,9 @@ export async function confirmarCobro(
   // compra se hizo sin DNI, `dni` dice de quién es (y la venta pasa a ser suya).
   // `dejaVuelto` (28/11): lo que el cliente no quiere que se le dé (un turista sin
   // cambio): queda en la caja, sin cuenta ni DNI.
-  saldo?: { guardarVuelto?: number; dni?: string; dejaVuelto?: number }
-): Promise<{ error: string | null; vueltoGuardado?: number; vueltoDejado?: number }> {
+  // `vueltoEmpleado` (4/12): la parte que el operativo le da de su plata (lib/vueltoEmpleado.ts).
+  saldo?: { guardarVuelto?: number; dni?: string; dejaVuelto?: number; vueltoEmpleado?: number }
+): Promise<{ error: string | null; vueltoGuardado?: number; vueltoDejado?: number; vueltoEmpleado?: number }> {
   try {
     const supabase = getSupabaseServerClient();
 
@@ -139,6 +141,14 @@ export async function confirmarCobro(
     vueltoDejado = Math.round(Number(saldo!.dejaVuelto) || 0);
     if (vueltoGuardado + vueltoDejado > Math.round(montoRecibido - total)) return { error: "Lo que deja es más que el vuelto: revisá los montos." };
   }
+  // Sin cambio en la caja, el operativo se lo da de su plata (4/12): queda a su nombre.
+  let vueltoEmpleado = 0;
+  const cajero = await quienCobra();
+  if (!esMercadoPago && !esNave && (saldo?.vueltoEmpleado ?? 0) > 0) {
+    const v = validarVueltoEmpleado(saldo!.vueltoEmpleado!, montoRecibido - total, vueltoGuardado + vueltoDejado);
+    if ("error" in v) return { error: v.error };
+    vueltoEmpleado = v.monto;
+  }
 
   let pagoInsert: Record<string, unknown>;
   if (esNave) {
@@ -210,7 +220,7 @@ export async function confirmarCobro(
       fecha_acreditacion: new Date().toISOString(),
       estado: "ACREDITADO",
       estado_conciliacion: "CONCILIADO",
-      observaciones: `Confirmado por ${usuario ?? "personal"} · Pagó con $${montoRecibido} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}`,
+      observaciones: `Confirmado por ${usuario ?? "personal"} · Pagó con $${montoRecibido} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado - vueltoEmpleado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}${vueltoEmpleado > 0 ? ` + $${vueltoEmpleado} de la plata de ${cajero.nombre ?? usuario ?? "el operativo"}` : ""}`,
     };
   }
 
@@ -230,13 +240,20 @@ export async function confirmarCobro(
       id_turno: esNaveOnline ? null : idTurno,
       ...(vueltoGuardado > 0 ? { vuelto_guardado: vueltoGuardado } : {}),
       ...(vueltoDejado > 0 ? { vuelto_dejado: vueltoDejado } : {}),
+      ...(vueltoEmpleado > 0
+        ? { vuelto_empleado: vueltoEmpleado, vuelto_empleado_id_usuario: cajero.idUsuario, vuelto_empleado_nombre: cajero.nombre ?? usuario }
+        : {}),
       ...(clienteNuevo ? { id_cliente: clienteNuevo } : {}),
     })
     .eq("id_venta", idVenta)
     .eq("estado", "PENDIENTE_PAGO")
     .select("id_venta")
     .maybeSingle();
-  if (errorVentaUpdate) return { error: friendlyDbError(errorVentaUpdate) };
+  if (errorVentaUpdate) {
+    // El pago recién insertado no puede quedar suelto si la venta no se pudo marcar.
+    await supabase.from("pagos").delete().eq("id_pago", pago.id_pago);
+    return { error: faltaSqlVueltoEmpleado(errorVentaUpdate.message) ? AVISO_FALTA_SQL_VUELTO_EMPLEADO : friendlyDbError(errorVentaUpdate) };
+  }
   if (!ventaActualizada) {
     // El pago ya se había insertado antes de descubrir la cancelación —
     // se deshace para no dejar un cobro huérfano sin venta pagada detrás.
@@ -394,7 +411,7 @@ export async function confirmarCobro(
     revalidatePath("/cobros-efectivo");
     revalidatePath("/clientes");
     revalidatePath("/ventas");
-    return { error: null, vueltoGuardado, vueltoDejado };
+    return { error: null, vueltoGuardado, vueltoDejado, vueltoEmpleado };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "No se pudo confirmar el cobro" };
   }

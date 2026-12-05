@@ -171,6 +171,18 @@ export default function ArqueoCaja({
               <b>+{pesos(resumen.totalVueltoDejado ?? 0)}</b>
             </div>
           )}
+          {/* Vuelto de su plata (4/12): la plata del cliente quedó entera en el cajón. */}
+          {resumen.totalVueltoEmpleado > 0 && (
+            <div className={fila}>
+              <span>
+                Vuelto que pusieron de su plata{" "}
+                <span className="text-neutral-400">
+                  ({resumen.vueltosEmpleado.map((x) => `${x.nombre} · venta #${String(x.numero).padStart(4, "0")}`).join(", ")})
+                </span>
+              </span>
+              <b>+{pesos(resumen.totalVueltoEmpleado)}</b>
+            </div>
+          )}
           <div className={`${fila} text-neutral-400`}>
             <span>Mercado Pago (no entra a la caja)</span>
             <span>{pesos(resumen.totalMercadoPago)}</span>

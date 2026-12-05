@@ -213,6 +213,17 @@ export async function mandarResumenDeTurno(
     const masVendidos = [...productos.values()].sort((a, b) => b.unidades - a.unidades || b.monto - a.monto).slice(0, 5);
     const devoluciones = devolucionesRes.data ?? [];
     const devuelto = devoluciones.reduce((a, d) => a + Number(d.monto_devuelto ?? 0), 0);
+    // Vuelto de su plata (4/12): aparte y sin trabar el mail si falta sql/vuelto-empleado.sql.
+    const { data: deSuPlata } = await supabase
+      .from("ventas")
+      .select("numero, vuelto_empleado, vuelto_empleado_nombre")
+      .gt("vuelto_empleado", 0)
+      .gt("fecha", desde.toISOString())
+      .lte("fecha", ahora.toISOString())
+      .then(
+        (r) => r,
+        () => ({ data: null })
+      );
 
     // ===== El mail =====
     const nombreTurno = NOMBRE_TURNO[turno];
@@ -271,6 +282,11 @@ export async function mandarResumenDeTurno(
       ),
       devoluciones.length > 0
         ? `<p style="margin:16px 0 0;padding:10px 14px;background:#fdf8ef;border:1px solid #efe4cf;border-radius:10px;font-size:14px;color:#6b5420">↩ ${devoluciones.length} ${devoluciones.length === 1 ? "devolución" : "devoluciones"}: se devolvieron ${pesos(devuelto)}.</p>`
+        : "",
+      (deSuPlata ?? []).length > 0
+        ? `<p style="margin:16px 0 0;padding:10px 14px;background:#fdf8ef;border:1px solid #efe4cf;border-radius:10px;font-size:14px;color:#6b5420">🙋 No había cambio: ${(deSuPlata ?? [])
+            .map((v) => `${v.vuelto_empleado_nombre ?? "alguien del equipo"} dio ${pesos(Number(v.vuelto_empleado) || 0)} de su plata (venta #${String(v.numero).padStart(4, "0")})`)
+            .join(" · ")}. Devolvéselo y marcalo en Turnos.</p>`
         : "",
     ].join("");
 
