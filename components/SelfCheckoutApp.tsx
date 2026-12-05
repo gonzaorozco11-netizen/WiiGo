@@ -9,6 +9,7 @@ import { precioDe, type MedioDePago } from "@/lib/precios";
 import type { Clima } from "@/lib/clima";
 import { WIIGO_LOGO_DATA_URI, WIIGO_ISOTIPO_DATA_URI } from "@/lib/wiigo-logo-data";
 import { FUENTES_BLACK_FRIDAY, WIIGO_PALABRA_BLANCO_DATA_URI } from "@/lib/totemBlackFriday";
+import TotemNavidad, { esNavidad } from "@/components/TotemNavidad";
 import {
   construirTicketEscPos,
   construirTextoTicket,
@@ -1635,6 +1636,17 @@ export default function SelfCheckoutApp({
     const t = setInterval(() => setBlackFriday(Date.now() < Date.parse("2026-12-01T03:00:00Z")), 10 * 60 * 1000);
     return () => clearInterval(t);
   }, [blackFriday]);
+  // Navidad (Gonzalo, 4/12): del 8/12 al 6/1 la pantalla de inicio es la del pino
+  // (components/TotemNavidad.tsx). Se prende y se apaga sola (se revisa cada 10
+  // minutos: el tótem queda prendido días). Con ?navidad=1 se ve antes, para probarla.
+  const [navidad, setNavidad] = useState(
+    () => esNavidad(Date.now()) || (typeof window !== "undefined" && /[?&]navidad=1(&|$)/.test(window.location.search))
+  );
+  useEffect(() => {
+    if (/[?&]navidad=1(&|$)/.test(window.location.search)) return;
+    const t = setInterval(() => setNavidad(esNavidad(Date.now())), 10 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
   const idsCargados = useMemo(() => new Set(variantes.map((v) => v.id_variante)), [variantes]);
   const productosCargados = useMemo(() => new Set(productos.map((p) => p.id_producto)), [productos]);
 
@@ -2769,6 +2781,10 @@ export default function SelfCheckoutApp({
 
       {paso === "reposo" && (
         <div onClick={() => setPaso("escaneo")} className={`sc-reposo sc-cielo-${clima}${esDeNoche ? " sc-noche" : ""}${blackFriday ? " sc-modo-bf" : ""}`}>
+          {navidad ? (
+            <TotemNavidad noche={esDeNoche} />
+          ) : (
+          <>
           {/* Las fotos de clima son todas de día — de noche no van, queda el
               degradé nocturno con la luna y las estrellas. */}
           {!fotoClimaFallo && !esDeNoche && (
@@ -2885,6 +2901,8 @@ export default function SelfCheckoutApp({
 
           <div className="sc-tap-hint">👆</div>
           <p className="sc-tap-text">Tocá la pantalla para empezar</p>
+          </>
+          )}
         </div>
       )}
 
