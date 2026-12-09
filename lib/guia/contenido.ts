@@ -170,7 +170,7 @@ export const GUIAS: Guia[] = [
       "Si un pedido listo lleva más de 2 horas sin que lo vengan a buscar, la tarjeta dice <b>sin retirar</b>: tocá <b>Avisar</b> y se abre WhatsApp con el mensaje ya escrito (número de pedido, dirección, horario y que traiga DNI y palabra). Si dice <b>Sin WhatsApp</b>, el cliente no dejó su número en la tienda.",
       "Abajo está el <b>Historial</b> con todos los pedidos entregados (y los cancelados, con un toque). Buscá por nombre, DNI o número de pedido y tocá uno para ver <b>qué se llevó</b>.",
     ],
-    tip: "Si ya transfirió y faltó algo, el pedido dice «Devolver $…»: devolvele esa plata por Mercado Pago antes de entregarlo. «Falta» no cambia el stock: ese producto te sale en el próximo conteo del turno para contarlo de verdad. Si no paga, se cancela solo el día siguiente a las 21.",
+    tip: "Si ya transfirió y faltó algo, el pedido dice «Devolver $…»: devolvele esa plata por Mercado Pago antes de entregarlo. «Falta» no cambia el stock: ese producto te sale en el próximo conteo del turno para contarlo de verdad. Si no paga, se cancela solo el día siguiente a las 21. Quien crea su cuenta nueva en la tienda recibe <b>200 puntos de regalo</b> (los que ya eran del Club en la estación, no).",
     rel: ["cobrar"],
   },
   {

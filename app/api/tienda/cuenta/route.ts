@@ -30,6 +30,9 @@ import { telefonoArgentino } from "@/lib/telefonoArgentino";
 export const dynamic = "force-dynamic";
 
 const sinCache = { "Cache-Control": "no-store" };
+
+/** Puntos de regalo al crear la cuenta en la tienda (9/12). Si cambia, cambiar también public/tienda/app.js (REGALO_ALTA). */
+const PUNTOS_BIENVENIDA_ONLINE = 200;
 const mal = (error: string, status = 400) => NextResponse.json({ error }, { status, headers: sinCache });
 
 export async function GET(req: NextRequest) {
@@ -118,6 +121,7 @@ export async function POST(req: NextRequest) {
 
       const { data: c } = await supabase.from("clientes").select("id_cliente, email, fecha_nacimiento").eq("dni", dni).maybeSingle();
       let idCliente = c?.id_cliente as string | undefined;
+      let regalo = 0;
       if (c) {
         const cambios: Record<string, unknown> = { email_verificado_en: ahora };
         if (!c.email) cambios.email = v.fila.email; // del Club sin mail: queda el que confirmó
@@ -134,7 +138,9 @@ export async function POST(req: NextRequest) {
           email: v.fila.email,
           fecha_nacimiento: d.cumple ?? null,
           telefono: d.tel ?? null,
-          puntos: 0,
+          // Regalo de bienvenida (Gonzalo, 9/12, pauta de la tienda): solo cuentas NUEVAS
+          // creadas acá; los que ya eran del Club en la estación no lo reciben.
+          puntos: PUNTOS_BIENVENIDA_ONLINE,
           estado: "ACTIVO",
           email_verificado_en: ahora,
           acepta_novedades: !!d.promos,
@@ -151,12 +157,23 @@ export async function POST(req: NextRequest) {
           const { data: otra } = await supabase.from("clientes").select("id_cliente").eq("dni", dni).maybeSingle();
           if (!otra) return mal("No pudimos crear tu cuenta. Probá de nuevo en un momento.", 500);
           idCliente = otra.id_cliente as string;
-        } else idCliente = nuevo.id_cliente as string;
+        } else {
+          idCliente = nuevo.id_cliente as string;
+          regalo = PUNTOS_BIENVENIDA_ONLINE;
+          // El historial de puntos, si la tabla lo acepta (no frena nada).
+          await supabase
+            .from("movimientos_puntos")
+            .insert({ id_cliente: idCliente, tipo: "BIENVENIDA", puntos: regalo, saldo_anterior: 0, saldo_nuevo: regalo, motivo: "Regalo por registrarse en la tienda online" })
+            .then(
+              () => undefined,
+              () => undefined
+            );
+        }
       }
 
       const usuario = await perfilCliente(supabase, idCliente!);
       const { token, maxAge } = await firmarCliente(idCliente!);
-      const res = NextResponse.json({ usuario }, { headers: sinCache });
+      const res = NextResponse.json({ usuario, regalo }, { headers: sinCache });
       res.cookies.set(COOKIE_CLIENTE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge });
       return res;
     }

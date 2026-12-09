@@ -167,7 +167,7 @@
       // late; con cuenta, «Sos de WiiGo Club» y sus puntos.
       (S.usuario
         ? '<div class="banner b-club" data-a="cuenta" role="button" tabindex="0" aria-label="Ver mis puntos de WiiGo Club"><div><h2 class="hola">Sos de <em>WiiGo Club</em>.</h2><p class="hola-sub">Sumás 5 puntos cada $1.000, online o en la estación.</p><span class="b-chip b-chip-cta">★ Tenés ' + S.usuario.puntos.toLocaleString('es-AR') + ' puntos <i>→</i></span></div>' + TARJETA_CLUB + '</div>'
-        : '<div class="banner b-club" data-a="cuenta" role="button" tabindex="0" aria-label="Registrate gratis en WiiGo Club"><div><h2 class="hola">Unite a <em>WiiGo Club</em>.</h2><p class="hola-sub">Sumá puntos en cada compra. Gratis, solo con tu DNI.</p><span class="b-chip b-chip-cta">Registrate gratis <i>→</i></span></div>' + TARJETA_CLUB + '</div>')
+        : '<div class="banner b-club" data-a="cuenta" role="button" tabindex="0" aria-label="Registrate gratis en WiiGo Club y ganá ' + REGALO_ALTA + ' puntos"><div><h2 class="hola">🎁 Registrate y ganá <em>' + REGALO_ALTA + ' puntos</em>.</h2><p class="hola-sub">De regalo en WiiGo Club, y sumás más en cada compra. Gratis, solo con tu DNI.</p><span class="b-chip b-chip-cta">Quiero mis ' + REGALO_ALTA + ' puntos <i>→</i></span></div>' + TARJETA_CLUB + '</div>')
     ].filter(Boolean);
     return '<section class="banners" aria-roledescription="carrusel" aria-label="Novedades de WiiGo"><div class="b-pista" id="b-pista">' + b.join('') + '</div><div class="b-puntos">' + b.map(function (_, i) { return '<button data-a="banner" data-i="' + i + '" aria-label="Banner ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : '') + '></button>'; }).join('') + '</div></section>';
   }
@@ -215,6 +215,8 @@
 
   /* estado */
   var S = { vista: 'inicio', f: null, q: '', limite: 20, menu: false, menuMarca: null, menuQ: '', ficha: null, pedido: false, cuenta: false, paso: 'dni', datos: {}, usuario: null, enviando: false, compraAbierta: null };
+  // Regalo por crear la cuenta en la tienda (Gonzalo, 9/12, para la pauta). Igual que PUNTOS_BIENVENIDA_ONLINE en app/api/tienda/cuenta/route.ts.
+  var REGALO_ALTA = 200;
   // Puntos WiiGo Club: 5 cada $1.000 en todo, el 0,5 % (Gonzalo, 16/11; antes 20 en productos WiiGo).
   // Tiene que coincidir con PUNTOS_OTORGADOS y PUNTOS_OTORGADOS_PROPIOS de Configuración (lib/puntosWiigo.ts).
   function puntosDe(p, importe) { return Math.floor(5 * importe / 1000); }
@@ -614,11 +616,12 @@
     // Primero cómo registrarse (Gonzalo, 16/11): sin cuenta no se compra online. Es gratis y sin contraseña.
     else if (S.paso === 'dni') cuerpo = t2('Creá tu cuenta o entrá') +
       '<p class="texto-cuenta">Para comprar online necesitás tu cuenta WiiGo. Es gratis, sin contraseña, y es la misma del WiiGo Club.</p>' +
+      '<p class="texto-cuenta" style="font-weight:700;color:var(--energia)">🎁 Si es tu primera vez, te regalamos ' + REGALO_ALTA + ' puntos WiiGo Club.</p>' +
       '<ol class="pasos-cuenta"><li><b>Poné tu DNI.</b> Si ya compraste en la estación, te reconocemos.</li><li><b>Si es tu primera vez,</b> completás nombre, apellido y mail.</li><li><b>Te llega un código</b> de 6 números al mail y listo.</li></ol>' +
       '<div class="form"><label class="campo">Tu DNI<input id="c-dni" inputmode="numeric" autocomplete="off" placeholder="Solo números, sin puntos" value="' + esc(d.dni || '') + '"></label><button class="cta" data-a="c-dni"' + espera + '>' + (S.enviando ? 'Un momento…' : 'Seguir') + '</button></div>';
     // Con un DNI del Club sin mail no se muestra nada de esa persona hasta que confirme su apellido.
     else if (S.paso === 'datos') cuerpo = t2(d.encontrado ? 'Este DNI ya es del Club' : 'Creá tu cuenta') +
-      '<p class="texto-cuenta">' + (d.encontrado ? 'Confirmá tu apellido y sumá tu mail para entrar desde el celu.' : 'Es la misma cuenta del WiiGo Club: tus puntos se suman online y en la estación.') + '</p><div class="form">' +
+      '<p class="texto-cuenta">' + (d.encontrado ? 'Confirmá tu apellido y sumá tu mail para entrar desde el celu.' : 'Es la misma cuenta del WiiGo Club: tus puntos se suman online y en la estación. 🎁 Al crearla te regalamos ' + REGALO_ALTA + ' puntos.') + '</p><div class="form">' +
       (d.encontrado ? '<label class="campo">Tu apellido<input id="c-apellido-conf" autocomplete="family-name"><small style="font-weight:500">Para cuidar tu cuenta: el mismo que diste en la estación.</small></label>'
         : '<div class="dos"><label class="campo">Nombre<input id="c-nombre" autocomplete="given-name"></label><label class="campo">Apellido<input id="c-apellido" autocomplete="family-name"></label></div>') +
       '<label class="campo">DNI<input value="' + esc(d.dni) + '" readonly></label><label class="campo">Mail<input id="c-mail" type="email" autocomplete="email" placeholder="tu@mail.com"></label>' +
@@ -675,6 +678,7 @@
     var whatsapp = '<div class="dato" style="align-items:center"><span>WhatsApp</span><span style="display:flex;gap:6px"><input id="c-tel2" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="261 555-1234" value="' + esc(telLindo) + '" aria-label="Tu WhatsApp" style="height:40px;width:150px;border:1.5px solid var(--linea);border-radius:10px;padding:0 8px;font:600 14px var(--texto);background:var(--carta)"><button class="acceso" data-a="c-tel">Guardar</button></span></div>';
     // Recién registrado: la bienvenida al Club con cómo funciona, una sola vez (Gonzalo, 16/11).
     var bienv = S.bienvenida ? '<div class="bienvenida"><b>¡Bienvenido/a a WiiGo Club, ' + esc(u.nombre) + '!</b>' +
+      (S.regalo ? '<p style="margin:6px 0 0;font-weight:700">🎁 Ya tenés ' + S.regalo + ' puntos de regalo en tu cuenta.</p>' : '') +
       '<ul><li>Sumás <b>5 puntos cada $1.000</b> que comprás, acá o en la estación (dando tu DNI).</li><li>Cada punto vale <b>$1</b> para pagar productos WiiGo Dietética, hasta el 10 % de la compra.</li><li>Ves tus puntos y tus compras acá, en tu cuenta.</li></ul>' +
       '<button class="cta" data-a="c-bienv">Empezar a comprar</button></div>' : '';
     return bienv + '<div class="club"><small>Hola, ' + esc(u.nombre) + ' · WiiGo Club</small><b>' + u.puntos.toLocaleString('es-AR') + ' puntos</b><span>Sumás 5 puntos cada $1.000 de compra, online o en la estación. Los canjeás en productos WiiGo Dietética.</span></div>' +
@@ -1537,10 +1541,12 @@
         var recien = S.datos.encontrado !== undefined;
         S.usuario = r.usuario; S.paso = 'dni'; S.datos = {}; cargarPedidos();
         S.bienvenida = recien;
+        S.regalo = r.regalo || 0; // puntos de regalo por cuenta nueva (9/12)
+        var conRegalo = S.regalo ? ' Te regalamos ' + S.regalo + ' puntos 🎁' : '';
         // Venía de «Continuar»: sigue derecho a finalizar la compra (la bienvenida queda para cuando abra su cuenta).
-        if (S.trasEntrar === 'checkout' && carrito.length) { S.cuenta = false; irAlCheckout(); window.scrollTo(0, 0); if (recien) aviso('¡Listo! Ya sos WiiGo Club: esta compra suma puntos'); }
+        if (S.trasEntrar === 'checkout' && carrito.length) { S.cuenta = false; irAlCheckout(); window.scrollTo(0, 0); if (recien) aviso('¡Listo! Ya sos WiiGo Club.' + (conRegalo || ' Esta compra suma puntos')); }
         S.trasEntrar = null;
-        setTimeout(function () { aviso('¡Listo, ' + r.usuario.nombre + '! Ya estás en WiiGo Club'); }, 50);
+        setTimeout(function () { aviso('¡Listo, ' + r.usuario.nombre + '! Ya estás en WiiGo Club.' + conRegalo); }, 50);
       });
     },
     'c-compra': function (d) { var i = Number(d.i); S.compraAbierta = S.compraAbierta === i ? null : i; pintar(false); },
