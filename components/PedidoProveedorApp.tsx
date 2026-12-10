@@ -215,6 +215,12 @@ export default function PedidoProveedorApp({
                       ))}
                     <span className="flex flex-wrap gap-1 mt-1">
                       {g.bolsitas.some((b) => b.hay <= 0) && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-red-50 text-red-700">Sin stock</span>}
+                      {/* Lo que hay a granel en el depósito (Gonzalo, 10/12: para no pedir lo que ya está guardado). */}
+                      <span
+                        className={`text-[10.5px] font-bold rounded px-1.5 py-0.5 ${g.enDepositoG > 0 ? "bg-sky-50 text-sky-800" : "bg-neutral-100 text-neutral-600"}`}
+                      >
+                        📦 Depósito: {g.enDepositoG > 0 ? kg(g.enDepositoG) : "nada"}
+                      </span>
                       {g.unidad === "BULTO" && (
                         <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-amber-50 text-amber-800">Bolsa de {g.kgBulto} kg</span>
                       )}

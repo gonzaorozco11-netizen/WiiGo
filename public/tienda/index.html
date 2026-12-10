@@ -58,6 +58,24 @@ body{background:var(--fondo)}
 .b-bf .hola-sub{color:#cfcfcf;font-size:13px;line-height:1.3;margin-bottom:2px}
 .b-bf .b-chip-cta{background:var(--bf-salvia);color:#141414;font-family:"Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:16px}
 .b-bf-img{width:100%;max-width:none;margin-left:0;filter:drop-shadow(0 10px 14px rgba(0,0,0,.55))}
+/* Navidad (8/12 al 6/1, NAVIDAD en app.js, igual que los tótems): verde noche con el pino de la foto del tótem */
+.b-nav{background:radial-gradient(60% 80% at 82% 60%,rgba(241,199,91,.18) 0,rgba(241,199,91,0) 70%),linear-gradient(135deg,#1b4029,#0e2314);color:#f5efe3;grid-template-columns:minmax(0,1fr) 140px;padding-bottom:0;padding-right:0}
+.b-nav>div{padding-bottom:12px}
+.b-nav .nav-sup{display:inline-block;margin:0 0 4px;border:1.5px solid rgba(245,239,227,.5);border-radius:999px;padding:3px 11px;font-size:13px;font-weight:800}
+.b-nav .hola{color:#f5efe3}.b-nav .hola em{color:#f1c75b}
+.b-nav .hola-sub{color:#cfd6c9;font-size:13px}
+.b-nav .b-chip-cta{background:#c8553d;color:#fff}
+.b-nav-img{align-self:end;justify-self:end;width:100%;height:auto;max-height:180px;object-fit:contain;object-position:bottom right}
+/* La guirnalda de luces que cuelga del encabezado: cable en curvitas cada 40 px, una lamparita en cada una */
+.cab{overflow:visible}
+.guirnalda{position:absolute;left:0;right:0;bottom:-15px;height:22px;overflow:hidden;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='22'%3E%3Cpath d='M0 2 Q20 14 40 2' fill='none' stroke='%232e3f29' stroke-width='1.6'/%3E%3C/svg%3E") repeat-x 0 0}
+.guirnalda i{position:absolute;top:7px;width:7px;height:11px;border-radius:50% 50% 45% 45%;background:#e0473c;box-shadow:0 0 6px 1px rgba(224,71,60,.75);animation:titila 1.6s ease-in-out infinite;animation-delay:var(--d)}
+.guirnalda i::before{content:"";position:absolute;left:1.5px;top:-3px;width:4px;height:3px;border-radius:1px;background:#3b3b3b}
+.guirnalda i:nth-child(4n+2){background:#f1c75b;box-shadow:0 0 6px 1px rgba(241,199,91,.8)}
+.guirnalda i:nth-child(4n+3){background:#4caf6a;box-shadow:0 0 6px 1px rgba(76,175,106,.75)}
+.guirnalda i:nth-child(4n+4){background:#2f7fd0;box-shadow:0 0 6px 1px rgba(47,127,208,.7)}
+@keyframes titila{0%,100%{opacity:1}50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.guirnalda i{animation:none}}
 /* 3: Unite a WiiGo Club (dorado, con la tarjeta) */
 /* 18/11: madera clara del local, con la tarjeta gris oscuro */
 .b-club{background:radial-gradient(70% 90% at 85% 35%,#f4ecdd 0,rgba(244,236,221,0) 70%),linear-gradient(135deg,#e6d8c0,#d3bf9a);color:#2d2d2d;grid-template-columns:minmax(0,1fr) 132px}
@@ -763,6 +781,7 @@ label.fc-t{display:block}
   .b-15 .hola{padding-right:0}
   .b-15 .b-crono{right:-250px;top:50%;transform:translateY(-50%) scale(1.45);transform-origin:center right}
   .b-club{grid-template-columns:minmax(0,1fr) 170px}
+  .banner.b-nav{grid-template-columns:minmax(0,1fr) 300px;padding-right:0}.b-nav-img{max-height:300px}
   .b-bf{grid-template-columns:minmax(0,1fr) 260px}.b-bf .bf-black{font-size:52px}.b-bf .bf-friday{font-size:64px}.b-bf-img{width:270px;margin-left:0}
   .b-tarjeta{transform:scale(1.15);transform-origin:center}
   .barra,.hoja{max-width:560px}

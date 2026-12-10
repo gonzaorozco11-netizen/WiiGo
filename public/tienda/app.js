@@ -159,6 +159,12 @@
   function banners() {
     // Compactos y sin botones: se toca el banner entero.
     var b = [
+      // Navidad (8/12 al 6/1, como los tótems): primero del carrusel; lleva a Combos. Desde el 1/1, año nuevo.
+      NAVIDAD ? '<div class="banner b-nav" data-a="combos" role="button" tabindex="0" aria-label="' + (ANIO_NUEVO ? 'Feliz 2027' : 'Felices fiestas') + ': ver los combos"><div>' +
+        (ANIO_NUEVO
+          ? '<p class="nav-sup">🥂 Feliz 2027</p><h2 class="hola">Empezá el año con <em>bienestar</em>.</h2><p class="hola-sub">Pedí online y retiralo listo en 15 minutos.</p><span class="b-chip b-chip-cta">Ver combos <i>→</i></span>'
+          : '<p class="nav-sup">🎄 Felices fiestas</p><h2 class="hola">Regalá <em>bienestar</em>.</h2><p class="hola-sub">Combos y regalos para la mesa, listos en 15 minutos.</p><span class="b-chip b-chip-cta">Ver regalos <i>→</i></span>') +
+        '</div><img class="b-nav-img" src="/tienda/navidad/pino.webp" alt=""></div>' : '',
       // Black Friday (27/11): primero del carrusel hasta el lunes 30; lleva a Combos.
       BLACK_FRIDAY ? '<div class="banner b-bf" data-a="combos" role="button" tabindex="0" aria-label="Black Friday: ver los combos"><div><p class="bf-sup"><img class="bf-logo" src="/wiigo-palabra-blanco.png" alt="WiiGo"> se une al</p><h2 class="hola"><span class="bf-black">black</span><span class="bf-friday">FRIDAY</span></h2><p class="hola-sub">Precio especial hasta el lunes&nbsp;30</p><span class="b-chip b-chip-cta">Ver combos <i>→</i></span></div><img class="b-bf-img" src="https://rvzmwoudhijnuxujmbqy.supabase.co/storage/v1/object/public/fotos-productos/banner-black-friday-v3.webp" alt=""></div>' : '',
       '<div class="banner carga" data-a="ver-todo" role="button" tabindex="0"><div><h1 class="hola">La estación de servicio de <em>tu cuerpo</em>.</h1><p class="hola-sub">Cargá energía: pedí online y retiralo listo en 15 minutos.</p></div>' + ILUS_CARGA + '</div>',
@@ -264,6 +270,16 @@
   // Black Friday WiiGo (Gonzalo, 27/11): los combos se muestran como Black Friday del viernes 27
   // al lunes 30. Se apaga sola el martes 1/12 a las 0 h de Argentina.
   var BLACK_FRIDAY = Date.now() < Date.parse('2026-12-01T03:00:00Z');
+  // Navidad (Gonzalo, 10/12): mismas fechas que los tótems (components/TotemNavidad.tsx, NAVIDAD_DESDE/HASTA):
+  // del 8/12 al 6/1 inclusive, hora de Mendoza. Se apaga sola. ?navidad=1 la muestra para probar.
+  var NAVIDAD = (Date.now() >= Date.parse('2026-12-08T03:00:00Z') && Date.now() < Date.parse('2027-01-07T03:00:00Z')) || /[?&]navidad=1(&|$)/.test(location.search);
+  var ANIO_NUEVO = Date.now() >= Date.parse('2027-01-01T03:00:00Z');
+  // La guirnalda de luces que cuelga del encabezado.
+  var GUIRNALDA = (function () {
+    var s = '<div class="guirnalda" aria-hidden="true">';
+    for (var i = 0; i < 40; i++) s += '<i style="left:' + (i * 40 + 16) + 'px;--d:' + ((i * 0.37) % 1.6).toFixed(2) + 's"></i>';
+    return s + '</div>';
+  })();
   var emCombos = COMBOS.length ? '<em' + (BLACK_FRIDAY ? ' class="bf"' : '') + '>' + COMBOS.length + '</em>' : '';
   var POR_COMBO = {}; COMBOS.forEach(function (c) { POR_COMBO[c.id] = c; });
   function precioCombo(c, modo) { return modo === 'EFECTIVO' && c.e > 0 ? c.e : c.p; }
@@ -1208,7 +1224,7 @@
         // Arriba, distinto de Alifrut (Gonzalo, 16/11, opción B): la cuenta en verde bosque y el pedido en naranja con la cantidad.
         '<button class="cab-pedido" data-a="abrir-pedido" aria-label="Mi pedido: ' + t.u + ' productos">' + ic('canasta', 20) + '<b>' + t.u + '</b></button></div>' +
       // El buscador siempre acá arriba, en el encabezado (Gonzalo, 16/11: «mejor arriba como estaba al principio»).
-      buscador() + '</header>';
+      buscador() + (NAVIDAD ? GUIRNALDA : '') + '</header>';
     var cuerpo = cuerpoActual();
     var barra = barraActual(t);
     var foco = document.activeElement && (document.activeElement.id === 'q' || document.activeElement.id === 'mq') ? document.activeElement.id : null;
