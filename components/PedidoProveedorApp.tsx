@@ -50,16 +50,21 @@ export default function PedidoProveedorApp({
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState(false);
 
-  const aPedir = useMemo(() => sugerido.granel.filter((g) => g.pedirG > 0), [sugerido]);
+  // Lo que no se vendió en 30 días va aparte y sin tildar (lib/pedidoProveedor.ts, Gonzalo 10/12).
+  const granelTodo = useMemo(() => sugerido.granel.filter((g) => g.pedirG > 0), [sugerido]);
+  const aPedir = useMemo(() => granelTodo.filter((g) => !g.sinVentas), [granelTodo]);
+  const granelSin = useMemo(() => granelTodo.filter((g) => g.sinVentas), [granelTodo]);
+  const envNormales = useMemo(() => sugerido.envasados.filter((e) => !e.sinVentas), [sugerido]);
+  const envSin = useMemo(() => sugerido.envasados.filter((e) => e.sinVentas), [sugerido]);
   const aFraccionar = useMemo(
-    () => sugerido.granel.flatMap((g) => g.bolsitas.filter((b) => b.delDeposito > 0).map((b) => ({ ...b, deposito: g.enDepositoG }))),
+    () => sugerido.granel.filter((g) => !g.sinVentas).flatMap((g) => g.bolsitas.filter((b) => b.delDeposito > 0).map((b) => ({ ...b, deposito: g.enDepositoG }))),
     [sugerido]
   );
   const depositoVacio = sugerido.granel.every((g) => g.enDepositoG <= 0);
 
-  const [fuera, setFuera] = useState<Set<string>>(new Set());
+  const [fuera, setFuera] = useState<Set<string>>(() => new Set([...granelSin.map((g) => g.idVarianteGranel), ...envSin.map((e) => e.idVariante)]));
   const [cant, setCant] = useState<Record<string, number>>(() => ({
-    ...Object.fromEntries(aPedir.map((g) => [g.idVarianteGranel, g.pedirG])),
+    ...Object.fromEntries(granelTodo.map((g) => [g.idVarianteGranel, g.pedirG])),
     ...Object.fromEntries(sugerido.envasados.map((e) => [e.idVariante, e.pedir])),
   }));
   const alternar = (id: string) =>
@@ -71,7 +76,7 @@ export default function PedidoProveedorApp({
     });
   const cambiar = (id: string, delta: number, minimo: number) => setCant((prev) => ({ ...prev, [id]: Math.max(minimo, (prev[id] ?? 0) + delta) }));
 
-  const granelIncluido = aPedir.filter((g) => !fuera.has(g.idVarianteGranel));
+  const granelIncluido = granelTodo.filter((g) => !fuera.has(g.idVarianteGranel));
   const envIncluido = sugerido.envasados.filter((e) => !fuera.has(e.idVariante));
   const totalKg = granelIncluido.reduce((a, g) => a + (cant[g.idVarianteGranel] ?? 0), 0);
   const totalUnidades = envIncluido.reduce((a, e) => a + (cant[e.idVariante] ?? 0), 0);
@@ -103,7 +108,94 @@ export default function PedidoProveedorApp({
     );
   }
 
-  const nada = aPedir.length === 0 && sugerido.envasados.length === 0 && aFraccionar.length === 0;
+  const nada = granelTodo.length === 0 && sugerido.envasados.length === 0 && aFraccionar.length === 0;
+
+  // Por qué se pide (10/12): lo vendido en 30 días, o «nuevo» si todavía va con mínimo y máximo.
+  const porVentas = (v: number | null) => (v === null ? "nuevo: hasta el máximo" : v === 0 ? "sin ventas en 30 días" : `vendiste ${v} en 30 días`);
+
+  const filaGranel = (g: PedidoSugerido["granel"][number]) => {
+    const id = g.idVarianteGranel;
+    const afuera = fuera.has(id);
+    const paso = g.kgBulto * 1000;
+    const valor = cant[id] ?? 0;
+    return (
+      <li key={id} className={`rounded-xl border border-neutral-200 bg-white px-3 py-2.5 flex items-center gap-3 ${afuera ? "opacity-50" : ""}`}>
+        <input type="checkbox" checked={!afuera} onChange={() => alternar(id)} aria-label={`Pedir ${g.nombreProveedor}`} className="w-[18px] h-[18px] accent-accent shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-neutral-900">
+            {g.nombreProveedor}
+            {g.marca && <span className="font-normal text-neutral-500"> ({g.marca})</span>}
+          </span>
+          {g.bolsitas
+            .filter((b) => b.faltan > b.delDeposito)
+            .map((b) => (
+              <span key={b.idVariante} className="block text-xs text-neutral-500">
+                {b.nombre}: quedan {b.hay} · {porVentas(b.vendidos30)}
+              </span>
+            ))}
+          <span className="flex flex-wrap gap-1 mt-1">
+            {g.bolsitas.some((b) => b.hay <= 0) && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-red-50 text-red-700">Sin stock</span>}
+            {/* Lo que hay a granel en el depósito (Gonzalo, 10/12: para no pedir lo que ya está guardado). */}
+            <span className={`text-[10.5px] font-bold rounded px-1.5 py-0.5 ${g.enDepositoG > 0 ? "bg-sky-50 text-sky-800" : "bg-neutral-100 text-neutral-600"}`}>
+              📦 Depósito: {g.enDepositoG > 0 ? kg(g.enDepositoG) : "nada"}
+            </span>
+            {g.unidad === "BULTO" && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-amber-50 text-amber-800">Bolsa de {g.kgBulto} kg</span>}
+            {g.noTenia && (
+              <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-neutral-100 text-neutral-600">
+                {proveedor.nombre} no tenía el {cuando(g.noTenia).split(",")[0]}
+              </span>
+            )}
+          </span>
+        </span>
+        <Paso
+          valor={kg(valor)}
+          texto={g.unidad === "BULTO" ? `${valor / paso} ${valor / paso === 1 ? "bolsa" : "bolsas"}` : undefined}
+          onMenos={() => cambiar(id, -paso, paso)}
+          onMas={() => cambiar(id, paso, paso)}
+        />
+      </li>
+    );
+  };
+
+  const filaEnv = (e: PedidoSugerido["envasados"][number]) => {
+    const id = e.idVariante;
+    const afuera = fuera.has(id);
+    const valor = cant[id] ?? 0;
+    return (
+      <li key={id} className={`rounded-xl border border-neutral-200 bg-white px-3 py-2.5 flex items-center gap-3 ${afuera ? "opacity-50" : ""}`}>
+        <input type="checkbox" checked={!afuera} onChange={() => alternar(id)} aria-label={`Pedir ${e.nombre}`} className="w-[18px] h-[18px] accent-accent shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-neutral-900">
+            {e.nombre}
+            {e.marca && <span className="font-normal text-neutral-500"> ({e.marca})</span>}
+          </span>
+          <span className="block text-xs text-neutral-500">
+            Quedan {e.hay} · {porVentas(e.vendidos30)}
+            {e.enCamino > 0 && ` · vienen ${e.enCamino} en camino`}
+          </span>
+          <span className="flex flex-wrap gap-1 mt-1">
+            {e.hay <= 0 && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-red-50 text-red-700">Sin stock</span>}
+            {e.porCaja > 1 && (
+              <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-amber-50 text-amber-800">
+                Caja de {e.porCaja}: queda en {e.hay + valor}
+              </span>
+            )}
+            {e.noTenia && (
+              <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-neutral-100 text-neutral-600">
+                {proveedor.nombre} no tenía el {cuando(e.noTenia).split(",")[0]}
+              </span>
+            )}
+          </span>
+        </span>
+        <Paso
+          valor={e.porCaja > 1 ? String(valor / e.porCaja) : String(valor)}
+          texto={e.porCaja > 1 ? (valor / e.porCaja === 1 ? "caja" : "cajas") : "unid."}
+          onMenos={() => cambiar(id, -e.porCaja, e.porCaja)}
+          onMas={() => cambiar(id, e.porCaja, e.porCaja)}
+        />
+      </li>
+    );
+  };
 
   return (
     <div className="max-w-2xl mx-auto pb-28">
@@ -122,7 +214,8 @@ export default function PedidoProveedorApp({
         )}
       </div>
       <p className="text-sm text-neutral-500 mt-0.5 mb-3">
-        Lo que llegó al mínimo, para llenarlo hasta el máximo. Sacá lo que no quieras pedir o cambiá la cantidad.
+        Según lo vendido en los últimos 30 días: se pide lo que no alcanza para una semana, para cubrir dos. Los productos nuevos van con mínimo y máximo.
+        Sacá lo que no quieras pedir o cambiá la cantidad.
       </p>
       {/* Pedido en blanco, elegido a mano (Gonzalo, 2/12). */}
       <Link
@@ -193,105 +286,33 @@ export default function PedidoProveedorApp({
             Pedir a granel (kilos) · {granelIncluido.length}
           </h2>
           <ul className="flex flex-col gap-2">
-            {aPedir.map((g) => {
-              const id = g.idVarianteGranel;
-              const afuera = fuera.has(id);
-              const paso = g.kgBulto * 1000;
-              const valor = cant[id] ?? 0;
-              return (
-                <li key={id} className={`rounded-xl border border-neutral-200 bg-white px-3 py-2.5 flex items-center gap-3 ${afuera ? "opacity-50" : ""}`}>
-                  <input type="checkbox" checked={!afuera} onChange={() => alternar(id)} aria-label={`Pedir ${g.nombreProveedor}`} className="w-[18px] h-[18px] accent-accent shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-neutral-900">
-                      {g.nombreProveedor}
-                      {g.marca && <span className="font-normal text-neutral-500"> ({g.marca})</span>}
-                    </span>
-                    {g.bolsitas
-                      .filter((b) => b.faltan > b.delDeposito)
-                      .map((b) => (
-                        <span key={b.idVariante} className="block text-xs text-neutral-500">
-                          {b.nombre}: quedan {b.hay} de {b.maximo}
-                        </span>
-                      ))}
-                    <span className="flex flex-wrap gap-1 mt-1">
-                      {g.bolsitas.some((b) => b.hay <= 0) && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-red-50 text-red-700">Sin stock</span>}
-                      {/* Lo que hay a granel en el depósito (Gonzalo, 10/12: para no pedir lo que ya está guardado). */}
-                      <span
-                        className={`text-[10.5px] font-bold rounded px-1.5 py-0.5 ${g.enDepositoG > 0 ? "bg-sky-50 text-sky-800" : "bg-neutral-100 text-neutral-600"}`}
-                      >
-                        📦 Depósito: {g.enDepositoG > 0 ? kg(g.enDepositoG) : "nada"}
-                      </span>
-                      {g.unidad === "BULTO" && (
-                        <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-amber-50 text-amber-800">Bolsa de {g.kgBulto} kg</span>
-                      )}
-                      {g.noTenia && (
-                        <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-neutral-100 text-neutral-600">
-                          {proveedor.nombre} no tenía el {cuando(g.noTenia).split(",")[0]}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  <Paso
-                    valor={kg(valor)}
-                    texto={g.unidad === "BULTO" ? `${valor / paso} ${valor / paso === 1 ? "bolsa" : "bolsas"}` : undefined}
-                    onMenos={() => cambiar(id, -paso, paso)}
-                    onMas={() => cambiar(id, paso, paso)}
-                  />
-                </li>
-              );
-            })}
+            {aPedir.map(filaGranel)}
           </ul>
         </section>
       )}
 
-      {sugerido.envasados.length > 0 && (
+      {envNormales.length > 0 && (
         <section className="mb-5">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-2">Pedir envasados · {envIncluido.length}</h2>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-2">
+            Pedir envasados · {envNormales.filter((e) => !fuera.has(e.idVariante)).length}
+          </h2>
+          <ul className="flex flex-col gap-2">{envNormales.map(filaEnv)}</ul>
+        </section>
+      )}
+
+      {/* Sin ventas en 30 días (Gonzalo, 10/12): aparte y SIN tildar; se tilda a mano si se quiere pedir igual. */}
+      {(granelSin.length > 0 || envSin.length > 0) && (
+        <section className="mb-5">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-neutral-500">Sin ventas en 30 días · ¿pedir igual?</h2>
+          <p className="text-xs text-neutral-500 mt-0.5 mb-2">Llegaron al mínimo pero no se vendió ninguno. No van en el pedido salvo que los tildes.</p>
           <ul className="flex flex-col gap-2">
-            {sugerido.envasados.map((e) => {
-              const id = e.idVariante;
-              const afuera = fuera.has(id);
-              const valor = cant[id] ?? 0;
-              return (
-                <li key={id} className={`rounded-xl border border-neutral-200 bg-white px-3 py-2.5 flex items-center gap-3 ${afuera ? "opacity-50" : ""}`}>
-                  <input type="checkbox" checked={!afuera} onChange={() => alternar(id)} aria-label={`Pedir ${e.nombre}`} className="w-[18px] h-[18px] accent-accent shrink-0" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-neutral-900">
-                      {e.nombre}
-                      {e.marca && <span className="font-normal text-neutral-500"> ({e.marca})</span>}
-                    </span>
-                    <span className="block text-xs text-neutral-500">
-                      Quedan {e.hay} · se llena hasta {e.maximo}
-                      {e.enCamino > 0 && ` · vienen ${e.enCamino} en camino`}
-                    </span>
-                    <span className="flex flex-wrap gap-1 mt-1">
-                      {e.hay <= 0 && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-red-50 text-red-700">Sin stock</span>}
-                      {e.porCaja > 1 && (
-                        <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-amber-50 text-amber-800">
-                          Caja de {e.porCaja}: queda en {e.hay + valor}
-                        </span>
-                      )}
-                      {e.noTenia && (
-                        <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-neutral-100 text-neutral-600">
-                          {proveedor.nombre} no tenía el {cuando(e.noTenia).split(",")[0]}
-                        </span>
-                      )}
-                    </span>
-                  </span>
-                  <Paso
-                    valor={e.porCaja > 1 ? String(valor / e.porCaja) : String(valor)}
-                    texto={e.porCaja > 1 ? (valor / e.porCaja === 1 ? "caja" : "cajas") : "unid."}
-                    onMenos={() => cambiar(id, -e.porCaja, e.porCaja)}
-                    onMas={() => cambiar(id, e.porCaja, e.porCaja)}
-                  />
-                </li>
-              );
-            })}
+            {granelSin.map(filaGranel)}
+            {envSin.map(filaEnv)}
           </ul>
         </section>
       )}
 
-      {(aPedir.length > 0 || sugerido.envasados.length > 0) && (
+      {(granelTodo.length > 0 || sugerido.envasados.length > 0) && (
         <div className="fixed bottom-0 left-0 right-0 lg:left-60 bg-white border-t border-neutral-200 px-4 py-3 print:hidden">
           <div className="max-w-2xl mx-auto">
             {error && <p className="text-sm text-red-600 mb-2">{error}</p>}

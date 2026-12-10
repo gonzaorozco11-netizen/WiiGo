@@ -46,7 +46,8 @@ export async function proveedorDelPedido(supabase: SupabaseClient): Promise<{ id
  */
 export async function cuantosParaPedir(supabase: SupabaseClient, idProveedor: string, idLocal: string): Promise<number> {
   const s = await sugerirPedidoProveedor(supabase, idProveedor, idLocal, { asegurarGranel: false });
-  return s.granel.filter((g) => g.pedirG > 0).length + s.envasados.length;
+  // Lo que no se vendió en 30 días no cuenta como pendiente (va aparte, sin tildar).
+  return s.granel.filter((g) => g.pedirG > 0 && !g.sinVentas).length + s.envasados.filter((e) => !e.sinVentas).length;
 }
 
 export type PedidoEsperando = { idOrden: string; idProveedor: string; quien: string; fecha: string; productos: number };
@@ -175,6 +176,8 @@ export type BolsitaPedido = {
   faltan: number;
   /** Cuántas de esas salen del granel que ya está en el depósito. */
   delDeposito: number;
+  /** Unidades vendidas en los últimos 30 días (null = producto nuevo, todavía con mínimo y máximo). */
+  vendidos30: number | null;
 };
 
 export type LineaGranel = {
@@ -194,6 +197,8 @@ export type LineaGranel = {
   /** Gramos que hay que pedir, ya redondeados al kilo o a la bolsa. 0 = alcanza con el depósito. */
   pedirG: number;
   noTenia: string | null;
+  /** Ninguna de sus bolsitas se vendió en 30 días: va aparte y sin tildar. */
+  sinVentas: boolean;
 };
 
 export type LineaEnvasado = {
@@ -212,14 +217,51 @@ export type LineaEnvasado = {
   /** Unidades a pedir, ya redondeadas a la caja. */
   pedir: number;
   noTenia: string | null;
+  /** Unidades vendidas en los últimos 30 días (null = producto nuevo, todavía con mínimo y máximo). */
+  vendidos30: number | null;
+  /** No se vendió en 30 días: va aparte y sin tildar. */
+  sinVentas: boolean;
 };
+
+/*
+ * Cuánto pedir según lo vendido (Gonzalo, 10/12: «hay cosas que me pide volver a comprar pero todavía
+ * no se vende ninguno»):
+ * - Se mira lo vendido en los últimos 30 días en el local.
+ * - Si se vende: se pide cuando lo que queda no alcanza para una semana, y lo justo para cubrir
+ *   2 semanas (vende 6 por semana y quedan 3 → pide 9).
+ * - Si no se vendió ninguno: va aparte, «Sin ventas en 30 días», SIN tildar (con lo del mínimo y máximo,
+ *   por si lo quiere pedir igual).
+ * - Producto nuevo (menos de 30 días a la venta): sigue con mínimo y máximo hasta tener ventas para calcular.
+ */
+export const DIAS_VENTAS = 30;
+export const DIAS_A_CUBRIR = 14;
+const DIAS_AVISO = 7;
+
+type Calculo = { faltan: number; vendidos30: number | null; sinVentas: boolean } | null;
+function cuantoFalta(p: { stock: number; minimo: number; maximo: number; enCamino: number; vendidos: number; nuevo: boolean }): Calculo {
+  const porMinMax = () => (p.maximo > 0 && p.stock <= p.minimo ? Math.max(0, p.maximo - p.stock - p.enCamino) : 0);
+  if (p.nuevo) {
+    const f = porMinMax();
+    return f > 0 ? { faltan: f, vendidos30: null, sinVentas: false } : null;
+  }
+  if (p.vendidos <= 0) {
+    const f = porMinMax();
+    return f > 0 ? { faltan: f, vendidos30: 0, sinVentas: true } : null;
+  }
+  const porDia = p.vendidos / DIAS_VENTAS;
+  // Alcanza para una semana o más: todavía no.
+  if (p.stock + p.enCamino >= Math.max(1, porDia * DIAS_AVISO)) return null;
+  const cubrir = Math.max(1, Math.ceil(porDia * DIAS_A_CUBRIR));
+  const f = Math.max(0, cubrir - p.stock - p.enCamino);
+  return f > 0 ? { faltan: f, vendidos30: p.vendidos, sinVentas: false } : null;
+}
 
 export type PedidoSugerido = {
   granel: LineaGranel[];
   envasados: LineaEnvasado[];
 };
 
-type Prod = { id_producto: string; nombre: string; estado: string; id_granel: string | null; id_envase: string | null; peso_neto_g: number | null };
+type Prod = { id_producto: string; nombre: string; estado: string; id_granel: string | null; id_envase: string | null; peso_neto_g: number | null; fecha_alta: string | null };
 
 /**
  * Lo que habría que pedirle hoy a un proveedor para un local.
@@ -237,7 +279,7 @@ export async function sugerirPedidoProveedor(
 
   const { data: prodsData } = await supabase
     .from("productos")
-    .select("id_producto, nombre, estado, id_granel, id_envase, peso_neto_g")
+    .select("id_producto, nombre, estado, id_granel, id_envase, peso_neto_g, fecha_alta")
     .eq("id_proveedor_liquidacion", idProveedor)
     .in("estado", ["ACTIVO", ESTADO_GRANEL])
     .range(0, 4999);
@@ -254,14 +296,31 @@ export async function sugerirPedidoProveedor(
   const ids = vars.map((v) => v.id_variante);
 
   const idsGranel = [...new Set(prods.map((p) => p.id_granel).filter((x): x is string => Boolean(x)))];
-  const [stockRes, ordenesRes, costosRes, noTenia] = await Promise.all([
+  const desdeVentas = new Date(Date.now() - DIAS_VENTAS * 86400000).toISOString();
+  const [stockRes, ordenesRes, costosRes, noTenia, ventasRes] = await Promise.all([
     supabase.from("stock").select("id_variante, cantidad").eq("id_local", idLocal).in("id_variante", ids).range(0, 9999),
     supabase.from("ordenes_compra_proveedor").select("id_orden").eq("id_proveedor", idProveedor).eq("id_local", idLocal).in("estado", ESTADOS_ABIERTOS),
     idsGranel.length
       ? supabase.from("costos_granel").select("id_granel, nombre, unidad, kg_bulto, id_item").in("id_granel", idsGranel)
       : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     cargarNoTenia(supabase),
+    // Lo vendido en el local en los últimos 30 días (todas las ventas cobradas; se filtra por variante abajo).
+    supabase
+      .from("detalle_ventas")
+      .select("id_variante, cantidad, ventas!inner(estado, id_local, fecha)")
+      .eq("ventas.estado", "PAGADA")
+      .eq("ventas.id_local", idLocal)
+      .gte("ventas.fecha", desdeVentas)
+      .range(0, 49999),
   ]);
+  // Si no se pudieron leer las ventas, se pide como antes (mínimo y máximo) en vez de no pedir nada.
+  const ventasOk = !ventasRes.error;
+  const vendidos = new Map<string, number>();
+  for (const d of ventasRes.data ?? []) {
+    const id = d.id_variante as string | null;
+    if (id) vendidos.set(id, (vendidos.get(id) ?? 0) + Number(d.cantidad ?? 0));
+  }
+  const esNuevo = (p: Prod) => !ventasOk || !p.fecha_alta || Date.now() - new Date(`${p.fecha_alta.slice(0, 10)}T12:00:00Z`).getTime() < DIAS_VENTAS * 86400000;
   const hay = new Map<string, number>();
   for (const s of stockRes.data ?? []) hay.set(s.id_variante as string, (hay.get(s.id_variante as string) ?? 0) + Number(s.cantidad ?? 0));
 
@@ -304,6 +363,8 @@ export async function sugerirPedidoProveedor(
   }
 
   const granel = new Map<string, LineaGranel>();
+  // Bolsitas sin ventas: su granel va aparte (y sin tildar) solo si ninguna bolsita de ese granel se vende.
+  const granelSinVentas = new Map<string, LineaGranel>();
   const envasados: LineaEnvasado[] = [];
 
   for (const p of prods) {
@@ -311,18 +372,17 @@ export async function sugerirPedidoProveedor(
     for (const v of variantesDe.get(p.id_producto) ?? []) {
       const minimo = Number(v.stock_minimo ?? 0);
       const maximo = Number(v.stock_objetivo ?? 0);
-      if (maximo <= 0) continue;
       const stock = hay.get(v.id_variante) ?? 0;
-      // Llegó al mínimo: con esto o menos, se pide.
-      if (stock > minimo) continue;
+      const calc = cuantoFalta({ stock, minimo, maximo, enCamino: enCamino.get(v.id_variante) ?? 0, vendidos: vendidos.get(v.id_variante) ?? 0, nuevo: esNuevo(p) });
+      if (!calc) continue;
       const prov = datosProveedor(p.id_granel);
 
       const esBolsita = Boolean(p.id_envase) && Boolean(p.id_granel) && Number(p.peso_neto_g ?? 0) > 0;
       const idVarGranel = p.id_granel ? varianteGranel.get(p.id_granel) : undefined;
       if (esBolsita && idVarGranel && p.id_granel) {
-        const faltan = Math.max(0, maximo - stock - (enCamino.get(v.id_variante) ?? 0));
-        if (faltan === 0) continue;
-        let linea = granel.get(p.id_granel);
+        const faltan = calc.faltan;
+        const mapa = calc.sinVentas ? granelSinVentas : granel;
+        let linea = mapa.get(p.id_granel);
         if (!linea) {
           const unidad = prov.costo?.unidad === "BULTO" ? "BULTO" : "KG";
           linea = {
@@ -338,18 +398,20 @@ export async function sugerirPedidoProveedor(
             bolsitas: [],
             pedirG: 0,
             noTenia: noTenia[idVarGranel] ?? null,
+            sinVentas: calc.sinVentas,
           };
-          granel.set(p.id_granel, linea);
+          mapa.set(p.id_granel, linea);
         }
-        linea.bolsitas.push({ idVariante: v.id_variante, nombre: nombreDe(p, v), gramos: Number(p.peso_neto_g), hay: stock, minimo, maximo, faltan, delDeposito: 0 });
+        linea.bolsitas.push({ idVariante: v.id_variante, nombre: nombreDe(p, v), gramos: Number(p.peso_neto_g), hay: stock, minimo, maximo, faltan, delDeposito: 0, vendidos30: calc.vendidos30 });
         continue;
       }
 
       const porCaja = prov.costo?.unidad === "CAJA" ? Math.max(1, Math.round(Number(prov.costo?.kg_bulto ?? 1))) : 1;
       const llegando = enCamino.get(v.id_variante) ?? 0;
-      const faltan = maximo - stock - llegando;
-      if (faltan <= 0) continue;
+      const faltan = calc.faltan;
       envasados.push({
+        vendidos30: calc.vendidos30,
+        sinVentas: calc.sinVentas,
         idVariante: v.id_variante,
         nombre: nombreDe(p, v),
         nombreProveedor: prov.nombre ?? p.nombre,
@@ -365,6 +427,9 @@ export async function sugerirPedidoProveedor(
       });
     }
   }
+
+  // Un granel con alguna bolsita que se vende va en la lista normal; sus bolsitas sin ventas no se reponen.
+  for (const [idG, g] of granelSinVentas) if (!granel.has(idG)) granel.set(idG, g);
 
   // Granel: primero lo del depósito (las más vacías primero), después se pide.
   for (const g of granel.values()) {
