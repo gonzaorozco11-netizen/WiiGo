@@ -76,6 +76,39 @@ body{background:var(--fondo)}
 .guirnalda i:nth-child(4n+4){background:#2f7fd0;box-shadow:0 0 6px 1px rgba(47,127,208,.7)}
 @keyframes titila{0%,100%{opacity:1}50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.guirnalda i{animation:none}}
+/* Formato Teranova en el celular (Gonzalo, 10/12, maqueta aprobada): franja de marca arriba, barra fija
+   abajo con el carrito al medio, ♡ de favoritos y flechas en el carrusel. En la compu queda como estaba. */
+.banda,.nav-abajo{display:none}
+.fav{position:absolute;z-index:2;top:6px;right:6px;width:30px;height:30px;border:0;border-radius:50%;background:rgba(255,255,255,.94);display:grid;place-items:center;padding:0;box-shadow:0 2px 6px rgba(0,0,0,.1);color:#2d2d2d}
+.fav svg{fill:none;stroke:currentColor;stroke-width:2}
+.fav.on{color:#c8553d}.fav.on svg{fill:currentColor}
+.item{position:relative}
+.item>.fav{top:4px;right:auto;left:42px;width:26px;height:26px}
+.item>.fav svg{width:14px;height:14px}
+.banners{position:relative}
+.b-flecha{position:absolute;top:50%;transform:translateY(-60%);z-index:3;width:32px;height:32px;border:0;border-radius:50%;background:rgba(255,255,255,.88);color:#2d2d2d;font:800 20px/1 var(--texto);display:grid;place-items:center;padding:0 0 2px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.b-flecha.izq{left:6px}.b-flecha.der{right:6px}
+@media (max-width:759px){
+  .banda{display:flex;position:relative;align-items:center;justify-content:space-between;height:64px;padding:calc(env(safe-area-inset-top,0px)) 14px 0;background-color:#2d2d2d;border-bottom:3px solid var(--salvia,#b6bca2);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' fill='none' stroke='%23b6bca2' stroke-opacity='.22' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 40c0-16 12-26 28-26 0 16-10 28-28 26zM14 40l18-18'/%3E%3Cpath d='M86 18c8 0 12 8 10 16s-10 12-14 8-6-10-4-16 4-8 8-8z'/%3E%3Crect x='66' y='70' width='34' height='14' rx='5' transform='rotate(-18 83 77)'/%3E%3Cpath d='M20 74h16v6l3 4v22a3 3 0 0 1-3 3H20a3 3 0 0 1-3-3V84l3-4z'/%3E%3Cpath d='M54 50V30M54 34c-4-2-6-6-6-10 4 2 6 6 6 10zM54 34c4-2 6-6 6-10-4 2-6 6-6 10z'/%3E%3Ccircle cx='104' cy='104' r='5'/%3E%3C/svg%3E");background-size:120px 120px}
+  .banda button{border:0;background:none;padding:0;color:inherit}
+  .banda-iso img{height:26px;width:auto;display:block}
+  .banda-logo{position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% + env(safe-area-inset-top,0px) / 2))}
+  .banda-logo img{height:26px;width:auto;display:block}
+  .banda-pts{background:#f1c75b!important;color:#2d2d2d;font-weight:800;font-size:12px;border-radius:999px;padding:6px 10px!important;white-space:nowrap}
+  .cab{padding-top:10px}
+  .cab .cab-fila{display:none}
+  .app{padding-bottom:170px}
+  .barra{bottom:calc(62px + env(safe-area-inset-bottom,0px))}
+  .aviso{bottom:150px}
+  .nav-abajo{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:31;max-width:440px;margin:0 auto;justify-content:space-around;align-items:flex-end;background:rgba(255,255,255,.97);border-top:1px solid var(--linea);padding:6px 4px calc(8px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 18px rgba(45,45,45,.06)}
+  .nav-abajo button{border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:58px;padding:2px 0;font-size:10.5px;font-weight:700;color:#8a857b}
+  .nav-abajo button.on{color:#2d2d2d}
+  .nav-abajo button.on::after{content:"";width:20px;height:3px;border-radius:3px;background:#2d2d2d;margin-top:1px}
+  .nav-carro{margin-top:-26px}
+  .nav-bola{position:relative;width:58px;height:58px;border-radius:50%;background:var(--bosque,#2d2d2d);color:#fff;display:grid;place-items:center;border:4px solid var(--fondo);box-shadow:0 8px 18px rgba(45,45,45,.28)}
+  .nav-bola b{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#c8553d;color:#fff;font-size:11px;display:grid;place-items:center;border:2px solid var(--fondo)}
+  .nav-bola b[hidden]{display:none}
+}
 /* 3: Unite a WiiGo Club (dorado, con la tarjeta) */
 /* 18/11: madera clara del local, con la tarjeta gris oscuro */
 .b-club{background:radial-gradient(70% 90% at 85% 35%,#f4ecdd 0,rgba(244,236,221,0) 70%),linear-gradient(135deg,#e6d8c0,#d3bf9a);color:#2d2d2d;grid-template-columns:minmax(0,1fr) 132px}

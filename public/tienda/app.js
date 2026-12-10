@@ -175,7 +175,8 @@
         ? '<div class="banner b-club" data-a="cuenta" role="button" tabindex="0" aria-label="Ver mis puntos de WiiGo Club"><div><h2 class="hola">Sos de <em>WiiGo Club</em>.</h2><p class="hola-sub">Sumás 5 puntos cada $1.000, online o en la estación.</p><span class="b-chip b-chip-cta">★ Tenés ' + S.usuario.puntos.toLocaleString('es-AR') + ' puntos <i>→</i></span></div>' + TARJETA_CLUB + '</div>'
         : '<div class="banner b-club" data-a="cuenta" role="button" tabindex="0" aria-label="Registrate gratis en WiiGo Club y ganá ' + REGALO_ALTA + ' puntos"><div><h2 class="hola">🎁 Registrate y ganá <em>' + REGALO_ALTA + ' puntos</em>.</h2><p class="hola-sub">De regalo en WiiGo Club, y sumás más en cada compra. Gratis, solo con tu DNI.</p><span class="b-chip b-chip-cta">Quiero mis ' + REGALO_ALTA + ' puntos <i>→</i></span></div>' + TARJETA_CLUB + '</div>')
     ].filter(Boolean);
-    return '<section class="banners" aria-roledescription="carrusel" aria-label="Novedades de WiiGo"><div class="b-pista" id="b-pista">' + b.join('') + '</div><div class="b-puntos">' + b.map(function (_, i) { return '<button data-a="banner" data-i="' + i + '" aria-label="Banner ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : '') + '></button>'; }).join('') + '</div></section>';
+    return '<section class="banners" aria-roledescription="carrusel" aria-label="Novedades de WiiGo"><div class="b-pista" id="b-pista">' + b.join('') + '</div>' +
+      (b.length > 1 ? '<button class="b-flecha izq" data-a="banner-paso" data-paso="-1" aria-label="Anterior">‹</button><button class="b-flecha der" data-a="banner-paso" data-paso="1" aria-label="Siguiente">›</button>' : '') + '<div class="b-puntos">' + b.map(function (_, i) { return '<button data-a="banner" data-i="' + i + '" aria-label="Banner ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : '') + '></button>'; }).join('') + '</div></section>';
   }
   var TONOS = [['#e8743b', '#2a1406'], ['#2e3f29', '#f5efe3'], ['#f1c75b', '#3b2f0e'], ['#a8c08a', '#1f2b17'], ['#d9a37f', '#3a2010'], ['#3f6b6d', '#eef5f2']];
   var HOY = Date.now();
@@ -274,6 +275,34 @@
   // del 8/12 al 6/1 inclusive, hora de Mendoza. Se apaga sola. ?navidad=1 la muestra para probar.
   var NAVIDAD = (Date.now() >= Date.parse('2026-12-08T03:00:00Z') && Date.now() < Date.parse('2027-01-07T03:00:00Z')) || /[?&]navidad=1(&|$)/.test(location.search);
   var ANIO_NUEVO = Date.now() >= Date.parse('2027-01-01T03:00:00Z');
+  // Favoritos (Gonzalo, 10/12, formato Teranova): el ♡ de cada producto los guarda en este celular.
+  var CLAVE_FAV = 'wiigo-favoritos';
+  var FAV = (function () { try { var x = JSON.parse(localStorage.getItem(CLAVE_FAV) || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } })();
+  function esFav(id) { return FAV.indexOf(id) >= 0; }
+  var IC_CORAZON = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>';
+  function botonFav(p) {
+    var on = esFav(p.id);
+    return '<button class="fav' + (on ? ' on' : '') + '" data-a="fav" data-id="' + p.id + '" aria-pressed="' + on + '" aria-label="' + (on ? 'Sacar de favoritos' : 'Guardar en favoritos') + '">' + IC_CORAZON + '</button>';
+  }
+  // La barra fija de abajo en el celular (formato Teranova, 10/12): el carrito grande al medio.
+  function navAbajo(t) {
+    var enIni = S.vista === 'inicio' && !S.q && !(S.f && S.f.fav), enFav = !!(S.f && S.f.fav) && S.vista === 'lista';
+    var b = function (a, icono, txt, on) { return '<button data-a="' + a + '"' + (on ? ' class="on" aria-current="page"' : '') + '>' + icono + '<span>' + txt + '</span></button>'; };
+    var svg = function (d) { return '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    return '<nav class="nav-abajo" aria-label="Menú">' +
+      b('inicio', svg('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'), 'Inicio', enIni) +
+      b('buscar', svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'), 'Buscar', false) +
+      '<button class="nav-carro" data-a="abrir-pedido" aria-label="Mi pedido: ' + t.u + ' productos"><span class="nav-bola">' + svg('<path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>') + '<b' + (t.u ? '' : ' hidden') + '>' + t.u + '</b></span><span>Carrito</span></button>' +
+      b('favoritos', svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'), 'Favoritos', enFav) +
+      b('cuenta', svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), 'Mi cuenta', false) + '</nav>';
+  }
+  // La franja de marca de arriba en el celular (formato Teranova, 10/12): la «Wi», el logo y los puntos.
+  function banda() {
+    return '<div class="banda"><button class="banda-iso" data-a="inicio" aria-label="Inicio"><img src="/wiigo-isotipo.png" alt=""></button>' +
+      '<button class="banda-logo" data-a="inicio" aria-label="Inicio"><img src="/wiigo-logo-blanco.png" alt="WiiGo Estaciones de Bienestar"></button>' +
+      (S.usuario ? '<button class="banda-pts" data-a="cuenta" aria-label="Mi WiiGo: ' + S.usuario.puntos + ' puntos">★ ' + S.usuario.puntos.toLocaleString('es-AR') + ' pts</button>'
+        : '<button class="banda-pts" data-a="cuenta" aria-label="Registrate y ganá ' + REGALO_ALTA + ' puntos">🎁 ' + REGALO_ALTA + ' pts</button>') + '</div>';
+  }
   // La guirnalda de luces que cuelga del encabezado.
   var GUIRNALDA = (function () {
     var s = '<div class="guirnalda" aria-hidden="true">';
@@ -388,7 +417,7 @@
   // La descripción y las calorías se ven al tocarlo, en la ficha.
   function item(p) {
     var sin = p.s <= 0, nm = partirNombre(p);
-    return '<article class="item' + (sin ? ' sin' : '') + '"><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 128) + '</button>' +
+    return '<article class="item' + (sin ? ' sin' : '') + '">' + botonFav(p) + '<button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 128) + '</button>' +
       '<button class="it-tx" data-a="ficha" data-id="' + p.id + '">' +
       '<span class="it-nom">' + esc(nm.nom) + '</span><span class="it-mar">' + esc(nm.mar) + '</span>' +
       // Las estrellas de los clientes (18/11), si tiene opiniones.
@@ -407,6 +436,7 @@
     if (f.sub) l = l.filter(function (p) { return p.sc === f.sub; });
     if (f.cat) l = l.filter(function (p) { return p.c === f.cat; });
     if (f.nuevos) l = NUEVOS;
+    if (f.fav) l = PROD.filter(function (p) { return esFav(p.id); });
     if (f.ofertas) l = OFERTAS;
     if (f.obj) l = l.filter(function (p) { return (p.ob || []).indexOf(f.obj) >= 0; });
     if (f.lugar) l = l.filter(function (p) { return p.lugar === f.lugar; });
@@ -462,7 +492,7 @@
   // compra (online y en la estación con su DNI) y lo que suele ir con eso: misma subcategoría, lo mejor
   // calificado y lo más vendido primero. Siempre dice por qué se lo mostramos.
   function tarjetaChica(p, abajo) {
-    return '<article class="eleg"><div class="it-ft"><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
+    return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
       '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(partirNombre(p).nom) + '</span><b>' + plata(p.p) + '</b>' + (abajo ? '<small class="eleg-por">' + abajo + '</small>' : '') + '</button></article>';
   }
   function paraVos() {
@@ -513,7 +543,7 @@
       return '<button class="marca-p" data-a="marca-ini" data-m="' + esc(m.n) + '" aria-pressed="' + (S.marcaIni === m.n) + '">' + (m.logo ? imagen(m.logo, 64) : '<i>' + esc(m.n.charAt(0)) + '</i>') + '<span class="mp-tx"><b>' + esc(m.n) + '</b>' + (RUBRO_MARCA[m.n] ? '<small>' + RUBRO_MARCA[m.n] + '</small>' : '') + '</span></button>';
     }).join('') + '</div>';
     var elegido = S.marcaIni ? '' : '<section class="rubro-sec" id="s-elegido"><h2 class="seccion">Lo más elegido</h2><div class="elegidos">' + dest.map(function (p) {
-      return '<article class="eleg"><div class="it-ft"><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
+      return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
         '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + plata(p.p) + '</b></button></article>';
     }).join('') + '</div>' +
       (OFERTAS.length ? '<button class="ver-mas" data-a="ofertas">🏷️ Ofertas (' + OFERTAS.length + ')</button>' : '') + '</section>' +
@@ -522,7 +552,7 @@
       (NUEVOS.length ? '<section class="rubro-sec" id="s-nuevos"><div class="sec-cab"><h2 class="seccion">✨ Productos nuevos</h2>' +
         (NUEVOS.length > 10 ? '<button data-a="nuevos">Ver todos (' + NUEVOS.length + ') ›</button>' : '') + '</div><div class="elegidos">' +
         NUEVOS.slice(0, 10).map(function (p) {
-          return '<article class="eleg"><div class="it-ft"><span class="eleg-nuevo">Nuevo</span><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
+          return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<span class="eleg-nuevo">Nuevo</span><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
             '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + plata(p.p) + '</b></button></article>';
         }).join('') + '</div></section>' : '');
     var secciones = subsMarca ? subsMarca.map(function (s, i) {
@@ -557,7 +587,7 @@
     }
     var tit = S.q.length >= 2 ? 'Resultados para «' + esc(S.q) + '»' : esc(f.titulo || 'Productos');
     return '<div class="filtro-cab"><button class="redondo" data-a="inicio" aria-label="Volver al inicio">' + ic('atras') + '</button><span><b>' + tit + '</b><small>' + l.length + (l.length === 1 ? ' producto' : ' productos') + (f.sub && S.q.length < 2 ? ' · ' + esc(f.marca) : '') + '</small></span></div>' + extra +
-      (l.length ? conMas(l) : '<div class="vacio"><b>No encontramos eso</b><p>Probá con otra palabra o volvé al inicio y mirá por rubro o por marca.</p></div>');
+      (l.length ? conMas(l) : f.fav && S.q.length < 2 ? '<div class="vacio"><b>Todavía no guardaste nada</b><p>Tocá el ♡ de un producto y queda acá, para encontrarlo rápido la próxima vez.</p></div>' : '<div class="vacio"><b>No encontramos eso</b><p>Probá con otra palabra o volvé al inicio y mirá por rubro o por marca.</p></div>');
   }
   function profesionales() {
     return '<div class="filtro-cab"><button class="redondo" data-a="inicio" aria-label="Volver al inicio">' + ic('atras') + '</button><span><b>Profesionales</b><small>Nutricionistas que trabajan con WiiGo</small></span></div><div style="display:grid;gap:10px">' +
@@ -1233,7 +1263,7 @@
     // por dónde iba al redibujar (27/11: al sacar un producto del pedido parecía que se recargaba todo).
     var abiertas = {};
     document.querySelectorAll('.hoja[aria-label]').forEach(function (h) { var c = h.querySelector('.hoja-cuerpo'); abiertas[h.getAttribute('aria-label')] = c ? c.scrollTop : 0; });
-    app.innerHTML = cab + '<main>' + cuerpo + '</main>' + (S.cuenta || S.combo || S.comboVer || S.reco || S.cats ? '' : barra) + cajon() + ficha() + pedido() + hojaComboVer() + hojaCombo() + hojaReco() + hojaCats() + cuenta();
+    app.innerHTML = banda() + cab + '<main>' + cuerpo + '</main>' + (S.cuenta || S.combo || S.comboVer || S.reco || S.cats ? '' : barra) + (S.vista === 'checkout' ? '' : navAbajo(t)) + cajon() + ficha() + pedido() + hojaComboVer() + hojaCombo() + hojaReco() + hojaCats() + cuenta();
     document.querySelectorAll('.hoja[aria-label]').forEach(function (h) {
       var k = h.getAttribute('aria-label'); if (!(k in abiertas)) return;
       h.classList.add('quieta');
@@ -1454,6 +1484,8 @@
     if (pieNuevo && pieViejo) pieViejo.replaceWith(pieNuevo);
     var t = totales(), cp = app.querySelector('.cab-pedido');
     if (cp) { var b = cp.querySelector('b'); if (b) b.textContent = t.u; cp.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
+    var nc = app.querySelector('.nav-carro');
+    if (nc) { var nb = nc.querySelector('b'); if (nb) { nb.textContent = t.u; nb.hidden = !t.u; } nc.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
     document.querySelectorAll('[data-acc="' + id + '"]').forEach(function (el) { el.innerHTML = el.dataset.tipo === 'item' ? botonItem(p) : boton(p); });
   }
   // Después de sumar o restar desde la lista: cambian ese botón, el número del pedido y la barra de
@@ -1466,6 +1498,8 @@
     guardarCarrito();
     var t = totales(), cp = app.querySelector('.cab-pedido');
     if (cp) { var b = cp.querySelector('b'); if (b) b.textContent = t.u; cp.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
+    var nc = app.querySelector('.nav-carro');
+    if (nc) { var nb = nc.querySelector('b'); if (nb) { nb.textContent = t.u; nb.hidden = !t.u; } nc.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
     var vieja = app.querySelector('.barra'), nueva = barraActual(t);
     if (vieja) { if (nueva) vieja.outerHTML = nueva; else vieja.remove(); }
     else if (nueva) { var m = app.querySelector('main'); if (m) m.insertAdjacentHTML('afterend', nueva); }
@@ -1473,6 +1507,24 @@
 
   var A = {
     inicio: function () { S.vista = 'inicio'; S.f = null; S.q = ''; S.limite = 20; S.marcaIni = null; pintar(true); },
+    // La barra de abajo (10/12): Buscar sube al buscador y lo abre; Favoritos, lo guardado con el ♡.
+    buscar: function () { S.pedido = false; S.cuenta = false; S.ficha = null; window.scrollTo(0, 0); var q = document.getElementById('q'); if (q) q.focus(); },
+    favoritos: function () { S.pedido = false; S.cuenta = false; S.ficha = null; ver({ fav: true, titulo: 'Tus favoritos' }); },
+    fav: function (d, el) {
+      var i = FAV.indexOf(d.id), on = i < 0;
+      if (on) FAV.push(d.id); else FAV.splice(i, 1);
+      try { localStorage.setItem(CLAVE_FAV, JSON.stringify(FAV)); } catch (e) {}
+      // Se marcan todos los ♡ de ese producto (puede estar en «Lo más elegido» y en la lista a la vez).
+      document.querySelectorAll('.fav[data-id="' + d.id + '"]').forEach(function (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Sacar de favoritos' : 'Guardar en favoritos'); });
+      aviso(on ? '♥ Guardado en Favoritos' : 'Sacado de Favoritos');
+      if (!on && S.f && S.f.fav) pintarCuerpo(false);
+      void el;
+    },
+    'banner-paso': function (d) {
+      var p = document.getElementById('b-pista'); if (!p) return;
+      var n = p.children.length; S.banner = ((S.banner || 0) + Number(d.paso) + n) % n; S.bannerQuieto = Date.now();
+      p.scrollTo({ left: S.banner * p.clientWidth, behavior: 'smooth' }); marcarPuntos();
+    },
     // Una pestaña de rubro: baja hasta esa parte (el margen deja ver el título abajo del buscador).
     'ir-sec': function (d) {
       if (S.vista !== 'inicio' || S.q) { S.vista = 'inicio'; S.f = null; S.q = ''; pintar(true); }
