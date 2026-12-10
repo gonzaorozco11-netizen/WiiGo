@@ -298,7 +298,7 @@
   }
   // La franja de marca de arriba en el celular (formato Teranova, 10/12): la «Wi», el logo y los puntos.
   function banda() {
-    return '<div class="banda"><button class="banda-iso" data-a="inicio" aria-label="Inicio"><img src="/wiigo-isotipo.png" alt=""></button>' +
+    return '<div class="banda"><button class="banda-iso" data-a="abrir-menu" aria-label="Menú: objetivos, del mundo, combos, profesionales y marcas"><i aria-hidden="true"><b></b><b></b><b></b></i><img src="/wiigo-isotipo.png" alt=""></button>' +
       '<button class="banda-logo" data-a="inicio" aria-label="Inicio"><img src="/wiigo-logo-blanco.png" alt="WiiGo Estaciones de Bienestar"></button>' +
       (S.usuario ? '<button class="banda-pts" data-a="cuenta" aria-label="Mi WiiGo: ' + S.usuario.puntos + ' puntos">★ ' + S.usuario.puntos.toLocaleString('es-AR') + ' pts</button>'
         : '<button class="banda-pts" data-a="cuenta" aria-label="Registrate y ganá ' + REGALO_ALTA + ' puntos">🎁 ' + REGALO_ALTA + ' pts</button>') + '</div>';
@@ -629,7 +629,12 @@
       return '<button class="c-fila" data-a="menu-marca" data-x="' + esc(m.n) + '" aria-expanded="' + !!abierta + '">' + (m.logo ? imagen(m.logo, 64) : '') + '<span>' + esc(m.n) + '</span><span class="cant">' + m.cant + '</span>' + ic('abajo', 18) + '</button>' +
         (abierta ? '<div class="c-subs"><button class="c-fila" data-a="ver-marca" data-m="' + esc(m.n) + '"><span>Todo ' + esc(m.n) + '</span></button>' + (w ? coinciden : claves).map(function (s) { return '<button class="c-fila" data-a="ver-sub" data-m="' + esc(m.n) + '" data-s="' + esc(s) + '"><span>' + esc(s) + '</span><span class="cant">' + subs[s] + '</span></button>'; }).join('') + '</div>' : '');
     }).join('');
-    return '<div class="fondo" data-a="cerrar-menu"></div><aside class="cajon" role="dialog" aria-modal="true" aria-label="Marcas y rubros"><div class="cajon-cab"><span><b>WiiGo</b><small>Marcas y rubros</small></span><button class="redondo" data-a="cerrar-menu" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div>' +
+    // Los accesos que antes estaban en el inicio (Gonzalo, 10/12: «que no figuren en la pantalla, que sea
+    // una pantalla limpia»): ahora arriba de todo en este menú, que se abre tocando la «W».
+    var accesos = [['objetivos', '🎯', 'Objetivos'], ['mundo', '🌍', 'Del mundo'], ['combos', '🎁', 'Combos'], ['pros', '👩‍💻', 'Profesionales']]
+      .concat(OFERTAS.length ? [['ofertas', '🏷️', 'Ofertas']] : []).concat([['favoritos', '♥', 'Favoritos']]);
+    return '<div class="fondo" data-a="cerrar-menu"></div><aside class="cajon" role="dialog" aria-modal="true" aria-label="Menú"><div class="cajon-cab"><span><b>WiiGo</b><small>Menú</small></span><button class="redondo" data-a="cerrar-menu" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div>' +
+      '<div class="cajon-accesos">' + accesos.map(function (a) { return '<button data-a="menu-ir" data-x="' + a[0] + '"><span>' + a[1] + '</span>' + a[2] + '</button>'; }).join('') + '</div>' +
       '<label class="buscar">' + ic('lupa', 18) + '<span class="oculto">Buscar rubro</span><input id="mq" type="search" autocomplete="off" placeholder="Buscar rubro" value="' + esc(S.menuQ) + '"></label>' +
       '<div class="cajon-lista"><button class="c-fila" data-a="ver-todo"><span>Todos los productos</span><span class="cant">' + PROD.length + '</span></button>' + (marcas || '<p>No hay rubros con ese nombre</p>') + '</div></aside>';
   }
@@ -1241,7 +1246,9 @@
   }
   // Baja hasta donde el buscador, las marcas y las categorías quedan pegados arriba, con los productos justo abajo.
   function alPegado() {
+    // En el celular los accesos están en el menú (10/12): se toma la línea del local.
     var acc = document.querySelector('.accesos-4'), cab = document.getElementById('cab');
+    if (acc && !acc.offsetParent) acc = document.querySelector('.local-linea');
     if (acc) window.scrollTo(0, acc.getBoundingClientRect().bottom + window.scrollY - (cab ? cab.offsetHeight : 0));
   }
   function pintar(arriba) {
@@ -1544,6 +1551,8 @@
     },
     'abrir-menu': function () { S.menu = true; S.menuMarca = (S.f && S.f.marca) || null; pintar(false); },
     'cerrar-menu': function () { S.menu = false; S.menuQ = ''; pintar(false); },
+    // Un acceso del menú de la «W»: cierra el menú y va.
+    'menu-ir': function (d) { S.menu = false; S.menuQ = ''; if (A[d.x]) A[d.x](d); },
     'menu-marca': function (d) { S.menuMarca = S.menuMarca === d.x ? null : d.x; pintar(false); },
     'ver-todo': function () { ver({ titulo: 'Todos los productos' }); },
     'ver-marca': function (d) { ver({ marca: d.m, titulo: d.m }); },
