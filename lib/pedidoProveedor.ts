@@ -231,16 +231,23 @@ export type LineaEnvasado = {
  *   2 semanas (vende 6 por semana y quedan 3 → pide 9).
  * - Si no se vendió ninguno: va aparte, «Sin ventas en 30 días», SIN tildar (con lo del mínimo y máximo,
  *   por si lo quiere pedir igual).
- * - Producto nuevo (menos de 30 días a la venta): sigue con mínimo y máximo hasta tener ventas para calcular.
+ * - Producto nuevo (menos de 30 días a la venta): igual, por lo vendido en los días que lleva (mínimo 7).
+ *   (10/12 iba con mínimo y máximo; 11/12 se cambió: los pedía sin haberse vendido.)
  */
 export const DIAS_VENTAS = 30;
 export const DIAS_A_CUBRIR = 14;
 const DIAS_AVISO = 7;
 
 type Calculo = { faltan: number; vendidos30: number | null; sinVentas: boolean } | null;
-function cuantoFalta(p: { stock: number; minimo: number; maximo: number; enCamino: number; vendidos: number; nuevo: boolean }): Calculo {
+/**
+ * `dias`: los días que lleva a la venta, hasta 30 (mínimo 7). Un producto nuevo se mide igual, por lo que
+ * vendió en los días que lleva (11/12, Gonzalo: el maní con chocolate, la garrapiñada y el pistacho se
+ * embolsaron 4, por debajo del mínimo de 5, y los pedía sin haberse vendido). `dias` null = no se pudieron
+ * leer las ventas: se pide como antes, con mínimo y máximo.
+ */
+function cuantoFalta(p: { stock: number; minimo: number; maximo: number; enCamino: number; vendidos: number; dias: number | null }): Calculo {
   const porMinMax = () => (p.maximo > 0 && p.stock <= p.minimo ? Math.max(0, p.maximo - p.stock - p.enCamino) : 0);
-  if (p.nuevo) {
+  if (p.dias === null) {
     const f = porMinMax();
     return f > 0 ? { faltan: f, vendidos30: null, sinVentas: false } : null;
   }
@@ -248,7 +255,7 @@ function cuantoFalta(p: { stock: number; minimo: number; maximo: number; enCamin
     const f = porMinMax();
     return f > 0 ? { faltan: f, vendidos30: 0, sinVentas: true } : null;
   }
-  const porDia = p.vendidos / DIAS_VENTAS;
+  const porDia = p.vendidos / p.dias;
   // Alcanza para una semana o más: todavía no.
   if (p.stock + p.enCamino >= Math.max(1, porDia * DIAS_AVISO)) return null;
   const cubrir = Math.max(1, Math.ceil(porDia * DIAS_A_CUBRIR));
@@ -320,7 +327,13 @@ export async function sugerirPedidoProveedor(
     const id = d.id_variante as string | null;
     if (id) vendidos.set(id, (vendidos.get(id) ?? 0) + Number(d.cantidad ?? 0));
   }
-  const esNuevo = (p: Prod) => !ventasOk || !p.fecha_alta || Date.now() - new Date(`${p.fecha_alta.slice(0, 10)}T12:00:00Z`).getTime() < DIAS_VENTAS * 86400000;
+  // Días a la venta, entre 7 y 30 (sin fecha de alta, 30).
+  const diasALaVenta = (p: Prod): number | null => {
+    if (!ventasOk) return null;
+    if (!p.fecha_alta) return DIAS_VENTAS;
+    const d = Math.floor((Date.now() - new Date(`${p.fecha_alta.slice(0, 10)}T12:00:00Z`).getTime()) / 86400000);
+    return Math.min(DIAS_VENTAS, Math.max(DIAS_AVISO, d));
+  };
   const hay = new Map<string, number>();
   for (const s of stockRes.data ?? []) hay.set(s.id_variante as string, (hay.get(s.id_variante as string) ?? 0) + Number(s.cantidad ?? 0));
 
@@ -373,7 +386,7 @@ export async function sugerirPedidoProveedor(
       const minimo = Number(v.stock_minimo ?? 0);
       const maximo = Number(v.stock_objetivo ?? 0);
       const stock = hay.get(v.id_variante) ?? 0;
-      const calc = cuantoFalta({ stock, minimo, maximo, enCamino: enCamino.get(v.id_variante) ?? 0, vendidos: vendidos.get(v.id_variante) ?? 0, nuevo: esNuevo(p) });
+      const calc = cuantoFalta({ stock, minimo, maximo, enCamino: enCamino.get(v.id_variante) ?? 0, vendidos: vendidos.get(v.id_variante) ?? 0, dias: diasALaVenta(p) });
       if (!calc) continue;
       const prov = datosProveedor(p.id_granel);
 

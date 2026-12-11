@@ -111,7 +111,7 @@ export default function PedidoProveedorApp({
   const nada = granelTodo.length === 0 && sugerido.envasados.length === 0 && aFraccionar.length === 0;
 
   // Por qué se pide (10/12): lo vendido en 30 días, o «nuevo» si todavía va con mínimo y máximo.
-  const porVentas = (v: number | null) => (v === null ? "nuevo: hasta el máximo" : v === 0 ? "sin ventas en 30 días" : `vendiste ${v} en 30 días`);
+  const porVentas = (v: number | null) => (v === null ? "hasta el máximo" : v === 0 ? "sin ventas en 30 días" : `vendiste ${v} en 30 días`);
 
   const filaGranel = (g: PedidoSugerido["granel"][number]) => {
     const id = g.idVarianteGranel;
@@ -214,7 +214,7 @@ export default function PedidoProveedorApp({
         )}
       </div>
       <p className="text-sm text-neutral-500 mt-0.5 mb-3">
-        Según lo vendido en los últimos 30 días: se pide lo que no alcanza para una semana, para cubrir dos. Los productos nuevos van con mínimo y máximo.
+        Según lo vendido en los últimos 30 días (los nuevos, en los días que llevan): se pide lo que no alcanza para una semana, para cubrir dos.
         Sacá lo que no quieras pedir o cambiá la cantidad.
       </p>
       {/* Pedido en blanco, elegido a mano (Gonzalo, 2/12). */}
