@@ -296,6 +296,28 @@
       b('favoritos', svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'), 'Favoritos', enFav) +
       b('cuenta', svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), 'Mi cuenta', false) + '</nav>';
   }
+  // En la compu (11/12, maqueta «Tienda WiiGo en la compu»): el menú fijo a la izquierda, como Teranova.
+  function lado(t) {
+    var svg = function (d) { return '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    var enIni = S.vista === 'inicio' && !S.q, enFav = !!(S.f && S.f.fav) && S.vista === 'lista';
+    var f = S.f || {};
+    var b = function (a, icono, txt, on, extra) { return '<button class="l-nav' + (on ? ' on' : '') + '" data-a="' + a + '"' + (on ? ' aria-current="page"' : '') + '>' + icono + '<span>' + txt + '</span>' + (extra || '') + '</button>'; };
+    var e = function (a, emoji, txt, on) { return '<button class="l-nav l-acc' + (on ? ' on' : '') + '" data-a="' + a + '"><i aria-hidden="true">' + emoji + '</i><span>' + txt + '</span></button>'; };
+    var hr = horario();
+    return '<aside class="lado" aria-label="Menú de la tienda"><button class="l-logo" data-a="inicio" aria-label="Inicio"><img src="/wiigo-logo-negro.png" alt="WiiGo Estaciones de Bienestar"></button>' +
+      '<nav class="l-menu">' +
+      b('inicio', svg('<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'), 'Inicio', enIni) +
+      b('buscar', svg('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'), 'Buscar', false) +
+      b('abrir-pedido', svg('<path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>'), 'Mi pedido', false, '<b class="l-cant"' + (t.u ? '' : ' hidden') + '>' + t.u + '</b>') +
+      b('favoritos', svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'), 'Favoritos', enFav) +
+      b('cuenta', svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), S.usuario ? 'Mi WiiGo' : 'Mi cuenta', false) +
+      '<span class="l-sep"></span>' +
+      e('combos', '🎁', 'Combos', S.vista === 'combos') + e('objetivos', '🎯', 'Objetivos', !!f.objetivos) + e('mundo', '🌍', 'Del mundo', !!f.mundo) + e('pros', '👩‍💻', 'Profesionales', S.vista === 'pros') +
+      (OFERTAS.length ? e('ofertas', '🏷️', 'Ofertas', !!f.ofertas) : '') + '</nav>' +
+      (S.usuario ? '<button class="l-regalo l-pts" data-a="cuenta"><b>★ ' + S.usuario.puntos.toLocaleString('es-AR') + ' puntos</b><small>Sumás 5 cada $1.000</small></button>'
+        : '<button class="l-regalo" data-a="cuenta"><b>🎁 ' + REGALO_ALTA + ' puntos de regalo</b><small>Registrate gratis con tu DNI y empezá a sumar.</small><span>Quiero mis puntos →</span></button>') +
+      '<p class="l-local"><b class="' + (hr[0] ? 'abierto' : 'cerrado') + '">● ' + (hr[0] ? 'Abierto' : 'Cerrado') + ' · ' + hr[1] + '</b><br>Arístides Villanueva 256<br>Retirás en 15 minutos</p></aside>';
+  }
   // La franja de marca de arriba en el celular (formato Teranova, 10/12): la «Wi», el logo y los puntos.
   function banda() {
     return '<div class="banda"><button class="banda-iso" data-a="abrir-menu" aria-label="Menú: objetivos, del mundo, combos, profesionales y marcas"><i aria-hidden="true"><b></b><b></b><b></b></i><img src="/wiigo-isotipo.png" alt=""></button>' +
@@ -750,7 +772,11 @@
     api(cuerpo).then(function (r) {
       S.enviando = false;
       if (r.error) { if (b) { b.disabled = false; b.textContent = texto; } aviso(r.error); return; }
-      siOk(r); pintar(false);
+      // Solo se redibuja toda la tienda si cambió algo de afuera de la ventana (entró o salió, sus puntos,
+      // la pantalla); si no, solo la ventana de la cuenta (11/12: cada paso hacía parpadear todo).
+      var antes = (S.usuario ? S.usuario.puntos : -1) + '|' + S.vista;
+      siOk(r);
+      if ((S.usuario ? S.usuario.puntos : -1) + '|' + S.vista !== antes || S.vista === 'checkout') pintar(false); else pintarCapas();
     });
   }
   /* ---------- Pantalla «Combos» y la hoja para elegir el sabor (maqueta aprobada, 16/11) ---------- */
@@ -875,7 +901,7 @@
         (opciones.length ? '<small>A elección: ' + esc(opciones.join(' · ')) + '</small>' : conSabor ? '<small>Elegís el sabor</small>' : '') +
         '<small>Suelto ' + plata(Math.min.apply(null, ps.map(function (x) { return x.p; }))) + '</small></span></li>';
     }).join('');
-    return '<div class="fondo" data-a="cerrar-combo-ver"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="' + esc(c.n) + '">' +
+    return '<div class="fondo" data-a="cerrar-combo-ver"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="Qué trae ' + esc(c.n) + '">' +
       '<div class="hoja-cab"><h2 style="font-size:21px">' + esc(c.n) + '</h2><button class="redondo" data-a="cerrar-combo-ver" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div>' +
       '<div class="hoja-cuerpo"><div class="cv-foto-grande">' + fotoCombo(c) + '</div>' +
       '<div class="combo-precios" style="margin:10px 0 4px"><b>' + plata(c.p) + '</b>' + (c.e > 0 && c.e < c.p ? '<span>' + plata(c.e) + ' efectivo</span>' : '') + (suelto - c.p >= 2000 ? '<s>' + plata(suelto) + '</s>' : '') + '</div>' +
@@ -891,7 +917,7 @@
     c.g.forEach(function (g, gi) { sumar(el[gi].id, el[gi].v, g.q); });
     S.combo = null; S.comboSel = null; S.pedido = true;
     aviso('🎁 Combo agregado: el descuento ya está en tu pedido');
-    pintar(false);
+    pintarCapas();
   }
 
   function pedido() {
@@ -1270,7 +1296,7 @@
     // por dónde iba al redibujar (27/11: al sacar un producto del pedido parecía que se recargaba todo).
     var abiertas = {};
     document.querySelectorAll('.hoja[aria-label]').forEach(function (h) { var c = h.querySelector('.hoja-cuerpo'); abiertas[h.getAttribute('aria-label')] = c ? c.scrollTop : 0; });
-    app.innerHTML = banda() + cab + '<main>' + cuerpo + '</main>' + (S.cuenta || S.combo || S.comboVer || S.reco || S.cats ? '' : barra) + (S.vista === 'checkout' ? '' : navAbajo(t)) + cajon() + ficha() + pedido() + hojaComboVer() + hojaCombo() + hojaReco() + hojaCats() + cuenta();
+    app.innerHTML = lado(t) + banda() + cab + '<main>' + cuerpo + '</main>' + (S.cuenta || S.combo || S.comboVer || S.reco || S.cats ? '' : barra) + (S.vista === 'checkout' ? '' : navAbajo(t)) + '<div id="capas">' + capas() + '</div>';
     document.querySelectorAll('.hoja[aria-label]').forEach(function (h) {
       var k = h.getAttribute('aria-label'); if (!(k in abiertas)) return;
       h.classList.add('quieta');
@@ -1281,7 +1307,58 @@
     montarGlobo();
     montarBanners();
     espiarRubros();
+    historiaCapas();
   }
+  // Las ventanas que se abren encima (menú, ficha, pedido, combos, cuenta).
+  function capas() { return cajon() + ficha() + pedido() + hojaComboVer() + hojaCombo() + hojaReco() + hojaCats() + cuenta(); }
+  // Abrir o cerrar una ventana redibuja SOLO las ventanas, no la tienda de abajo (11/12, Gonzalo: «presiono
+  // un producto, pongo la X y es como que vuelve a recargar todo»: se rearmaba todo, las fotos parpadeaban
+  // y el carrusel y sus animaciones arrancaban de nuevo).
+  function pintarCapas() {
+    var caja = document.getElementById('capas'), main = app.querySelector('main');
+    if (!caja || !main || S.vista === 'checkout') { var y0 = window.scrollY; pintar(false); window.scrollTo(0, y0); return; }
+    guardarCarrito();
+    var foco = document.activeElement && document.activeElement.id === 'mq', pos = foco ? document.activeElement.selectionStart : 0;
+    var abiertas = {}, habiaCajon = !!caja.querySelector('.cajon'), habiaFondo = !!caja.querySelector('.fondo');
+    caja.querySelectorAll('.hoja[aria-label]').forEach(function (h) { var c = h.querySelector('.hoja-cuerpo'); abiertas[h.getAttribute('aria-label')] = c ? c.scrollTop : 0; });
+    caja.innerHTML = capas();
+    caja.querySelectorAll('.hoja[aria-label]').forEach(function (h) {
+      var k = h.getAttribute('aria-label'); if (!(k in abiertas)) return;
+      h.classList.add('quieta');
+      var c = h.querySelector('.hoja-cuerpo'); if (c) c.scrollTop = abiertas[k];
+    });
+    // Lo que ya estaba abierto no vuelve a entrar con animación.
+    var cj = caja.querySelector('.cajon'); if (cj && habiaCajon) cj.style.animation = 'none';
+    var fd = caja.querySelector('.fondo'); if (fd && habiaFondo) fd.style.animation = 'none';
+    if (foco) { var i = document.getElementById('mq'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} } }
+    // Abajo: los botones de cantidad, el número del carrito y la barra del pedido, por si cambiaron.
+    main.querySelectorAll('[data-acc]').forEach(function (el) { var p = POR_ID[el.getAttribute('data-acc')]; if (p) el.innerHTML = el.dataset.tipo === 'item' ? botonItem(p) : boton(p); });
+    var t = totales(), cp = app.querySelector('.cab-pedido');
+    if (cp) { var b = cp.querySelector('b'); if (b) b.textContent = t.u; cp.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
+    var nc = app.querySelector('.nav-carro');
+    if (nc) { var nb = nc.querySelector('b'); if (nb) { nb.textContent = t.u; nb.hidden = !t.u; } nc.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
+    var lc = app.querySelector('.l-cant'); if (lc) { lc.textContent = t.u; lc.hidden = !t.u; }
+    var vieja = app.querySelector('.barra'), nueva = S.cuenta || S.combo || S.comboVer || S.reco || S.cats ? '' : barraActual(t);
+    if (vieja) { if (nueva) vieja.outerHTML = nueva; else vieja.remove(); }
+    else if (nueva) main.insertAdjacentHTML('afterend', nueva);
+    historiaCapas();
+  }
+  // El «atrás» del celular cierra la ventana abierta en vez de salir de la tienda (11/12; importante en el
+  // navegador de Instagram, que se cerraba entero).
+  function hayCapa() { return !!(S.menu || S.ficha || S.pedido || S.cuenta || S.combo || S.comboVer || S.cats); }
+  function cerrarCapas() {
+    S.menu = false; S.menuQ = ''; S.ficha = null; S.pedido = false; S.cuenta = false; S.opinar = null;
+    S.combo = null; S.comboSel = null; S.comboVer = null; S.cats = false;
+    pintarCapas();
+  }
+  function historiaCapas() {
+    try {
+      var marcada = !!(history.state && history.state.capa);
+      if (hayCapa() && !marcada) history.pushState({ capa: 1 }, '');
+      else if (!hayCapa() && marcada) history.back();
+    } catch (e) {}
+  }
+  window.addEventListener('popstate', function () { if (hayCapa()) cerrarCapas(); });
   // La barra de abajo: lo que lleva en el pedido; con un pedido en curso y el carrito vacío, lleva a seguirlo.
   function barraActual(t) {
     var enCurso = (S.pedidos || []).filter(abiertoPed)[0];
@@ -1289,7 +1366,8 @@
       : !t.u && enCurso && S.vista !== 'seguir' && !S.pedido ? '<div class="barra"><button data-a="ver-pedido" data-c="' + esc(enCurso.codigo) + '"><span>' + ic('bolsa', 20) + 'Pedido #' + enCurso.num + ' · ' + (enCurso.pago === 'transf' && !enCurso.pagoOk ? 'Falta tu transferencia' : enCurso.pago === 'tarjeta' && !enCurso.pagoOk ? 'Falta el pago' : ESTADOS_PED[Math.max(0, enCurso.paso)].t) + '</span><span>Seguir ' + ic('flecha', 18) + '</span></button></div>' : '';
   }
   function cuerpoActual() {
-    return S.vista === 'checkout' && S.usuario && carrito.length ? checkout() : S.vista === 'seguir' ? seguimiento() : S.vista === 'pros' ? profesionales() : (S.vista === 'lista' || S.q.length >= 2) ? lista() : S.vista === 'combos' ? vistaCombos() : inicio();
+    // La búsqueda va primero (11/12): desde Profesionales o un pedido también se ven los resultados.
+    return (S.vista === 'lista' || S.q.length >= 2) ? lista() : S.vista === 'checkout' && S.usuario && carrito.length ? checkout() : S.vista === 'seguir' ? seguimiento() : S.vista === 'pros' ? profesionales() : S.vista === 'combos' ? vistaCombos() : inicio();
   }
   // Mientras se escribe en el buscador se cambia solo lo de abajo: el encabezado (con el buscador y el
   // teclado) queda quieto (27/11: «cada vez que borro una letra es como que se vuelve a cargar la tienda»).
@@ -1335,7 +1413,9 @@
   function montarBanners() {
     var p = document.getElementById('b-pista'); if (!p) return;
     p.scrollLeft = (S.banner || 0) * p.clientWidth;
-    p.onscroll = function () { var i = Math.round(p.scrollLeft / Math.max(1, p.clientWidth)); if (i !== (S.banner || 0)) { S.banner = i; marcarPuntos(); } };
+    // Mientras pasa solo o por una flecha, el scroll no corrige el número (11/12: los puntitos titilaban y
+    // un segundo toque en la flecha se perdía).
+    p.onscroll = function () { if (Date.now() - (S.bannerProg || 0) < 700) return; var i = Math.round(p.scrollLeft / Math.max(1, p.clientWidth)); if (i !== (S.banner || 0)) { S.banner = i; marcarPuntos(); } };
     p.onpointerdown = p.ontouchstart = function () { S.bannerQuieto = Date.now(); };
     marcarPuntos(); pasos15();
   }
@@ -1350,8 +1430,8 @@
     if (!p || window.matchMedia('(prefers-reduced-motion: reduce)').matches || S.ficha || S.pedido || S.reco || S.cuenta || S.menu || S.cartelIni || S.cats) return;
     if (Date.now() - (S.bannerQuieto || 0) < 9000) return;
     var r = p.getBoundingClientRect(); if (r.bottom < 0 || r.top > window.innerHeight) return;
-    S.banner = ((S.banner || 0) + 1) % p.children.length;
-    p.scrollTo({ left: S.banner * p.clientWidth, behavior: 'smooth' });
+    S.banner = ((S.banner || 0) + 1) % p.children.length; S.bannerProg = Date.now();
+    p.scrollTo({ left: S.banner * p.clientWidth, behavior: 'smooth' }); marcarPuntos();
   }, 6000);
   // El banner de los 15 minutos: apenas aparece se prende «Pedís» y cada 0,9 s el paso siguiente; la barra
   // avanza y el cronómetro corre hasta el minuto de ese paso. Termina en 14:30 «¡Listo!» y queda ahí
@@ -1473,7 +1553,7 @@
   // cambian solo ese renglón (o se va si llegó a cero) y los totales de abajo; las fotos no se tocan.
   function actualizarPedido(id, v) {
     var hoja = app.querySelector('section.hoja[aria-label="Mi pedido"]');
-    if (!hoja || !carrito.length) { pintar(false); return; }
+    if (!hoja || !carrito.length) { pintarCapas(); return; }
     guardarCarrito();
     var k = id + '|' + (v || ''), fila = null;
     hoja.querySelectorAll('.linea-ped').forEach(function (el) { if (el.getAttribute('data-k') === k) fila = el; });
@@ -1493,6 +1573,7 @@
     if (cp) { var b = cp.querySelector('b'); if (b) b.textContent = t.u; cp.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
     var nc = app.querySelector('.nav-carro');
     if (nc) { var nb = nc.querySelector('b'); if (nb) { nb.textContent = t.u; nb.hidden = !t.u; } nc.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
+    var lc = app.querySelector('.l-cant'); if (lc) { lc.textContent = t.u; lc.hidden = !t.u; }
     document.querySelectorAll('[data-acc="' + id + '"]').forEach(function (el) { el.innerHTML = el.dataset.tipo === 'item' ? botonItem(p) : boton(p); });
   }
   // Después de sumar o restar desde la lista: cambian ese botón, el número del pedido y la barra de
@@ -1501,19 +1582,25 @@
   function refrescar(id) {
     document.querySelectorAll('[data-acc="' + id + '"]').forEach(function (el) { el.innerHTML = el.dataset.tipo === 'item' ? botonItem(POR_ID[id]) : boton(POR_ID[id]); });
     var y = window.scrollY;
-    if (S.pedido || S.ficha || S.cuenta || S.combo || S.comboVer || S.reco || S.cats || S.vista === 'checkout') { pintar(false); window.scrollTo(0, y); return; }
+    if (S.vista === 'checkout') { pintar(false); window.scrollTo(0, y); return; }
+    if (S.pedido || S.ficha || S.cuenta || S.combo || S.comboVer || S.reco || S.cats || S.menu) { pintarCapas(); return; }
     guardarCarrito();
     var t = totales(), cp = app.querySelector('.cab-pedido');
     if (cp) { var b = cp.querySelector('b'); if (b) b.textContent = t.u; cp.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
     var nc = app.querySelector('.nav-carro');
     if (nc) { var nb = nc.querySelector('b'); if (nb) { nb.textContent = t.u; nb.hidden = !t.u; } nc.setAttribute('aria-label', 'Mi pedido: ' + t.u + ' productos'); }
+    var lc = app.querySelector('.l-cant'); if (lc) { lc.textContent = t.u; lc.hidden = !t.u; }
     var vieja = app.querySelector('.barra'), nueva = barraActual(t);
     if (vieja) { if (nueva) vieja.outerHTML = nueva; else vieja.remove(); }
     else if (nueva) { var m = app.querySelector('main'); if (m) m.insertAdjacentHTML('afterend', nueva); }
   }
 
   var A = {
-    inicio: function () { S.vista = 'inicio'; S.f = null; S.q = ''; S.limite = 20; S.marcaIni = null; pintar(true); },
+    inicio: function () {
+      // Ya en el inicio: solo sube, sin redibujar (11/12).
+      if (S.vista === 'inicio' && !S.q && !S.marcaIni && !S.f && !hayCapa()) { window.scrollTo({ top: 0, behavior: menosMov ? 'auto' : 'smooth' }); return; }
+      S.vista = 'inicio'; S.f = null; S.q = ''; S.limite = 20; S.marcaIni = null; pintar(true);
+    },
     // La barra de abajo (10/12): Buscar sube al buscador y lo abre; Favoritos, lo guardado con el ♡.
     buscar: function () { S.pedido = false; S.cuenta = false; S.ficha = null; window.scrollTo(0, 0); var q = document.getElementById('q'); if (q) q.focus(); },
     favoritos: function () { S.pedido = false; S.cuenta = false; S.ficha = null; ver({ fav: true, titulo: 'Tus favoritos' }); },
@@ -1529,7 +1616,7 @@
     },
     'banner-paso': function (d) {
       var p = document.getElementById('b-pista'); if (!p) return;
-      var n = p.children.length; S.banner = ((S.banner || 0) + Number(d.paso) + n) % n; S.bannerQuieto = Date.now();
+      var n = p.children.length; S.banner = ((S.banner || 0) + Number(d.paso) + n) % n; S.bannerQuieto = S.bannerProg = Date.now();
       p.scrollTo({ left: S.banner * p.clientWidth, behavior: 'smooth' }); marcarPuntos();
     },
     // Una pestaña de rubro: baja hasta esa parte (el margen deja ver el título abajo del buscador).
@@ -1549,11 +1636,11 @@
       S.marcaIni = !d.m || S.marcaIni === d.m ? null : d.m; pintar(false); alPegado();
       var mp = document.querySelector('.marca-p[aria-pressed="true"]'); if (mp) mp.parentNode.scrollLeft = mp.offsetLeft - 16;
     },
-    'abrir-menu': function () { S.menu = true; S.menuMarca = (S.f && S.f.marca) || null; pintar(false); },
-    'cerrar-menu': function () { S.menu = false; S.menuQ = ''; pintar(false); },
+    'abrir-menu': function () { S.menu = true; S.menuMarca = (S.f && S.f.marca) || null; pintarCapas(); },
+    'cerrar-menu': function () { S.menu = false; S.menuQ = ''; pintarCapas(); },
     // Un acceso del menú de la «W»: cierra el menú y va.
     'menu-ir': function (d) { S.menu = false; S.menuQ = ''; if (A[d.x]) A[d.x](d); },
-    'menu-marca': function (d) { S.menuMarca = S.menuMarca === d.x ? null : d.x; pintar(false); },
+    'menu-marca': function (d) { S.menuMarca = S.menuMarca === d.x ? null : d.x; pintarCapas(); },
     'ver-todo': function () { ver({ titulo: 'Todos los productos' }); },
     'ver-marca': function (d) { ver({ marca: d.m, titulo: d.m }); },
     'ver-sub': function (d) { ver({ marca: d.m, sub: d.s, titulo: d.s }); },
@@ -1563,36 +1650,36 @@
     combos: function () { if (!COMBOS.length) return aviso('Muy pronto: combos con precio especial'); S.vista = 'combos'; S.q = ''; S.menu = false; S.comboMarca = null; pintar(true); },
     'combo-marca': function (d) { S.comboMarca = d.m && S.comboMarca !== d.m ? d.m : null; pintar(false); },
     // Un combo sin nada para elegir (un solo producto, sin sabores) se agrega directo; si no, se abre la hoja.
-    'combo-ver': function (d) { if (POR_COMBO[d.id]) { S.comboVer = d.id; pintar(false); } },
-    'cerrar-combo-ver': function () { S.comboVer = null; pintar(false); },
+    'combo-ver': function (d) { if (POR_COMBO[d.id]) { S.comboVer = d.id; pintarCapas(); } },
+    'cerrar-combo-ver': function () { S.comboVer = null; pintarCapas(); },
     'combo-elegir': function (d) {
       var c = POR_COMBO[d.id]; if (!c) return;
       S.comboSel = null; S.comboVer = null;
       var hayQueElegir = c.g.some(function (g) { return g.ids.length > 1 || g.ids.some(function (id) { var p = POR_ID[id]; return p && p.v && p.v.length > 1; }); });
       if (!hayQueElegir) return agregarCombo(c);
-      S.combo = c.id; pintar(false);
+      S.combo = c.id; pintarCapas();
     },
-    'combo-prod': function (d) { var e = (S.comboSel || {})[d.g]; if (e) { e.id = d.x; e.v = null; } pintar(false); },
-    'combo-sabor': function (d) { var e = (S.comboSel || {})[d.g]; if (e) e.v = d.x; pintar(false); },
+    'combo-prod': function (d) { var e = (S.comboSel || {})[d.g]; if (e) { e.id = d.x; e.v = null; } pintarCapas(); },
+    'combo-sabor': function (d) { var e = (S.comboSel || {})[d.g]; if (e) e.v = d.x; pintarCapas(); },
     'combo-agregar': function () { var c = POR_COMBO[S.combo]; if (c) agregarCombo(c); },
-    'cerrar-combo': function () { S.combo = null; S.comboSel = null; pintar(false); },
-    'ver-cats': function () { S.cats = true; pintar(false); },
-    'cerrar-cats': function () { S.cats = false; pintar(false); },
-    'cat-ir': function (d) { S.cats = false; pintar(false); requestAnimationFrame(function () { A['ir-sec'](d); }); },
+    'cerrar-combo': function () { S.combo = null; S.comboSel = null; pintarCapas(); },
+    'ver-cats': function () { S.cats = true; pintarCapas(); },
+    'cerrar-cats': function () { S.cats = false; pintarCapas(); },
+    'cat-ir': function (d) { S.cats = false; pintarCapas(); requestAnimationFrame(function () { A['ir-sec'](d); }); },
     mundo: function () { ver({ mundo: true, titulo: 'Productos del mundo' }); },
     lugar: function (d) {
       var f = S.f; f.lugar = d.k && f.lugar !== d.k ? d.k : null; f.titulo = 'Productos del mundo'; S.limite = 20;
       if (f.lugar && POSTAL[f.lugar]) { S.viajar = f.lugar; S.viajeHasta = Date.now() + 900; }
       pintar(false); if (G) G.marcar(f.lugar);
     },
-    desc: function () { S.descAbierta = !S.descAbierta; pintar(false); },
+    desc: function () { S.descAbierta = !S.descAbierta; pintarCapas(); },
     objetivos: function () { ver({ objetivos: true, titulo: 'Por objetivo' }); },
     obj: function (d) { var f = S.f; f.obj = d.o; f.titulo = d.o; S.limite = 20; pintar(false); },
     'obj-directo': function (d) { ver({ objetivos: true, obj: d.o, titulo: d.o }); },
     pros: function () { S.vista = 'pros'; S.f = null; S.q = ''; pintar(true); },
-    cuenta: function () { S.cuenta = true; S.pedido = false; S.ficha = null; S.menu = false; if (!S.usuario && S.paso !== 'codigo') { S.paso = 'dni'; } pintar(false); var i = document.getElementById('c-dni'); if (i) i.focus(); },
-    'cerrar-cuenta': function () { S.cuenta = false; S.opinar = null; pintar(false); },
-    'c-volver': function () { S.paso = 'dni'; S.datos = {}; pintar(false); },
+    cuenta: function () { S.cuenta = true; S.pedido = false; S.ficha = null; S.menu = false; if (!S.usuario && S.paso !== 'codigo') { S.paso = 'dni'; } pintarCapas(); var i = document.getElementById('c-dni'); if (i) i.focus(); },
+    'cerrar-cuenta': function () { S.cuenta = false; S.opinar = null; pintarCapas(); },
+    'c-volver': function () { S.paso = 'dni'; S.datos = {}; pintarCapas(); },
     'c-dni': function () {
       var dni = (document.getElementById('c-dni').value || '').replace(/\D/g, '');
       if (dni.length < 7) return aviso('Escribí tu DNI, sin puntos');
@@ -1609,7 +1696,7 @@
       pasoCuenta({ accion: 'datos', dni: d.dni, nombre: v('c-nombre'), apellido: v('c-apellido'), apellidoConf: v('c-apellido-conf'), email: v('c-mail'), cumple: v('c-cumple'), tel: v('c-tel'), promos: document.getElementById('c-promos').checked },
         function (r) { S.datos.mail = r.mail; S.paso = 'codigo'; });
     },
-    'c-bienv': function () { S.bienvenida = false; S.cuenta = false; pintar(false); },
+    'c-bienv': function () { S.bienvenida = false; S.cuenta = false; pintarCapas(); },
     'c-codigo': function () {
       var codigo = (document.getElementById('c-codigo').value || '').replace(/\D/g, '');
       if (codigo.length !== 6) return aviso('El código tiene 6 números');
@@ -1626,11 +1713,11 @@
         setTimeout(function () { aviso('¡Listo, ' + r.usuario.nombre + '! Ya estás en WiiGo Club.' + conRegalo); }, 50);
       });
     },
-    'c-compra': function (d) { var i = Number(d.i); S.compraAbierta = S.compraAbierta === i ? null : i; pintar(false); },
+    'c-compra': function (d) { var i = Number(d.i); S.compraAbierta = S.compraAbierta === i ? null : i; pintarCapas(); },
     // Opinar (18/11): estrellas por producto, comentario opcional y 10 puntos la primera vez.
-    'c-opinar': function (d) { S.opinar = Number(d.i); S.opEst = {}; S.opCom = {}; pintar(false); var h = document.querySelector('.hoja-cuerpo'); if (h) h.scrollTop = 0; },
-    'op-cerrar': function () { S.opinar = null; pintar(false); },
-    'op-est': function (d) { S.opEst[d.id] = Number(d.e); pintar(false); },
+    'c-opinar': function (d) { S.opinar = Number(d.i); S.opEst = {}; S.opCom = {}; pintarCapas(); var h = document.querySelector('.hoja-cuerpo'); if (h) h.scrollTop = 0; },
+    'op-cerrar': function () { S.opinar = null; pintarCapas(); },
+    'op-est': function (d) { S.opEst[d.id] = Number(d.e); pintarCapas(); },
     'op-enviar': function () {
       var c = S.usuario.compras[S.opinar]; if (!c) return;
       var ops = productosDe(c).map(function (it) { return { id: it.id, e: S.opEst[it.id] || (c.opino || {})[it.id] || 0, c: S.opCom[it.id] || '' }; }).filter(function (o) { return o.e > 0; });
@@ -1650,7 +1737,7 @@
       S.cuenta = false; S.pedido = agregados > 0; pintar(false);
       aviso(!agregados ? 'Nada de esa compra tiene stock ahora' : faltan ? 'Agregamos lo que hay en stock (' + faltan + ' sin stock)' : 'Agregamos todo a tu pedido');
     },
-    banner: function (d) { var p = document.getElementById('b-pista'); S.banner = Number(d.i); S.bannerQuieto = Date.now(); if (p) p.scrollTo({ left: S.banner * p.clientWidth, behavior: 'smooth' }); marcarPuntos(); },
+    banner: function (d) { var p = document.getElementById('b-pista'); S.banner = Number(d.i); S.bannerQuieto = S.bannerProg = Date.now(); if (p) p.scrollTo({ left: S.banner * p.clientWidth, behavior: 'smooth' }); marcarPuntos(); },
     'c-cumple': function () { var v = document.getElementById('c-cumple2').value; if (!v) return aviso('Elegí la fecha'); pasoCuenta({ accion: 'actualizar', cumple: v }, function (r) { S.usuario = r.usuario; aviso('Guardado'); }); },
     'c-tel': function () {
       var v = document.getElementById('c-tel2').value.trim(), dig = v.replace(/\D/g, '');
@@ -1660,8 +1747,8 @@
     'c-promos': function () {
       var quiere = !S.usuario.promos;
       api({ accion: 'actualizar', promos: quiere }).then(function (r) {
-        if (r.error) { aviso(r.error); pintar(false); return; }
-        S.usuario = r.usuario; pintar(false); aviso(quiere ? 'Vas a recibir novedades' : 'Listo, no te mandamos más novedades');
+        if (r.error) { aviso(r.error); pintarCapas(); return; }
+        S.usuario = r.usuario; pintarCapas(); aviso(quiere ? 'Vas a recibir novedades' : 'Listo, no te mandamos más novedades');
       });
     },
     'c-salir': function () { pasoCuenta({ accion: 'salir' }, function () { S.usuario = null; S.cuenta = false; S.compraAbierta = null; S.pedidos = []; if (S.vista === 'checkout' || S.vista === 'seguir') S.vista = 'inicio'; }); },
@@ -1671,8 +1758,8 @@
       if (!S.usuario) { S.trasEntrar = 'checkout'; A.cuenta(); aviso('Entrá con tu DNI para hacer el pedido'); return; }
       irAlCheckout(); pintar(true);
     },
-    'reco-sumar': function (d) { var p = POR_ID[d.id]; if (!p) return; sumar(d.id, saborDe(p), 1); pintar(false); },
-    'reco-restar': function (d) { var p = POR_ID[d.id]; if (!p) return; sumar(d.id, saborDe(p), -1); pintar(false); },
+    'reco-sumar': function (d) { var p = POR_ID[d.id]; if (!p) return; sumar(d.id, saborDe(p), 1); pintarCapas(); },
+    'reco-restar': function (d) { var p = POR_ID[d.id]; if (!p) return; sumar(d.id, saborDe(p), -1); pintarCapas(); },
     'reco-seguir': function () { S.reco = null; window.scrollTo(0, 0); pintar(false); },
     x: function () {},
     pago: function (d) { S.co = S.co || {}; S.co.pago = d.v; pintar(false); },
@@ -1727,8 +1814,8 @@
     sabor: function (d) { sabor[d.id] = d.x; refrescar(d.id); },
     sumar: function (d) { var p = POR_ID[d.id]; sumar(d.id, saborDe(p), 1); refrescar(d.id); },
     restar: function (d) { var p = POR_ID[d.id]; sumar(d.id, saborDe(p), -1); refrescar(d.id); },
-    ficha: function (d) { S.ficha = d.id; S.descAbierta = false; pintar(false); },
-    'cerrar-ficha': function () { S.ficha = null; pintar(false); },
+    ficha: function (d) { S.ficha = d.id; S.descAbierta = false; pintarCapas(); },
+    'cerrar-ficha': function () { S.ficha = null; pintarCapas(); },
     // El link abre la ficha de este producto (wiigo.com.ar/?p=…), con la foto y el precio en la vista previa de WhatsApp.
     // En el celu abre el menú de compartir del teléfono (WhatsApp, Instagram…); si no lo tiene, va directo a WhatsApp.
     compartir: function (d) {
@@ -1737,8 +1824,8 @@
       if (navigator.share) { navigator.share({ title: p.t + ' · WiiGo', text: texto, url: url }).catch(function () {}); return; }
       window.open('https://wa.me/?text=' + encodeURIComponent(texto + '\n' + url), '_blank', 'noopener');
     },
-    'abrir-pedido': function () { S.pedido = true; S.ficha = null; pintar(false); },
-    'cerrar-pedido': function () { S.pedido = false; pintar(false); },
+    'abrir-pedido': function () { S.pedido = true; S.ficha = null; pintarCapas(); },
+    'cerrar-pedido': function () { S.pedido = false; pintarCapas(); },
     'p-sumar': function (d) { sumar(d.id, d.v || null, 1); actualizarPedido(d.id, d.v || null); },
     'p-restar': function (d) { sumar(d.id, d.v || null, -1); actualizarPedido(d.id, d.v || null); },
     limpiar: function () { S.q = ''; pintar(false); var i = document.getElementById('q'); if (i) i.focus(); },
@@ -1807,7 +1894,9 @@
   document.addEventListener('input', function (e) {
     if (e.target.id === 'q') {
       var antes = S.q.length >= 2;
-      S.q = e.target.value; S.limite = 20; if (S.q.length < 2 && S.vista !== 'lista') S.vista = S.vista === 'pros' ? 'pros' : 'inicio';
+      // Ya no cambia la pantalla de fondo (11/12): al borrar la búsqueda se vuelve a donde estaba (antes, en
+      // «Finalizar compra», escribir una letra y borrarla mandaba al inicio y se perdía la compra).
+      S.q = e.target.value; S.limite = 20;
       var ahora = S.q.length >= 2;
       // Rápido al tipear (Gonzalo, 16/11): con menos de 2 letras no se redibuja nada (la pantalla no
       // cambia), y mientras se escribe se espera un instante entre letras en vez de redibujar en cada una.
@@ -1816,7 +1905,7 @@
       if (antes !== ahora) { pintarCuerpo(true); return; } // al empezar a buscar o al borrar: arriba de todo
       tecleo = setTimeout(function () { pintarCuerpo(false); }, 140);
     }
-    if (e.target.id === 'mq') { S.menuQ = e.target.value; pintar(false); }
+    if (e.target.id === 'mq') { S.menuQ = e.target.value; pintarCapas(); }
     if (e.target.id === 'ck-tel') { S.co = S.co || {}; S.co.tel = e.target.value; }
     // El comentario de Opinar se guarda mientras escribe (tocar una estrella redibuja la hoja).
     if (e.target.dataset && e.target.dataset.op) { S.opCom = S.opCom || {}; S.opCom[e.target.dataset.op] = e.target.value; }
@@ -1824,7 +1913,7 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.id === 'q') e.target.blur();
     if (e.key === 'Enter' && /^c-/.test(e.target.id || '')) { var f = e.target.closest('.form'), b = f && f.querySelector('.cta'); if (b) { e.preventDefault(); b.click(); } }
-    if (e.key === 'Escape') { S.menu = false; S.ficha = null; S.pedido = false; pintar(false); }
+    if (e.key === 'Escape' && hayCapa()) cerrarCapas();
   });
   // Cartel «WiiGo llegó a Mendoza» (Gonzalo, 18/11, maqueta aprobada): una sola vez por celular, la
   // primera vez que entra. No sale si viene de un link de producto o de su pedido. El logo se prende
