@@ -159,7 +159,15 @@ function dibujar(canvas: HTMLCanvasElement, d: DeportistaCompleto, f: Fuentes, f
   ctx.font = `700 ${M.deporte.tam}px ${RC}`;
   espaciado(ctx, M.deporte.espaciado);
   ctx.fillStyle = SALVIA;
+  // Sombra suave para que se lea sobre fotos claras (judogi blanco, 12/12).
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,.9)";
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = 2;
+  // Dos pasadas: la sombra se suma y queda un halo oscuro detrás de las letras.
   ctx.fillText(d.deporte.toUpperCase(), M.texto, deporteY);
+  ctx.fillText(d.deporte.toUpperCase(), M.texto, deporteY);
+  ctx.restore();
   espaciado(ctx, 0);
 
   ctx.font = `700 ${M.nombre.tam}px ${RC}`;
