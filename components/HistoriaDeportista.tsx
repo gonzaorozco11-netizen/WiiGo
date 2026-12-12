@@ -9,7 +9,7 @@
 // 3 etiquetas, su @ y el botón. Nada que se venza: ni números, ni edad, ni team.
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { nombreCompleto, type DeportistaCompleto } from "@/lib/deportistas";
+import { esPorKm, nombreCompleto, type DeportistaCompleto } from "@/lib/deportistas";
 
 type Fuentes = { condensada: string; playfair: string };
 
@@ -216,7 +216,7 @@ function dibujar(canvas: HTMLCanvasElement, d: DeportistaCompleto, f: Fuentes, f
   ctx.fillStyle = CREMA;
   ctx.textBaseline = "middle";
   const partes: [string, string][] = [
-    ["Conocelo y mirá sus carreras en ", "400"],
+    [`Conocelo y mirá sus ${esPorKm(d.carreras) ? "carreras" : "competencias"} en `, "400"],
     ["wiigo.com.ar", "700"],
     [" — Deportistas", "400"],
   ];
