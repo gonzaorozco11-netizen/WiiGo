@@ -160,7 +160,7 @@ export async function cambiarFotoDeportista(id: string, url: string | null, foco
   return { error: null };
 }
 
-export type DatosCarrera = { nombre: string; lugar: string; anio: string; km: string; foto: string | null; foto_foco: string };
+export type DatosCarrera = { nombre: string; lugar: string; anio: string; km: string; categoria: string; foto: string | null; foto_foco: string };
 
 function limpiarCarrera(c: DatosCarrera): { error: string } | { fila: Record<string, unknown> } {
   const nombre = texto(c.nombre, 80);
@@ -171,7 +171,9 @@ function limpiarCarrera(c: DatosCarrera): { error: string } | { fila: Record<str
   if (km !== null && (!Number.isFinite(km) || km <= 0 || km > 2000)) return { error: "Los kilómetros no son válidos." };
   if (!urlValida(c.foto)) return { error: "Foto no válida." };
   const foco = texto(c.foto_foco, 10);
-  return { fila: { nombre, lugar: texto(c.lugar, 80), anio, km, foto: c.foto, foto_foco: foco && FOCO.test(foco) ? foco : null } };
+  return {
+    fila: { nombre, lugar: texto(c.lugar, 80), anio, km, categoria: texto(c.categoria ?? "", 20), foto: c.foto, foto_foco: foco && FOCO.test(foco) ? foco : null },
+  };
 }
 
 export async function guardarCarrera(idDeportista: string, idCarrera: string | null, c: DatosCarrera): Promise<{ error: string | null }> {
@@ -179,9 +181,17 @@ export async function guardarCarrera(idDeportista: string, idCarrera: string | n
   const r = limpiarCarrera(c);
   if ("error" in r) return { error: r.error };
   const supabase = getSupabaseServerClient();
-  const { error } = idCarrera
-    ? await supabase.from("carreras_deportista").update(r.fila).eq("id_carrera", idCarrera).eq("id_deportista", idDeportista)
-    : await supabase.from("carreras_deportista").insert({ ...r.fila, id_deportista: idDeportista });
+  const grabar = (fila: Record<string, unknown>) =>
+    idCarrera
+      ? supabase.from("carreras_deportista").update(fila).eq("id_carrera", idCarrera).eq("id_deportista", idDeportista)
+      : supabase.from("carreras_deportista").insert({ ...fila, id_deportista: idDeportista });
+  let { error } = await grabar(r.fila);
+  // Sin sql/deportistas-categoria.sql todavía: guarda lo demás.
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    const { categoria: _sinColumna, ...resto } = r.fila;
+    void _sinColumna;
+    ({ error } = await grabar(resto));
+  }
   if (error) return { error: friendlyDbError(error) };
   refrescar();
   return { error: null };

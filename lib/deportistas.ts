@@ -21,6 +21,8 @@ export type CarreraDeportista = {
   lugar: string | null;
   anio: number | null;
   km: number | null;
+  /** Para los deportes sin kilómetros (judo: «SM -90 kg»). Ver sql/deportistas-categoria.sql (12/12). */
+  categoria: string | null;
   foto: string | null;
   foto_foco: string | null;
   orden: number;
@@ -106,14 +108,34 @@ export function ordenarCarreras<T extends { anio: number | null; km: number | nu
   return [...lista].sort((a, b) => (b.anio ?? 0) - (a.anio ?? 0) || (b.km ?? 0) - (a.km ?? 0) || a.orden - b.orden);
 }
 
+/**
+ * Corredor (sus carreras tienen km) o deportista de competencias por categoría
+ * (judo, 12/12). Cambian los textos: «carreras» o «competencias», «En carrera»
+ * o «En competencia», y el marcador.
+ */
+export function esPorKm(carreras: { km: number | null }[]): boolean {
+  return carreras.length === 0 || carreras.some((c) => Number(c.km) > 0);
+}
+
 /** El marcador de la ficha: sale solo de las carreras cargadas. */
-export function marcador(carreras: { km: number | null }[]) {
+export function marcador(carreras: { km: number | null; lugar?: string | null; anio?: number | null }[]) {
   const kms = carreras.map((c) => Number(c.km) || 0);
+  const anios = carreras.map((c) => Number(c.anio) || 0).filter(Boolean);
   return {
     carreras: carreras.length,
     ultras: kms.filter((k) => k > 42.2).length,
     masLarga: kms.length ? Math.max(...kms) : 0,
+    /** Ciudades distintas donde compitió (para los que no corren por km). */
+    sedes: new Set(carreras.map((c) => (c.lugar ?? "").split(",")[0].trim().toLowerCase()).filter(Boolean)).size,
+    desde: anios.length ? Math.min(...anios) : null,
   };
+}
+
+/** Textos que cambian según el tipo de deportista. */
+export function textosDeporte(porKm: boolean) {
+  return porKm
+    ? { una: "carrera", varias: "carreras", sus: "Sus carreras", proxima: "Próxima carrera", grupoCarrera: GRUPOS_PRODUCTO.CARRERA, grupoDia: GRUPOS_PRODUCTO.DIA }
+    : { una: "competencia", varias: "competencias", sus: "Sus competencias", proxima: "Próxima competencia", grupoCarrera: "En competencia", grupoDia: "Día a día" };
 }
 
 export function km(valor: number | null): string {
@@ -149,13 +171,18 @@ export async function traerDeportistas(supabase: SupabaseClient, { soloPublicado
   const lista = (data ?? []) as Deportista[];
   if (lista.length === 0) return [];
   const ids = lista.map((d) => d.id_deportista);
-  const [carrerasRes, productosRes] = await Promise.all([
-    supabase.from("carreras_deportista").select("id_carrera, id_deportista, nombre, lugar, anio, km, foto, foto_foco, orden").in("id_deportista", ids),
+  const columnasCarrera = "id_carrera, id_deportista, nombre, lugar, anio, km, foto, foto_foco, orden";
+  const [carrerasConCategoria, productosRes] = await Promise.all([
+    supabase.from("carreras_deportista").select(`${columnasCarrera}, categoria`).in("id_deportista", ids),
     supabase.from("productos_deportista").select("id, id_deportista, id_producto, grupo, titulo, cuando, orden, productos(nombre, imagen)").in("id_deportista", ids).order("orden"),
   ]);
+  // Si todavía no se corrió sql/deportistas-categoria.sql, sin la categoría: anda igual.
+  const carrerasRes = carrerasConCategoria.error
+    ? await supabase.from("carreras_deportista").select(columnasCarrera).in("id_deportista", ids)
+    : carrerasConCategoria;
   const carreras = new Map<string, CarreraDeportista[]>();
   for (const c of (carrerasRes.data ?? []) as (CarreraDeportista & { id_deportista: string })[]) {
-    (carreras.get(c.id_deportista) ?? carreras.set(c.id_deportista, []).get(c.id_deportista)!).push({ ...c, km: c.km == null ? null : Number(c.km) });
+    (carreras.get(c.id_deportista) ?? carreras.set(c.id_deportista, []).get(c.id_deportista)!).push({ ...c, km: c.km == null ? null : Number(c.km), categoria: c.categoria ?? null });
   }
   const productos = new Map<string, ProductoDeportista[]>();
   for (const f of (productosRes.data ?? []) as (FilaProducto & { id_deportista: string })[]) {

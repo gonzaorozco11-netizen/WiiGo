@@ -17,7 +17,7 @@ import {
   type DatosDeportista,
   type DatosCarrera,
 } from "@/app/(app)/deportistas/actions";
-import { GRUPOS_PRODUCTO, MAX_LETRAS_DEPORTE, MAX_PRODUCTOS_GRUPO, edadDe, km, marcador, nombreCompleto, type CarreraDeportista, type DeportistaCompleto } from "@/lib/deportistas";
+import { MAX_LETRAS_DEPORTE, MAX_PRODUCTOS_GRUPO, edadDe, esPorKm, km, marcador, nombreCompleto, textosDeporte, type CarreraDeportista, type DeportistaCompleto } from "@/lib/deportistas";
 
 // Base de Datos → Deportistas (Gonzalo, 2026-12-04). Se carga todo acá: datos,
 // foto, carreras con su foto y lo que usa de WiiGo. Lo que se publica sale en la
@@ -287,7 +287,8 @@ function Editor({ d, deportes, profesionales, productos }: { d: DeportistaComple
           {d.publicado ? "Publicado: sale en la pantalla" : "Sin publicar: todavía no sale"}
         </span>
         <span className="text-sm text-neutral-500">
-          {m.carreras} carreras{m.ultras ? ` · ${m.ultras} ultras` : ""}
+          {m.carreras} {textosDeporte(esPorKm(d.carreras)).varias}
+          {m.ultras ? ` · ${m.ultras} ultras` : ""}
           {m.masLarga ? ` · la más larga ${km(m.masLarga)}` : ""}
           {edad !== null ? ` · ${edad} años` : ""}
         </span>
@@ -414,7 +415,7 @@ function Editor({ d, deportes, profesionales, productos }: { d: DeportistaComple
   );
 }
 
-const CARRERA_VACIA: DatosCarrera = { nombre: "", lugar: "", anio: "", km: "", foto: null, foto_foco: "" };
+const CARRERA_VACIA: DatosCarrera = { nombre: "", lugar: "", anio: "", km: "", categoria: "", foto: null, foto_foco: "" };
 
 function Carreras({ d }: { d: DeportistaCompleto }) {
   const router = useRouter();
@@ -426,7 +427,9 @@ function Carreras({ d }: { d: DeportistaCompleto }) {
   const abrir = (c: CarreraDeportista | null) =>
     setEditando({
       id: c?.id_carrera ?? null,
-      datos: c ? { nombre: c.nombre, lugar: c.lugar ?? "", anio: c.anio ? String(c.anio) : "", km: c.km ? String(c.km) : "", foto: c.foto, foto_foco: c.foto_foco ?? "" } : CARRERA_VACIA,
+      datos: c
+        ? { nombre: c.nombre, lugar: c.lugar ?? "", anio: c.anio ? String(c.anio) : "", km: c.km ? String(c.km) : "", categoria: c.categoria ?? "", foto: c.foto, foto_foco: c.foto_foco ?? "" }
+        : CARRERA_VACIA,
     });
 
   async function foto(archivo: File | undefined) {
@@ -452,8 +455,10 @@ function Carreras({ d }: { d: DeportistaCompleto }) {
     <div className={`${caja} p-4`}>
       <div className="flex items-center justify-between gap-3 mb-3">
         <div>
-          <h2 className="font-bold text-neutral-900">Sus carreras</h2>
-          <p className="text-xs text-neutral-500">Nombre, lugar, año, kilómetros y una foto. Sin puesto ni tiempo. Se ordenan solas: la más nueva arriba.</p>
+          <h2 className="font-bold text-neutral-900">Sus carreras o competencias</h2>
+          <p className="text-xs text-neutral-500">
+            Nombre, lugar, año, kilómetros (o la categoría, si su deporte no se mide en km) y una foto. Sin puesto ni tiempo. Se ordenan solas: la más nueva arriba.
+          </p>
         </div>
         {!editando && (
           <button type="button" className={botonPri} onClick={() => abrir(null)}>
@@ -499,6 +504,12 @@ function Carreras({ d }: { d: DeportistaCompleto }) {
               <span className={etiqueta}>Kilómetros <span className="font-normal text-neutral-400">(si no aplica, vacío)</span></span>
               <input className={campo} inputMode="decimal" placeholder="174" value={editando.datos.km} onChange={(e) => setEditando({ ...editando, datos: { ...editando.datos, km: e.target.value } })} />
             </label>
+            <label className="sm:col-span-2">
+              <span className={etiqueta}>
+                Categoría <span className="font-normal text-neutral-400">(judo, etc.: va en lugar de los km)</span>
+              </span>
+              <input className={campo} placeholder="SM -90 kg" value={editando.datos.categoria} onChange={(e) => setEditando({ ...editando, datos: { ...editando.datos, categoria: e.target.value } })} />
+            </label>
             <div className="sm:col-span-2 flex gap-2">
               <button
                 type="button"
@@ -527,7 +538,9 @@ function Carreras({ d }: { d: DeportistaCompleto }) {
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={c.foto} alt="" className="w-full h-full object-cover" style={{ objectPosition: c.foto_foco ?? "50% 40%" }} />
                 )}
-                {c.km ? <span className="absolute left-1 bottom-1 rounded bg-black/75 px-1 text-[10px] font-bold text-white">{km(c.km)}</span> : null}
+                {c.km || c.categoria ? (
+                  <span className="absolute left-1 bottom-1 rounded bg-black/75 px-1 text-[10px] font-bold text-white">{c.km ? km(c.km) : c.categoria}</span>
+                ) : null}
               </span>
               <span className="flex-1 min-w-0">
                 <span className="block text-sm font-bold text-neutral-900 truncate">{c.nombre}</span>
@@ -559,6 +572,7 @@ function Carreras({ d }: { d: DeportistaCompleto }) {
 
 function LoQueUsa({ d, productos }: { d: DeportistaCompleto; productos: ProductoCatalogo[] }) {
   const router = useRouter();
+  const t = textosDeporte(esPorKm(d.carreras));
   const [busca, setBusca] = useState("");
   const [elegido, setElegido] = useState<ProductoCatalogo | null>(null);
   const [grupo, setGrupo] = useState<"CARRERA" | "DIA">("CARRERA");
@@ -640,8 +654,8 @@ function LoQueUsa({ d, productos }: { d: DeportistaCompleto; productos: Producto
         prometer resultados.
       </p>
       <div className="grid md:grid-cols-2 gap-5 mb-5">
-        {grupoLista("CARRERA", GRUPOS_PRODUCTO.CARRERA)}
-        {grupoLista("DIA", GRUPOS_PRODUCTO.DIA)}
+        {grupoLista("CARRERA", t.grupoCarrera)}
+        {grupoLista("DIA", t.grupoDia)}
       </div>
 
       <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-4">
@@ -664,8 +678,8 @@ function LoQueUsa({ d, productos }: { d: DeportistaCompleto; productos: Producto
             <label>
               <span className={etiqueta}>Grupo</span>
               <select className={campo} value={grupo} onChange={(e) => setGrupo(e.target.value as "CARRERA" | "DIA")}>
-                <option value="CARRERA">{GRUPOS_PRODUCTO.CARRERA}</option>
-                <option value="DIA">{GRUPOS_PRODUCTO.DIA}</option>
+                <option value="CARRERA">{t.grupoCarrera}</option>
+                <option value="DIA">{t.grupoDia}</option>
               </select>
             </label>
             <label>

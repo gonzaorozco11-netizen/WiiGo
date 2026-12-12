@@ -12,7 +12,28 @@
 // grandes, y todo entra sin deslizar salvo la fila de carreras si son muchas.
 import { useMemo, useState, type ReactNode } from "react";
 import { bricolage } from "@/app/fuentes/asesor";
-import { MAX_PRODUCTOS_GRUPO, diasParaCarrera, km, marcador, nombreCompleto, type DeportistaPublico } from "@/lib/deportistas";
+import { MAX_PRODUCTOS_GRUPO, diasParaCarrera, esPorKm, km, marcador, nombreCompleto, type DeportistaPublico } from "@/lib/deportistas";
+
+/** «carrera(s)» para los corredores, «competencia(s)» para los demás (judo, 12/12). */
+function palabras(idioma: Idioma, porKm: boolean) {
+  return porKm
+    ? {
+        una: tx(idioma, "carrera", "race", "prova"),
+        varias: tx(idioma, "carreras", "races", "provas"),
+        sus: tx(idioma, "Sus carreras", "His races", "Suas provas"),
+        proxima: tx(idioma, "Próxima carrera", "Next race", "Próxima prova"),
+        enCarrera: tx(idioma, "En carrera", "During races", "Na prova"),
+        antes: tx(idioma, "Antes de la carrera", "Before racing", "Antes da prova"),
+      }
+    : {
+        una: tx(idioma, "competencia", "competition", "competição"),
+        varias: tx(idioma, "competencias", "competitions", "competições"),
+        sus: tx(idioma, "Sus competencias", "His competitions", "Suas competições"),
+        proxima: tx(idioma, "Próxima competencia", "Next competition", "Próxima competição"),
+        enCarrera: tx(idioma, "En competencia", "When competing", "Na competição"),
+        antes: tx(idioma, "Día a día", "Day to day", "Dia a dia"),
+      };
+}
 
 const titular = bricolage;
 const BOSQUE = "#22301f";
@@ -106,6 +127,7 @@ export function ListaDeportistas({ deportistas, idioma, barra, onAbrir }: { depo
         <div className="grid grid-cols-4 gap-4 mt-5">
           {lista.map((d) => {
             const m = marcador(d.carreras);
+            const w = palabras(idioma, esPorKm(d.carreras));
             return (
               <button
                 key={d.id_deportista}
@@ -125,7 +147,7 @@ export function ListaDeportistas({ deportistas, idioma, barra, onAbrir }: { depo
                   <span className={`${titular.className} font-extrabold text-[26px] leading-[1.05]`}>{nombreCompleto(d)}</span>
                   {m.carreras > 0 && (
                     <span className="text-[14px] opacity-85">
-                      {m.carreras} {m.carreras === 1 ? tx(idioma, "carrera", "race", "prova") : tx(idioma, "carreras", "races", "provas")}
+                      {m.carreras} {m.carreras === 1 ? w.una : w.varias}
                       {m.masLarga ? ` · ${tx(idioma, "hasta", "up to", "até")} ${km(m.masLarga)}` : ""}
                     </span>
                   )}
@@ -157,14 +179,17 @@ export function FichaDeportista({
 }) {
   const [ampliada, setAmpliada] = useState<string | null>(null);
   const m = marcador(d.carreras);
+  const porKm = esPorKm(d.carreras);
+  const w = palabras(idioma, porKm);
   const faltan = d.proxima_nombre ? diasParaCarrera(d.proxima_fecha) : null;
   const carreraAmpliada = d.carreras.find((c) => c.id_carrera === ampliada) ?? null;
   const enCarrera = d.productos.filter((p) => p.grupo === "CARRERA").slice(0, MAX_PRODUCTOS_GRUPO);
   const enElDia = d.productos.filter((p) => p.grupo === "DIA").slice(0, MAX_PRODUCTOS_GRUPO);
   const numeros = [
-    { n: String(m.carreras), t: tx(idioma, "carreras", "races", "provas") },
-    m.ultras > 0 ? { n: String(m.ultras), t: tx(idioma, "ultras", "ultras", "ultras") } : null,
-    m.masLarga ? { n: km(m.masLarga), t: tx(idioma, "la más larga", "longest", "a mais longa") } : null,
+    { n: String(m.carreras), t: w.varias },
+    porKm && m.ultras > 0 ? { n: String(m.ultras), t: tx(idioma, "ultras", "ultras", "ultras") } : null,
+    porKm && m.masLarga ? { n: km(m.masLarga), t: tx(idioma, "la más larga", "longest", "a mais longa") } : null,
+    !porKm && m.sedes > 1 ? { n: String(m.sedes), t: tx(idioma, "ciudades", "cities", "cidades") } : null,
     d.edad !== null ? { n: String(d.edad), t: tx(idioma, "años", "years old", "anos") } : null,
   ].filter(Boolean) as { n: string; t: string }[];
 
@@ -288,7 +313,7 @@ export function FichaDeportista({
                     <span className="text-[11px] font-bold tracking-[.12em]">{faltan === 1 ? tx(idioma, "DÍA", "DAY", "DIA") : tx(idioma, "DÍAS", "DAYS", "DIAS")}</span>
                   </span>
                   <span className="min-w-0">
-                    <span className="block text-[11px] font-bold tracking-[.1em] uppercase opacity-75">{tx(idioma, "Próxima carrera", "Next race", "Próxima prova")}</span>
+                    <span className="block text-[11px] font-bold tracking-[.1em] uppercase opacity-75">{w.proxima}</span>
                     <span className="block text-[15px] font-bold leading-tight truncate">{d.proxima_nombre}</span>
                     {d.proxima_lugar && <span className="block text-[12.5px] opacity-80 truncate">{d.proxima_lugar}</span>}
                   </span>
@@ -300,7 +325,7 @@ export function FichaDeportista({
           {d.carreras.length > 0 && (
             <div className="min-w-0">
               <h3 className={`${titular.className} font-bold text-[20px] mb-2`} style={{ color: BOSQUE }}>
-                {tx(idioma, "Sus carreras", "His races", "Suas provas")}{" "}
+                {w.sus}{" "}
                 <small className="text-[13.5px] font-medium ml-1" style={{ color: GRIS }}>
                   {tx(idioma, "Tocá una para verla en grande", "Tap one to see it big", "Toque para ver em grande")}
                 </small>
@@ -313,9 +338,12 @@ export function FichaDeportista({
                       <img src={c.foto} alt="" className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: c.foto_foco ?? "50% 40%" }} />
                     )}
                     <span className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(15,20,12,.9) 100%)" }} />
-                    {c.km ? (
-                      <span className={`${titular.className} absolute top-2 left-2 rounded-lg px-2 py-0.5 text-[15px] font-extrabold text-white`} style={{ background: NARANJA }}>
-                        {km(c.km)}
+                    {c.km || c.categoria ? (
+                      <span
+                        className={`${titular.className} absolute top-2 left-2 rounded-lg px-2 py-0.5 font-extrabold text-white whitespace-nowrap`}
+                        style={{ background: NARANJA, fontSize: c.km ? 15 : 12.5 }}
+                      >
+                        {c.km ? km(c.km) : c.categoria}
                       </span>
                     ) : null}
                     <span className="absolute left-2.5 right-2 bottom-2 grid text-white">
@@ -330,8 +358,8 @@ export function FichaDeportista({
 
           {(enCarrera.length > 0 || enElDia.length > 0) && (
             <div className="grid grid-cols-2 gap-5">
-              {grupo(tx(idioma, "En carrera", "During races", "Na prova"), enCarrera)}
-              {grupo(tx(idioma, "Antes de la carrera", "Before racing", "Antes da prova"), enElDia)}
+              {grupo(w.enCarrera, enCarrera)}
+              {grupo(w.antes, enElDia)}
             </div>
           )}
         </div>
@@ -344,7 +372,7 @@ export function FichaDeportista({
           <img src={carreraAmpliada.foto} alt="" className="max-h-[80vh] max-w-[90vw] object-contain rounded-2xl" />
           <span className="flex items-center gap-4 text-[16px]" style={{ color: CREMA }}>
             <b className={`${titular.className} text-[20px]`}>
-              {carreraAmpliada.nombre} {km(carreraAmpliada.km)}
+              {carreraAmpliada.nombre} {carreraAmpliada.km ? km(carreraAmpliada.km) : (carreraAmpliada.categoria ?? "")}
             </b>
             <span>{[carreraAmpliada.lugar, carreraAmpliada.anio].filter(Boolean).join(" · ")}</span>
             <span className="rounded-full px-4 py-2 font-bold text-white" style={{ background: NARANJA }}>
