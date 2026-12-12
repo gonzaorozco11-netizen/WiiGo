@@ -379,6 +379,12 @@ export type OrdenPortal = {
     tieneFoto: boolean;
   }[];
   hayDiferencias: boolean;
+  /**
+   * Lo que la marca mandó, mientras el local todavía no lo recibió (12/12).
+   * Animalfit armó un envío y al entrar no podía ver qué había mandado: solo
+   * decía «Todavía no se recibió». Con esto repasa lo que trae.
+   */
+  mandado: { producto: string; cantidad: number }[];
 };
 
 /**
@@ -502,7 +508,22 @@ export async function reposicionPortal(): Promise<OrdenPortal[]> {
     }
   }
 
-  const nombres = await nombresDeVariante([...new Set((detalles ?? []).map((d) => d.id_variante as string))]);
+  // Lo pedido de las órdenes que todavía no se recibieron (para mostrar «lo que mandaste»).
+  const conRecepcion = new Set((recepciones ?? []).map((r) => r.id_orden as string));
+  const idsSinRecibir = idsOrden.filter((id) => !conRecepcion.has(id));
+  const { data: pedidos } = idsSinRecibir.length
+    ? await supabase
+        .from("detalle_reposicion")
+        .select("id_orden, id_variante, cantidad_solicitada")
+        .in("id_orden", idsSinRecibir)
+    : { data: [] as Record<string, unknown>[] };
+
+  const nombres = await nombresDeVariante([
+    ...new Set([
+      ...(detalles ?? []).map((d) => d.id_variante as string),
+      ...(pedidos ?? []).map((d) => d.id_variante as string),
+    ]),
+  ]);
   const localPorId = new Map((locales ?? []).map((l) => [l.id_local as string, l.nombre as string]));
   const recepcionPorOrden = new Map((recepciones ?? []).map((r) => [r.id_orden as string, r]));
 
@@ -534,6 +555,15 @@ export async function reposicionPortal(): Promise<OrdenPortal[]> {
       recibidaPor: (recepcion?.usuario as string) ?? null,
       lineas,
       hayDiferencias: lineas.some((l) => l.diferencia !== 0),
+      mandado: recepcion
+        ? []
+        : (pedidos ?? [])
+            .filter((d) => d.id_orden === o.id_orden && Number(d.cantidad_solicitada ?? 0) > 0)
+            .map((d) => ({
+              producto: nombres.get(d.id_variante as string) ?? "Producto",
+              cantidad: Number(d.cantidad_solicitada ?? 0),
+            }))
+            .sort((a, b) => a.producto.localeCompare(b.producto, "es")),
     };
   });
 }

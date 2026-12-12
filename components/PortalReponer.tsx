@@ -733,7 +733,48 @@ function Envios({ envios }: { envios: OrdenPortal[] }) {
               {abierta === o.idOrden && (
                 <div className="rep-envio-det">
                   {o.motivoRechazo && <p className="rep-motivo">{o.motivoRechazo}</p>}
-                  {o.lineas.length === 0 ? (
+                  {o.lineas.length === 0 && o.mandado.length > 0 ? (
+                    // Todavía en camino: lo que mandó, para que lo repase (12/12).
+                    <>
+                      <p className="rep-nada">
+                        Todavía no se recibió. Cuando la reciban en el local vas a ver al lado cuánto
+                        entró de cada producto.
+                      </p>
+                      <div className="rep-tabla-scroll">
+                        <table className="rep-tabla">
+                          <thead>
+                            <tr>
+                              <th>Lo que mandaste</th>
+                              <th className="c">Mandaste</th>
+                              <th className="c">Entró</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {o.mandado.map((l, i) => (
+                              <tr key={i}>
+                                <td>{l.producto}</td>
+                                <td data-et="mandaste" className="c mono">
+                                  {l.cantidad}
+                                </td>
+                                <td data-et="entró" className="c">
+                                  <span style={{ opacity: 0.6 }}>por recibir</span>
+                                </td>
+                              </tr>
+                            ))}
+                            <tr>
+                              <td>
+                                <b>Total</b>
+                              </td>
+                              <td data-et="mandaste" className="c mono">
+                                <b>{o.mandado.reduce((a, l) => a + l.cantidad, 0)}</b>
+                              </td>
+                              <td />
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : o.lineas.length === 0 ? (
                     <p className="rep-nada">
                       Todavía no se recibió. Cuando la reciban en el local vas a ver acá producto por
                       producto lo que entró.
