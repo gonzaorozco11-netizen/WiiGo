@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { COLUMNAS_PRODUCTO_PUBLICO, COLUMNAS_VARIANTE_PUBLICA, COLUMNAS_PROFESIONAL_PUBLICO, traerMarcasPublicas, type ProfesionalPublico } from "@/lib/supabase";
-import { traerDeportistas, esPorKm, marcador, usuarioInstagram, diasParaCarrera } from "@/lib/deportistas";
+import { traerDeportistas, esPorKm, marcador, usuarioInstagram, diasParaCarrera, edadDe } from "@/lib/deportistas";
 import { traerCombos } from "@/lib/combosServidor";
 import { fetchContenidoAsesor } from "@/lib/contenidoAsesor";
 import { cargarMarcasFabrica } from "@/lib/marcaFabrica";
@@ -290,6 +290,8 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
       ch: [d.chip_1, d.chip_2, d.chip_3].filter(Boolean),
       ig: usuarioInstagram(d.instagram),
       team: d.team,
+      // La edad ya calculada (como en el asesor): la fecha de nacimiento no sale al público.
+      ed: edadDe(d.fecha_nacimiento),
       foto: d.foto,
       foco: d.foto_foco,
       pro: filasPro.some((p) => p.id_profesional === d.id_profesional) ? d.id_profesional : null,

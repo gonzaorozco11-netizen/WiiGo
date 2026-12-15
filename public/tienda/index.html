@@ -965,7 +965,8 @@ label.fc-t{display:block}
 .dp-f em{position:absolute;left:8px;top:8px;background:rgba(0,0,0,.6);color:#fff;font-style:normal;font-size:10.5px;font-weight:800;letter-spacing:.1em;padding:3px 9px;border-radius:999px}
 .dp-tx{display:block;padding:9px 11px 12px}.dp-tx b{display:block;font:800 16px/1.1 var(--display)}
 .dp-tx i{display:block;font-size:12.5px;color:#3d3d3d;margin:5px 0}.dp-tx small{color:var(--gris);font-size:11.5px}
-.dp-marc{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0}
+.dp-marc{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;margin:10px 0}
+.dp-team{margin:2px 2px 0;font-size:13.5px;color:var(--gris)}.dp-team b{color:var(--tinta)}
 .dp-marc div{background:var(--carta);border-radius:14px;padding:10px;text-align:center}
 .dp-marc b{display:block;font:800 23px var(--display);font-variant-numeric:tabular-nums}.dp-marc small{color:var(--gris);font-size:12px}
 .dp-prox{background:var(--bosque);color:#fff;border-radius:14px;padding:11px 14px}
@@ -989,6 +990,6 @@ label.fc-t{display:block}
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>

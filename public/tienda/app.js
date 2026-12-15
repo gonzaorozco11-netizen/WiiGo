@@ -681,7 +681,12 @@
     var d = DEP_ID[S.depId]; if (!d) return deportistas();
     var tx = d.km ? { varias: 'carreras', sus: 'Sus carreras', prox: 'Próxima carrera', g1: 'Lo que usa en carrera', g2: 'Antes de la carrera' } : { varias: 'competencias', sus: 'Sus competencias', prox: 'Próxima competencia', g1: 'Lo que usa en competencia', g2: 'Su día a día' };
     var mk = d.mk || {};
-    var marc = d.km ? [[mk.c, tx.varias], [mk.u, 'ultras'], [mk.l ? String(mk.l).replace('.', ',') + 'K' : '—', 'la más larga']] : [[mk.c, tx.varias], [mk.s, mk.s === 1 ? 'ciudad' : 'ciudades'], [mk.d || '—', 'compite desde']];
+    // Los mismos números que la ficha del asesor, con la edad (Gonzalo, 15/12).
+    var marc = [[mk.c, tx.varias],
+      d.km && mk.u > 0 ? [mk.u, 'ultras'] : null,
+      d.km && mk.l ? [String(mk.l).replace('.', ',') + 'K', 'la más larga'] : null,
+      !d.km && mk.s > 1 ? [mk.s, 'ciudades'] : null,
+      d.ed != null ? [d.ed, 'años'] : null].filter(Boolean);
     var dias = null; if (d.prox && d.prox.f) { dias = Math.ceil((new Date(d.prox.f + 'T00:00:00-03:00').getTime() - Date.now()) / 864e5); if (dias < 0) dias = null; }
     var car = d.car || [];
     var prods = function (g) { return (d.prod || []).filter(function (x) { return x.g === g && POR_ID[x.id]; }); };
@@ -690,8 +695,9 @@
     var nutri = d.pro && PRO_ID[d.pro];
     return '<div class="pf-hero dp">' + (d.foto ? imagen(d.foto, 900, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<button class="redondo pf-atras" data-a="deportistas" aria-label="Volver a deportistas">' + ic('atras') + '</button>' +
       '<div class="pf-hero-tx"><small>' + esc(d.dep) + '</small><b>' + esc(d.n) + '</b>' + (d.fr ? '<span>«' + esc(String(d.fr).replace(/\.$/, '')) + '»</span>' : '') + '</div></div>' +
-      ((d.ch || []).length || d.team ? '<div class="pf-chips">' + (d.ch || []).map(function (c) { return '<em>' + esc(c) + '</em>'; }).join('') + (d.team ? '<em>Team ' + esc(d.team) + '</em>' : '') + '</div>' : '') +
-      (car.length ? '<div class="dp-marc">' + marc.map(function (m) { return '<div><b>' + esc(String(m[0] == null ? 0 : m[0])) + '</b><small>' + m[1] + '</small></div>'; }).join('') + '</div>' : '') +
+      ((d.ch || []).length ? '<div class="pf-chips">' + (d.ch || []).map(function (c) { return '<em>' + esc(c) + '</em>'; }).join('') + '</div>' : '') +
+      (d.team ? '<p class="dp-team">Entrena con <b>' + esc(d.team) + '</b></p>' : '') +
+      (car.length || d.ed != null ? '<div class="dp-marc">' + marc.map(function (m) { return '<div><b>' + esc(String(m[0] == null ? 0 : m[0])) + '</b><small>' + m[1] + '</small></div>'; }).join('') + '</div>' : '') +
       (dias != null ? '<div class="dp-prox"><small>' + tx.prox.toUpperCase() + '</small><b>' + esc(d.prox.n) + '</b><span>' + (d.prox.l ? esc(d.prox.l) + ' · ' : '') + (dias === 0 ? '¡es hoy!' : dias === 1 ? 'falta 1 día' : 'faltan ' + dias + ' días') + '</span></div>' : '') +
       (car.length ? '<h3 class="pf-h">' + tx.sus + '</h3>' + car.map(function (c, i) {
         var der = c.k ? String(c.k).replace('.', ',') + 'K' : (c.cat || '');
