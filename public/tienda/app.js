@@ -661,7 +661,7 @@
       (bio ? '<h3 class="pf-h">Sobre mí</h3><p class="pf-bio' + (S.proBioTodo || bio.length < 420 ? '' : ' corta') + '">' + esc(bio) + '</p>' + (S.proBioTodo || bio.length < 420 ? '' : '<button class="pf-link" data-a="pro-bio">Leer más →</button>') : '') +
       (form.length ? '<h3 class="pf-h">Formación</h3><div class="pf-linea">' + verForm.slice().reverse().map(function (f) { return '<div><i>' + (f.a || '') + '</i><span><b>' + esc(f.t) + '</b>' + (f.i ? '<small>' + esc(f.i) + '</small>' : '') + '</span></div>'; }).join('') + '</div>' +
         (form.length > 4 && !S.proFormTodo ? '<button class="pf-link" data-a="pro-form">Ver las ' + form.length + ' →</button>' : '') : '') +
-      ((p.gal || []).length ? '<h3 class="pf-h">Fotos</h3><div class="pf-gal">' + p.gal.map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + imagen(u, 400) + '</a>'; }).join('') + '</div>' : '') +
+      ((p.gal || []).length ? '<h3 class="pf-h">Fotos</h3><div class="pf-gal">' + p.gal.map(function (u) { return '<button data-a="ver-foto" data-u="' + esc(u) + '" aria-label="Ver la foto">' + imagen(u, 400) + '</button>'; }).join('') + '</div>' : '') +
       (deps.length ? '<h3 class="pf-h">Deportistas que acompaña</h3>' + deps.map(function (d) { return '<button class="pf-mini" data-a="ver-depo" data-id="' + d.id + '">' + (d.foto ? imagen(d.foto, 160, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<span><b>' + esc(d.n) + '</b><small>' + esc(titulo(d.dep)) + '</small></span><i>›</i></button>'; }).join('') : '') +
       (redes ? '<div class="pf-redes">' + redes + '</div>' : '');
   }
@@ -693,7 +693,7 @@
       (dias != null ? '<div class="dp-prox"><small>' + tx.prox.toUpperCase() + '</small><b>' + esc(d.prox.n) + '</b><span>' + (d.prox.l ? esc(d.prox.l) + ' · ' : '') + (dias === 0 ? '¡es hoy!' : dias === 1 ? 'falta 1 día' : 'faltan ' + dias + ' días') + '</span></div>' : '') +
       (car.length ? '<h3 class="pf-h">' + tx.sus + '</h3>' + verCar.map(function (c) {
         var der = c.k ? String(c.k).replace('.', ',') + 'K' : (c.cat || '');
-        return '<div class="dp-car">' + (c.foto ? '<a href="' + esc(c.foto) + '" target="_blank" rel="noopener">' + imagen(c.foto, 200, ' style="object-position:' + esc(c.foco || '50% 50%') + '"') + '</a>' : '<span class="dp-car-v"></span>') +
+        return '<div class="dp-car">' + (c.foto ? '<button class="dp-car-f" data-a="ver-foto" data-u="' + esc(c.foto) + '" data-t="' + esc(c.n) + '" aria-label="Ver la foto de ' + esc(c.n) + '">' + imagen(c.foto, 200, ' style="object-position:' + esc(c.foco || '50% 50%') + '"') + '</button>' : '<span class="dp-car-v"></span>') +
           '<span><b>' + esc(c.n) + '</b><small>' + [c.l, c.a].filter(Boolean).map(esc).join(' · ') + '</small></span>' + (der ? '<strong>' + esc(der) + '</strong>' : '') + '</div>';
       }).join('') + (car.length > 3 && !S.depCarTodo ? '<button class="pf-link" data-a="dep-car">Ver las ' + car.length + ' →</button>' : '') : '') +
       grupo('CARRERA', tx.g1) + grupo('DIA', tx.g2) +
@@ -1769,6 +1769,23 @@
     'ver-nutri': function (d) { S.vista = 'nutri'; S.proId = d.id; S.proModo = null; S.proFormTodo = false; S.proBioTodo = false; S.f = null; S.q = ''; pintar(true); },
     'ver-depo': function (d) { S.vista = 'depo'; S.depId = d.id; S.depCarTodo = false; S.f = null; S.q = ''; pintar(true); },
     'pro-modo': function (d) { S.proModo = d.x; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    // La foto se abre grande encima de la página, con una ✕ para volver (Gonzalo, 15/12: «que no se salga»).
+    'ver-foto': function (d) {
+      if (!/^https:\/\//.test(d.u || '')) return;
+      var v = document.createElement('div');
+      v.className = 'visor'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', d.t || 'Foto');
+      v.innerHTML = '<img src="' + esc(d.u) + '" alt="">' + (d.t ? '<p>' + esc(d.t) + '</p>' : '') + '<button class="visor-x" aria-label="Cerrar">' + ic('cruz', 22) + '</button>';
+      var foco = document.activeElement, conHist = false;
+      function cerrar() { if (!v.parentNode) return; v.parentNode.removeChild(v); document.removeEventListener('keydown', tecla); window.removeEventListener('popstate', atras); document.body.style.overflow = ''; if (conHist && history.state && history.state.visor) history.back(); if (foco && foco.focus) foco.focus({ preventScroll: true }); }
+      function tecla(e) { if (e.key === 'Escape') cerrar(); }
+      function atras() { conHist = false; cerrar(); }
+      v.addEventListener('click', function (e) { if (e.target === v || e.target.closest('.visor-x')) { e.stopPropagation(); cerrar(); } });
+      document.addEventListener('keydown', tecla);
+      // La flecha de «atrás» del celu cierra la foto en vez de salir de la página.
+      try { history.pushState({ visor: 1 }, ''); conHist = true; window.addEventListener('popstate', atras); } catch (e) {}
+      document.body.appendChild(v); document.body.style.overflow = 'hidden';
+      v.querySelector('.visor-x').focus({ preventScroll: true });
+    },
     'pro-bio': function () { S.proBioTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
     'pro-form': function () { S.proFormTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
     'dep-car': function () { S.depCarTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
