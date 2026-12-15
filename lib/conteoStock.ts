@@ -133,8 +133,8 @@ async function elegirProductos(
   const ahora = new Date();
   const hace = (dias: number) => new Date(ahora.getTime() - dias * 86400000).toISOString();
 
-  const [{ data: productos }, { data: variantes }, { data: stock }, { data: contados }, { data: abiertas }, { data: enCurso }] = await Promise.all([
-    supabase.from("productos").select("id_producto, subcategorias(nombre)").eq("estado", "ACTIVO").range(0, 4999),
+  const [{ data: productos }, { data: variantes }, { data: stock }, { data: contados }, { data: abiertas }, { data: enCurso }, { data: marcasVisibles }] = await Promise.all([
+    supabase.from("productos").select("id_producto, id_marca, subcategorias(nombre)").eq("estado", "ACTIVO").range(0, 4999),
     supabase.from("variantes_producto").select("id_variante, id_producto").eq("estado", "ACTIVO").range(0, 9999),
     supabase.from("stock").select("id_variante, cantidad").eq("id_local", idLocal).range(0, 9999),
     // El último conteo de cada variante en este local.
@@ -153,9 +153,15 @@ async function elegirProductos(
       .eq("conteos_stock.id_local", idLocal)
       .eq("conteos_stock.estado", "ABIERTO")
       .is("contado_en", null),
+    // Solo marcas que ya están en el local (Gonzalo, 15/12: Doña Juana está cargada pero todavía no
+    // entró, y a los chicos les pedía contar sus productos). Se cuentan cuando la marca se activa en el asesor.
+    supabase.from("marcas").select("id_marca").eq("estado", "ACTIVA").eq("visible_asesor", true),
   ]);
 
-  const activos = new Set((productos ?? []).map((p) => p.id_producto as string));
+  const marcasEnLocal = new Set((marcasVisibles ?? []).map((m) => m.id_marca as string));
+  const activos = new Set(
+    (productos ?? []).filter((p) => !marcasVisibles || marcasEnLocal.has(p.id_marca as string)).map((p) => p.id_producto as string)
+  );
   const vars = (variantes ?? []).filter((v) => activos.has(v.id_producto as string)).map((v) => v.id_variante as string);
   const hay = new Map((stock ?? []).map((s) => [s.id_variante as string, Number(s.cantidad ?? 0)]));
   const ultimoConteo = new Map<string, string>();
