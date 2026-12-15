@@ -941,7 +941,11 @@ label.fc-t{display:block}
 .pf-gal button,.dp-car-f{border:0;padding:0;background:none;cursor:zoom-in;flex:none}
 .visor{position:fixed;inset:0;z-index:300;background:rgba(15,15,15,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:56px 12px 24px;gap:12px;animation:visor-in .18s ease-out}
 .visor img{max-width:100%;max-height:calc(100vh - 140px);object-fit:contain;border-radius:12px}
-.visor p{margin:0;color:#f5f1e8;font-weight:700;font-size:15px;text-align:center}
+.visor p{margin:0;color:#f5f1e8;font:800 17px/1.2 var(--display);text-align:center}
+.visor p small{display:block;margin-top:4px;font:500 13.5px var(--texto);opacity:.8}
+.dp-car.con-foto{width:100%;border:0;text-align:left;color:var(--tinta);font:inherit;cursor:pointer}
+.dp-car.con-foto:focus-visible{outline:3px solid var(--energia);outline-offset:2px}
+.dp-car.con-foto:active{transform:scale(.99)}
 .visor-x{position:absolute;top:12px;right:12px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;cursor:pointer}
 .visor-x:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @keyframes visor-in{from{opacity:0}to{opacity:1}}
@@ -985,6 +989,6 @@ label.fc-t{display:block}
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>

@@ -695,8 +695,12 @@
       (dias != null ? '<div class="dp-prox"><small>' + tx.prox.toUpperCase() + '</small><b>' + esc(d.prox.n) + '</b><span>' + (d.prox.l ? esc(d.prox.l) + ' · ' : '') + (dias === 0 ? '¡es hoy!' : dias === 1 ? 'falta 1 día' : 'faltan ' + dias + ' días') + '</span></div>' : '') +
       (car.length ? '<h3 class="pf-h">' + tx.sus + '</h3>' + car.map(function (c, i) {
         var der = c.k ? String(c.k).replace('.', ',') + 'K' : (c.cat || '');
-        return '<div class="dp-car' + (i >= 3 && !S.depCarTodo ? ' pf-extra" hidden="' : '') + '">' + (c.foto ? '<button class="dp-car-f" data-a="ver-foto" data-u="' + esc(c.foto) + '" data-t="' + esc(c.n) + '" aria-label="Ver la foto de ' + esc(c.n) + '">' + imagen(c.foto, 200, ' style="object-position:' + esc(c.foco || '50% 50%') + '"') + '</button>' : '<span class="dp-car-v"></span>') +
-          '<span><b>' + esc(c.n) + '</b><small>' + [c.l, c.a].filter(Boolean).map(esc).join(' · ') + '</small></span>' + (der ? '<strong>' + esc(der) + '</strong>' : '') + '</div>';
+        // El cartel entero abre la foto (Gonzalo, 15/12: «el cliente toca el cartel entero»), con lo que dice abajo.
+        var sub = [c.l, c.a, der].filter(Boolean).join(' · '), extra = i >= 3 && !S.depCarTodo ? ' pf-extra" hidden="' : '';
+        var dentro = (c.foto ? imagen(c.foto, 200, ' style="object-position:' + esc(c.foco || '50% 50%') + '"') : '<span class="dp-car-v"></span>') +
+          '<span><b>' + esc(c.n) + '</b><small>' + [c.l, c.a].filter(Boolean).map(esc).join(' · ') + '</small></span>' + (der ? '<strong>' + esc(der) + '</strong>' : '');
+        return c.foto ? '<button class="dp-car con-foto' + extra + '" data-a="ver-foto" data-u="' + esc(c.foto) + '" data-t="' + esc(c.n) + '" data-s="' + esc(sub) + '" aria-label="Ver la foto de ' + esc(c.n) + '">' + dentro + '</button>'
+          : '<div class="dp-car' + extra + '">' + dentro + '</div>';
       }).join('') + (car.length > 3 && !S.depCarTodo ? '<button class="pf-link" data-a="dep-car">Ver las ' + car.length + ' →</button>' : '') : '') +
       grupo('CARRERA', tx.g1) + grupo('DIA', tx.g2) +
       (conStock.length > 1 ? '<button class="pf-btn grande" data-a="dep-todo">Agregar todo lo que usa · ' + conStock.length + ' productos</button>' : '') +
@@ -1789,7 +1793,7 @@
       if (!/^https:\/\//.test(d.u || '')) return;
       var v = document.createElement('div');
       v.className = 'visor'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', d.t || 'Foto');
-      v.innerHTML = '<img src="' + esc(d.u) + '" alt="">' + (d.t ? '<p>' + esc(d.t) + '</p>' : '') + '<button class="visor-x" aria-label="Cerrar">' + ic('cruz', 22) + '</button>';
+      v.innerHTML = '<img src="' + esc(d.u) + '" alt="">' + (d.t ? '<p>' + esc(d.t) + (d.s ? '<small>' + esc(d.s) + '</small>' : '') + '</p>' : '') + '<button class="visor-x" aria-label="Cerrar">' + ic('cruz', 22) + '</button>';
       var foco = document.activeElement, conHist = false;
       function cerrar() { if (!v.parentNode) return; v.parentNode.removeChild(v); document.removeEventListener('keydown', tecla); window.removeEventListener('popstate', atras); document.body.style.overflow = ''; if (conHist && history.state && history.state.visor) history.back(); if (foco && foco.focus) foco.focus({ preventScroll: true }); }
       function tecla(e) { if (e.key === 'Escape') cerrar(); }
