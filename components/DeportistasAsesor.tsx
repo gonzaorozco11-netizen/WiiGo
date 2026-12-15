@@ -262,7 +262,7 @@ export function FichaDeportista({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[11px] font-bold tracking-[.08em] uppercase" style={{ color: "#f3b48c" }}>
-                    {tx(idioma, "Su nutricionista", "His nutritionist", "Sua nutricionista")}
+                    {tx(idioma, "Su nutricionista", "Nutritionist", "Sua nutricionista")}
                   </span>
                   <span className="block text-[15px] font-bold truncate">{nutri.nombre}</span>
                 </span>
