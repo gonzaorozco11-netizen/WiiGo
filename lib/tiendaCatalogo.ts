@@ -125,7 +125,9 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
     .maybeSingle();
 
   const [marcasRes, productosRes, variantesRes, stockRes, contenido, marcasFabrica, profesionalesRes, profObjRes, puestoVentas, califs] = await Promise.all([
-    traerMarcasPublicas(supabase as never),
+    // Solo las marcas que se ven en la pantalla asesora (Gonzalo, 15/12: Doña Juana no sale hasta que entra
+    // el 18). Al tildarla visible en Marcas, aparece en el asesor y en la web juntas.
+    traerMarcasPublicas(supabase as never, { soloVisiblesEnAsesor: true }),
     supabase
       .from("productos")
       .select(`${COLUMNAS_PRODUCTO_PUBLICO},descripcion,fecha_alta,alergenos,subcategorias(nombre)`)
