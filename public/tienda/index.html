@@ -260,7 +260,8 @@ main{padding:14px}
 .f-chico{font-size:12.5px;color:var(--gris);margin:10px 2px 0;line-height:1.4}
 /* El planeta en «Del mundo» */
 .mundo{background:radial-gradient(ellipse at 50% 40%,#0d1a2b 0%,#05080d 72%);border-radius:24px;margin-bottom:12px;overflow:hidden;position:relative}
-.mundo .globo{position:relative;aspect-ratio:1;width:100%;touch-action:pan-y;cursor:grab}
+.mundo .globo{position:relative;aspect-ratio:1;width:100%;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.mundo .globo:active{cursor:grabbing}
 .mundo canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
 .mundo .etiquetas{position:absolute;inset:0;pointer-events:none;z-index:1}
 .mundo .pin{position:absolute;left:0;top:0;pointer-events:auto;border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 11px 5px 7px;display:inline-flex;align-items:center;gap:7px;background:rgba(8,14,22,.78);color:#fff;font-size:12.5px;font-weight:800;white-space:nowrap;transition:opacity .25s}
@@ -898,6 +899,7 @@ label.fc-t{display:block}
 .bv-x{position:absolute;top:12px;right:12px;z-index:2;width:38px;height:38px;border:0;border-radius:50%;background:rgba(255,255,255,.2);color:#fff;display:grid;place-items:center}
 @media (prefers-reduced-motion:reduce){.bv .bv-logo{opacity:1;filter:brightness(0) invert(1) drop-shadow(0 0 8px rgba(255,255,255,.9))}.bv .bv-pin,.bv .bv-abajo h2,.bv .bv-abajo p{opacity:1;transform:none}}
 /* Nutricionistas y deportistas (15/12, maqueta «Profesionales en la web WiiGo») */
+.dp-card[hidden],.pf-extra[hidden]{display:none!important}
 .pf-lista{display:grid;gap:10px}
 .pf-card{display:flex;gap:12px;background:var(--carta);border-radius:18px;padding:12px;box-shadow:var(--sombra)}
 .pf-foto{flex:none;width:96px;height:126px;border:0;padding:0;border-radius:14px;overflow:hidden;background:var(--salvia-t)}
@@ -983,6 +985,6 @@ label.fc-t{display:block}
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=52"></script>
+<script src="app.js?v=53"></script>
 </body>
 </html>

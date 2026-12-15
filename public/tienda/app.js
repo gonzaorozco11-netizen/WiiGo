@@ -619,6 +619,8 @@
   /* ── Nutricionistas y deportistas (Gonzalo, 15/12: «que se puedan sacar los turnos y su info», cada uno aparte).
      Maqueta aprobada: «Profesionales en la web WiiGo». El turno abre la agenda de cada una (su link). ── */
   function cabVolver(a, tit, sub) { return '<div class="filtro-cab"><button class="redondo" data-a="' + a + '" aria-label="Volver">' + ic('atras') + '</button><span><b>' + tit + '</b><small>' + sub + '</small></span></div>'; }
+  function quitarBoton(a) { var b = app.querySelector('[data-a="' + a + '"]'); if (b) b.parentNode.removeChild(b); }
+  function mostrarExtras(donde) { var c = app.querySelector(donde); if (c) c.querySelectorAll('.pf-extra').forEach(function (x) { x.hidden = false; }); }
   function linkSeguro(u) { return /^https:\/\//.test(u || '') ? u : ''; }
   // El modo con link para sacar turno: online primero (las dos atienden online hoy).
   function modosPro(p) { return [p.onl ? { k: 'onl', ic: '💻', n: 'Online', d: 'Videollamada', x: p.onl } : null, p.pres ? { k: 'pres', ic: '📍', n: 'Presencial', d: p.ciu ? 'En ' + p.ciu : 'En su consultorio', x: p.pres } : null].filter(Boolean); }
@@ -645,7 +647,7 @@
     var elegido = conLink.filter(function (m) { return m.k === S.proModo; })[0] || conLink[0];
     var red = { instagram: '📷 Instagram', tiktok: '🎵 TikTok', web: '🌐 Web', facebook: '👍 Facebook', youtube: '▶️ YouTube', linkedin: '💼 LinkedIn' };
     var redes = Object.keys(p.redes || {}).map(function (k) { var u = linkSeguro(p.redes[k]); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + (red[k] || esc(k)) + '</a>' : ''; }).join('');
-    var form = p.form || [], verForm = S.proFormTodo ? form : form.slice(-4);
+    var form = p.form || [];
     var bio = p.bioc || p.bio;
     var deps = (p.dep || []).map(function (id) { return DEP_ID[id]; }).filter(Boolean);
     return '<div class="pf-hero">' + (p.foto ? imagen(p.foto, 900) : '') + '<button class="redondo pf-atras" data-a="nutris" aria-label="Volver a nutricionistas">' + ic('atras') + '</button>' +
@@ -653,13 +655,13 @@
       '<section class="pf-turno"><h2>Sacá tu turno</h2>' +
       (modos.length ? modos.map(function (m) {
         var ok = !!linkSeguro(m.x.link);
-        return '<button class="pf-modo' + (elegido && elegido.k === m.k ? ' on' : '') + '" data-a="pro-modo" data-x="' + m.k + '"' + (ok ? '' : ' disabled') + '><span><b>' + m.ic + ' ' + m.n + '</b><small>' + (ok ? m.d : 'Sin turnos por la web por ahora') + '</small></span>' + (m.x.precio ? '<strong>' + plata(m.x.precio) + '</strong>' : '') + '</button>';
+        return '<button class="pf-modo' + (elegido && elegido.k === m.k ? ' on' : '') + '" data-a="pro-modo" data-x="' + m.k + '" data-l="' + esc(linkSeguro(m.x.link)) + '"' + (ok ? '' : ' disabled') + '><span><b>' + m.ic + ' ' + m.n + '</b><small>' + (ok ? m.d : 'Sin turnos por la web por ahora') + '</small></span>' + (m.x.precio ? '<strong>' + plata(m.x.precio) + '</strong>' : '') + '</button>';
       }).join('') : '') +
-      (elegido ? '<a class="pf-btn grande" href="' + esc(linkSeguro(elegido.x.link)) + '" target="_blank" rel="noopener">Elegir día y hora →</a><small class="pf-nota">Se abre su agenda en otra pestaña. La confirmación te llega por mail.</small>'
+      (elegido ? '<a class="pf-btn grande" id="pf-turno-link" href="' + esc(linkSeguro(elegido.x.link)) + '" target="_blank" rel="noopener">Elegir día y hora →</a><small class="pf-nota">Se abre su agenda en otra pestaña. La confirmación te llega por mail.</small>'
         : '<p class="pf-nota">Por ahora no tiene turnos por la web. Preguntanos en la estación.</p>') + '</section>' +
       ((p.ob || []).length ? '<h3 class="pf-h">En qué te ayuda</h3><div class="pf-chips grandes">' + p.ob.map(function (o) { return '<button data-a="obj-directo" data-o="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>' : '') +
       (bio ? '<h3 class="pf-h">Sobre mí</h3><p class="pf-bio' + (S.proBioTodo || bio.length < 420 ? '' : ' corta') + '">' + esc(bio) + '</p>' + (S.proBioTodo || bio.length < 420 ? '' : '<button class="pf-link" data-a="pro-bio">Leer más →</button>') : '') +
-      (form.length ? '<h3 class="pf-h">Formación</h3><div class="pf-linea">' + verForm.slice().reverse().map(function (f) { return '<div><i>' + (f.a || '') + '</i><span><b>' + esc(f.t) + '</b>' + (f.i ? '<small>' + esc(f.i) + '</small>' : '') + '</span></div>'; }).join('') + '</div>' +
+      (form.length ? '<h3 class="pf-h">Formación</h3><div class="pf-linea">' + form.slice().reverse().map(function (f, i) { return '<div' + (i >= 4 && !S.proFormTodo ? ' class="pf-extra" hidden' : '') + '><i>' + (f.a || '') + '</i><span><b>' + esc(f.t) + '</b>' + (f.i ? '<small>' + esc(f.i) + '</small>' : '') + '</span></div>'; }).join('') + '</div>' +
         (form.length > 4 && !S.proFormTodo ? '<button class="pf-link" data-a="pro-form">Ver las ' + form.length + ' →</button>' : '') : '') +
       ((p.gal || []).length ? '<h3 class="pf-h">Fotos</h3><div class="pf-gal">' + p.gal.map(function (u) { return '<button data-a="ver-foto" data-u="' + esc(u) + '" aria-label="Ver la foto">' + imagen(u, 400) + '</button>'; }).join('') + '</div>' : '') +
       (deps.length ? '<h3 class="pf-h">Deportistas que acompaña</h3>' + deps.map(function (d) { return '<button class="pf-mini" data-a="ver-depo" data-id="' + d.id + '">' + (d.foto ? imagen(d.foto, 160, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<span><b>' + esc(d.n) + '</b><small>' + esc(titulo(d.dep)) + '</small></span><i>›</i></button>'; }).join('') : '') +
@@ -667,11 +669,11 @@
   }
   function deportistas() {
     var deportes = []; DEPOR.forEach(function (d) { if (deportes.indexOf(d.dep) < 0) deportes.push(d.dep); });
-    var l = DEPOR.filter(function (d) { return !S.depFiltro || d.dep === S.depFiltro; });
+    var l = DEPOR;
     return cabVolver('inicio', 'Deportistas', 'Amateurs de Mendoza que eligen WiiGo') +
       (deportes.length > 1 ? '<div class="pf-filtros"><button data-a="dep-filtro" data-x=""' + (S.depFiltro ? '' : ' class="on"') + '>Todos</button>' + deportes.map(function (x) { return '<button data-a="dep-filtro" data-x="' + esc(x) + '"' + (S.depFiltro === x ? ' class="on"' : '') + '>' + esc(titulo(x)) + '</button>'; }).join('') + '</div>' : '') +
       (l.length ? '<div class="dp-lista">' + l.map(function (d) {
-        return '<button class="dp-card" data-a="ver-depo" data-id="' + d.id + '"><span class="dp-f">' + (d.foto ? imagen(d.foto, 500, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<em>' + esc(d.dep) + '</em></span>' +
+        return '<button class="dp-card" data-a="ver-depo" data-id="' + d.id + '" data-dep="' + esc(d.dep) + '"' + (S.depFiltro && d.dep !== S.depFiltro ? ' hidden' : '') + '><span class="dp-f">' + (d.foto ? imagen(d.foto, 500, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<em>' + esc(d.dep) + '</em></span>' +
           '<span class="dp-tx"><b>' + esc(d.n) + '</b>' + (d.fr ? '<i>«' + esc(String(d.fr).replace(/\.$/, '')) + '»</i>' : '') + (d.li ? '<small>' + esc(d.li) + '</small>' : '') + '</span></button>';
       }).join('') + '</div>' : '<div class="vacio"><b>Muy pronto</b><p>Estamos sumando deportistas a WiiGo.</p></div>');
   }
@@ -681,7 +683,7 @@
     var mk = d.mk || {};
     var marc = d.km ? [[mk.c, tx.varias], [mk.u, 'ultras'], [mk.l ? String(mk.l).replace('.', ',') + 'K' : '—', 'la más larga']] : [[mk.c, tx.varias], [mk.s, mk.s === 1 ? 'ciudad' : 'ciudades'], [mk.d || '—', 'compite desde']];
     var dias = null; if (d.prox && d.prox.f) { dias = Math.ceil((new Date(d.prox.f + 'T00:00:00-03:00').getTime() - Date.now()) / 864e5); if (dias < 0) dias = null; }
-    var car = d.car || [], verCar = S.depCarTodo ? car : car.slice(0, 3);
+    var car = d.car || [];
     var prods = function (g) { return (d.prod || []).filter(function (x) { return x.g === g && POR_ID[x.id]; }); };
     var grupo = function (g, t) { var l = prods(g); return l.length ? '<h3 class="pf-h">' + t + '</h3>' + l.map(function (x) { return '<div class="dp-uso">' + (x.w ? '<small>' + esc(x.w) + '</small>' : '') + item(POR_ID[x.id]) + '</div>'; }).join('') : ''; };
     var conStock = (d.prod || []).filter(function (x) { var p = POR_ID[x.id]; return p && p.s > 0 && !(p.v && p.v.length); });
@@ -691,9 +693,9 @@
       ((d.ch || []).length || d.team ? '<div class="pf-chips">' + (d.ch || []).map(function (c) { return '<em>' + esc(c) + '</em>'; }).join('') + (d.team ? '<em>Team ' + esc(d.team) + '</em>' : '') + '</div>' : '') +
       (car.length ? '<div class="dp-marc">' + marc.map(function (m) { return '<div><b>' + esc(String(m[0] == null ? 0 : m[0])) + '</b><small>' + m[1] + '</small></div>'; }).join('') + '</div>' : '') +
       (dias != null ? '<div class="dp-prox"><small>' + tx.prox.toUpperCase() + '</small><b>' + esc(d.prox.n) + '</b><span>' + (d.prox.l ? esc(d.prox.l) + ' · ' : '') + (dias === 0 ? '¡es hoy!' : dias === 1 ? 'falta 1 día' : 'faltan ' + dias + ' días') + '</span></div>' : '') +
-      (car.length ? '<h3 class="pf-h">' + tx.sus + '</h3>' + verCar.map(function (c) {
+      (car.length ? '<h3 class="pf-h">' + tx.sus + '</h3>' + car.map(function (c, i) {
         var der = c.k ? String(c.k).replace('.', ',') + 'K' : (c.cat || '');
-        return '<div class="dp-car">' + (c.foto ? '<button class="dp-car-f" data-a="ver-foto" data-u="' + esc(c.foto) + '" data-t="' + esc(c.n) + '" aria-label="Ver la foto de ' + esc(c.n) + '">' + imagen(c.foto, 200, ' style="object-position:' + esc(c.foco || '50% 50%') + '"') + '</button>' : '<span class="dp-car-v"></span>') +
+        return '<div class="dp-car' + (i >= 3 && !S.depCarTodo ? ' pf-extra" hidden="' : '') + '">' + (c.foto ? '<button class="dp-car-f" data-a="ver-foto" data-u="' + esc(c.foto) + '" data-t="' + esc(c.n) + '" aria-label="Ver la foto de ' + esc(c.n) + '">' + imagen(c.foto, 200, ' style="object-position:' + esc(c.foco || '50% 50%') + '"') + '</button>' : '<span class="dp-car-v"></span>') +
           '<span><b>' + esc(c.n) + '</b><small>' + [c.l, c.a].filter(Boolean).map(esc).join(' · ') + '</small></span>' + (der ? '<strong>' + esc(der) + '</strong>' : '') + '</div>';
       }).join('') + (car.length > 3 && !S.depCarTodo ? '<button class="pf-link" data-a="dep-car">Ver las ' + car.length + ' →</button>' : '') : '') +
       grupo('CARRERA', tx.g1) + grupo('DIA', tx.g2) +
@@ -1602,9 +1604,17 @@
       var L = LUGARES[k], v = aVector(L.lat, L.lon, 1); g.objetivo = { y: -Math.atan2(v.x, v.z), x: L.lat * Math.PI / 180 };
     };
     g.atar = function (cont) {
-      cont.onpointerdown = function (e) { if (e.target.closest('.pin')) return; g.arrastre = { x: e.clientX, y: e.clientY, ry: grupo.rotation.y, rx: grupo.rotation.x }; g.objetivo = null; };
-      cont.onpointermove = function (e) { if (!g.arrastre) return; grupo.rotation.y = g.arrastre.ry + (e.clientX - g.arrastre.x) * 0.006; grupo.rotation.x = Math.max(-1.1, Math.min(1.1, g.arrastre.rx + (e.clientY - g.arrastre.y) * 0.004)); };
-      cont.onpointerup = cont.onpointercancel = cont.onpointerleave = function () { g.arrastre = null; g.quieto = performance.now(); };
+      // Gira apenas se toca (Gonzalo, 15/12: «apenas lo tocás es como que no anda»): el celu ya no se queda
+      // con el primer toque para mover la página (touch-action:none en .globo) y el dedo queda «agarrado» al
+      // planeta aunque salga del recuadro.
+      cont.onpointerdown = function (e) {
+        if (e.target.closest('.pin')) return;
+        g.arrastre = { x: e.clientX, y: e.clientY, ry: grupo.rotation.y, rx: grupo.rotation.x, id: e.pointerId }; g.objetivo = null;
+        try { cont.setPointerCapture(e.pointerId); } catch (err) {}
+      };
+      cont.onpointermove = function (e) { if (!g.arrastre || e.pointerId !== g.arrastre.id) return; e.preventDefault(); grupo.rotation.y = g.arrastre.ry + (e.clientX - g.arrastre.x) * 0.006; grupo.rotation.x = Math.max(-1.1, Math.min(1.1, g.arrastre.rx + (e.clientY - g.arrastre.y) * 0.004)); };
+      cont.onpointerup = cont.onpointercancel = function () { g.arrastre = null; g.quieto = performance.now(); };
+      cont.onpointerleave = function (e) { if (g.arrastre && !(cont.hasPointerCapture && cont.hasPointerCapture(e.pointerId))) { g.arrastre = null; g.quieto = performance.now(); } };
     };
     var cam = new THREE.Vector3(), w2 = new THREE.Vector3();
     function cuadro(t) {
@@ -1768,7 +1778,12 @@
     deportistas: function () { S.vista = 'deportistas'; S.f = null; S.q = ''; S.menu = false; pintar(true); },
     'ver-nutri': function (d) { S.vista = 'nutri'; S.proId = d.id; S.proModo = null; S.proFormTodo = false; S.proBioTodo = false; S.f = null; S.q = ''; pintar(true); },
     'ver-depo': function (d) { S.vista = 'depo'; S.depId = d.id; S.depCarTodo = false; S.f = null; S.q = ''; pintar(true); },
-    'pro-modo': function (d) { S.proModo = d.x; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    // Estos cambian solo lo que hace falta, sin volver a dibujar la página (Gonzalo, 15/12: «toco boxeo y se recarga todo»).
+    'pro-modo': function (d) {
+      S.proModo = d.x;
+      app.querySelectorAll('.pf-modo').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-x') === d.x); });
+      var a = document.getElementById('pf-turno-link'); if (a && d.l) a.href = d.l;
+    },
     // La foto se abre grande encima de la página, con una ✕ para volver (Gonzalo, 15/12: «que no se salga»).
     'ver-foto': function (d) {
       if (!/^https:\/\//.test(d.u || '')) return;
@@ -1786,15 +1801,19 @@
       document.body.appendChild(v); document.body.style.overflow = 'hidden';
       v.querySelector('.visor-x').focus({ preventScroll: true });
     },
-    'pro-bio': function () { S.proBioTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
-    'pro-form': function () { S.proFormTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
-    'dep-car': function () { S.depCarTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
-    'dep-filtro': function (d) { S.depFiltro = d.x || null; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    'pro-bio': function (d, el) { S.proBioTodo = true; var b = app.querySelector('.pf-bio.corta'); if (b) b.classList.remove('corta'); quitarBoton('pro-bio'); },
+    'pro-form': function () { S.proFormTodo = true; mostrarExtras('.pf-linea'); quitarBoton('pro-form'); },
+    'dep-car': function () { S.depCarTodo = true; mostrarExtras('main'); quitarBoton('dep-car'); },
+    'dep-filtro': function (d) {
+      S.depFiltro = d.x || null;
+      app.querySelectorAll('[data-a="dep-filtro"]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-x') || null) === S.depFiltro); });
+      app.querySelectorAll('.dp-card').forEach(function (c) { c.hidden = !!S.depFiltro && c.getAttribute('data-dep') !== S.depFiltro; });
+    },
     'dep-todo': function () {
       var d = DEP_ID[S.depId]; if (!d) return; var n = 0;
       (d.prod || []).forEach(function (x) { var p = POR_ID[x.id]; if (p && p.s > 0 && !(p.v && p.v.length) && !cuantosDe(p)) { sumar(p.id, null, 1); n++; } });
+      (d.prod || []).forEach(function (x) { if (POR_ID[x.id]) refrescar(x.id); });
       aviso(n ? 'Sumamos ' + n + (n === 1 ? ' producto' : ' productos') + ' a tu pedido' : 'Ya tenés todo en tu pedido');
-      var y = window.scrollY; pintar(false); window.scrollTo(0, y);
     },
     cuenta: function () { S.cuenta = true; S.pedido = false; S.ficha = null; S.menu = false; if (!S.usuario && S.paso !== 'codigo') { S.paso = 'dni'; } pintarCapas(); var i = document.getElementById('c-dni'); if (i) i.focus(); },
     'cerrar-cuenta': function () { S.cuenta = false; S.opinar = null; pintarCapas(); },
