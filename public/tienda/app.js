@@ -187,6 +187,10 @@
     x.lugar = p.o ? lugarClave(p.o) : null; return x;
   });
   var POR_ID = {}; PROD.forEach(function (p) { POR_ID[p.id] = p; });
+  // Nutricionistas y deportistas, cada uno en su sección (Gonzalo, 15/12).
+  var PROS = D.profesionales || [], DEPOR = D.deportistas || [];
+  var PRO_ID = {}; PROS.forEach(function (p) { PRO_ID[p.id] = p; });
+  var DEP_ID = {}; DEPOR.forEach(function (d) { DEP_ID[d.id] = d; });
   var DEL_MUNDO = {}; PROD.forEach(function (p) { if (p.lugar) (DEL_MUNDO[p.lugar] = DEL_MUNDO[p.lugar] || []).push(p); });
   var CLAVES_MUNDO = Object.keys(DEL_MUNDO).sort(function (a, b) { return DEL_MUNDO[b].length - DEL_MUNDO[a].length; });
   // Info nutricional chiquita (cada 100 g): kcal y macros, sin explicación.
@@ -312,7 +316,7 @@
       b('favoritos', svg('<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>'), 'Favoritos', enFav) +
       b('cuenta', svg('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), S.usuario ? 'Mi WiiGo' : 'Mi cuenta', false) +
       '<span class="l-sep"></span>' +
-      e('combos', '🎁', 'Combos', S.vista === 'combos') + e('objetivos', '🎯', 'Objetivos', !!f.objetivos) + e('mundo', '🌍', 'Del mundo', !!f.mundo) + e('pros', '👩‍💻', 'Profesionales', S.vista === 'pros') +
+      e('combos', '🎁', 'Combos', S.vista === 'combos') + e('objetivos', '🎯', 'Objetivos', !!f.objetivos) + e('mundo', '🌍', 'Del mundo', !!f.mundo) + e('nutris', '🥗', 'Nutricionistas', S.vista === 'nutris' || S.vista === 'nutri') + (DEPOR.length ? e('deportistas', '🏃', 'Deportistas', S.vista === 'deportistas' || S.vista === 'depo') : '') +
       (OFERTAS.length ? e('ofertas', '🏷️', 'Ofertas', !!f.ofertas) : '') + '</nav>' +
       (S.usuario ? '<button class="l-regalo l-pts" data-a="cuenta"><b>★ ' + S.usuario.puntos.toLocaleString('es-AR') + ' puntos</b><small>Sumás 5 cada $1.000</small></button>'
         : '<button class="l-regalo" data-a="cuenta"><b>🎁 ' + REGALO_ALTA + ' puntos de regalo</b><small>Registrate gratis con tu DNI y empezá a sumar.</small><span>Quiero mis puntos →</span></button>') +
@@ -320,7 +324,7 @@
   }
   // La franja de marca de arriba en el celular (formato Teranova, 10/12): la «Wi», el logo y los puntos.
   function banda() {
-    return '<div class="banda"><button class="banda-iso" data-a="abrir-menu" aria-label="Menú: objetivos, del mundo, combos, profesionales y marcas"><i aria-hidden="true"><b></b><b></b><b></b></i><img src="/wiigo-isotipo.png" alt=""></button>' +
+    return '<div class="banda"><button class="banda-iso" data-a="abrir-menu" aria-label="Menú: objetivos, del mundo, combos, nutricionistas, deportistas y marcas"><i aria-hidden="true"><b></b><b></b><b></b></i><img src="/wiigo-isotipo.png" alt=""></button>' +
       '<button class="banda-logo" data-a="inicio" aria-label="Inicio"><img src="/wiigo-logo-blanco.png" alt="WiiGo Estaciones de Bienestar"></button>' +
       (S.usuario ? '<button class="banda-pts" data-a="cuenta" aria-label="Mi WiiGo: ' + S.usuario.puntos + ' puntos">★ ' + S.usuario.puntos.toLocaleString('es-AR') + ' pts</button>'
         : '<button class="banda-pts" data-a="cuenta" aria-label="Registrate y ganá ' + REGALO_ALTA + ' puntos">🎁 ' + REGALO_ALTA + ' pts</button>') + '</div>';
@@ -498,7 +502,8 @@
       ['ir-sec" data-s="s-elegido', '⭐', 'Lo más elegido', ''],
       ['objetivos', '🎯', 'Objetivos', ''],
       ['mundo', '🌍', 'Del mundo', ''],
-      ['pros', '👩‍💻', 'Profesionales', ''],
+      ['nutris', '🥗', 'Nutricionistas', ''],
+      ['deportistas', '🏃', 'Deportistas', ''],
       ['combos', '🎁', 'Combos', emCombos || '<em class="pronto">Pronto</em>'],
       ['ofertas', '🏷️', 'Ofertas', OFERTAS.length ? '<em>' + OFERTAS.length + '</em>' : '']
     ];
@@ -535,7 +540,7 @@
   }
   // Cuatro accesos redondos, quietos (18/11). «Lo más elegido» y «Ofertas» son secciones de la página.
   function accesos4() {
-    var l = [['objetivos', '🎯', 'Objetivos', ''], ['mundo', '🌍', 'Del mundo', ''], ['combos', '🎁', 'Combos', emCombos], ['pros', '👩‍💻', 'Profesionales', '']];
+    var l = [['objetivos', '🎯', 'Objetivos', ''], ['mundo', '🌍', 'Del mundo', ''], ['combos', '🎁', 'Combos', emCombos], ['nutris', '🥗', 'Nutris', '']].concat(DEPOR.length ? [['deportistas', '🏃', 'Deportistas', '']] : []);
     return '<div class="accesos-4" role="group" aria-label="Accesos">' + l.map(function (b) { return '<button data-a="' + b[0] + '"><span>' + b[1] + b[3] + '</span>' + b[2] + '</button>'; }).join('') + '</div>';
   }
   // Formato de app de delivery (Gonzalo, 16/11): banners arriba, el local, los accesos de siempre, las pestañas
@@ -611,9 +616,90 @@
     return '<div class="filtro-cab"><button class="redondo" data-a="inicio" aria-label="Volver al inicio">' + ic('atras') + '</button><span><b>' + tit + '</b><small>' + l.length + (l.length === 1 ? ' producto' : ' productos') + (f.sub && S.q.length < 2 ? ' · ' + esc(f.marca) : '') + '</small></span></div>' + extra +
       (l.length ? conMas(l) : f.fav && S.q.length < 2 ? '<div class="vacio"><b>Todavía no guardaste nada</b><p>Tocá el ♡ de un producto y queda acá, para encontrarlo rápido la próxima vez.</p></div>' : '<div class="vacio"><b>No encontramos eso</b><p>Probá con otra palabra o volvé al inicio y mirá por rubro o por marca.</p></div>');
   }
-  function profesionales() {
-    return '<div class="filtro-cab"><button class="redondo" data-a="inicio" aria-label="Volver al inicio">' + ic('atras') + '</button><span><b>Profesionales</b><small>Nutricionistas que trabajan con WiiGo</small></span></div><div style="display:grid;gap:10px">' +
-      D.profesionales.map(function (p) { return '<div class="tarjeta" style="flex-direction:row;gap:14px;padding:12px;align-items:center">' + (p.foto ? imagen(p.foto, 256, ' style="width:84px;height:100px;object-fit:cover;border-radius:14px"') : '') + '<span><b style="font:800 18px/1.1 var(--display)">' + esc(p.n) + '</b><small style="display:block;color:var(--gris);margin:4px 0 8px">' + esc(p.t) + '</small>' + (p.ob ? '<button class="acceso" data-a="obj-directo" data-o="' + esc(p.ob) + '">Productos para ' + esc(p.ob.toLowerCase()) + '</button>' : '') + '</span></div>'; }).join('') + '</div>';
+  /* ── Nutricionistas y deportistas (Gonzalo, 15/12: «que se puedan sacar los turnos y su info», cada uno aparte).
+     Maqueta aprobada: «Profesionales en la web WiiGo». El turno abre la agenda de cada una (su link). ── */
+  function cabVolver(a, tit, sub) { return '<div class="filtro-cab"><button class="redondo" data-a="' + a + '" aria-label="Volver">' + ic('atras') + '</button><span><b>' + tit + '</b><small>' + sub + '</small></span></div>'; }
+  function linkSeguro(u) { return /^https:\/\//.test(u || '') ? u : ''; }
+  // El modo con link para sacar turno: online primero (las dos atienden online hoy).
+  function modosPro(p) { return [p.onl ? { k: 'onl', ic: '💻', n: 'Online', d: 'Videollamada', x: p.onl } : null, p.pres ? { k: 'pres', ic: '📍', n: 'Presencial', d: p.ciu ? 'En ' + p.ciu : 'En su consultorio', x: p.pres } : null].filter(Boolean); }
+  function botonTurno(p, clase, txt) {
+    var m = modosPro(p).filter(function (x) { return linkSeguro(x.x.link); })[0];
+    return m ? '<a class="' + clase + '" href="' + esc(linkSeguro(m.x.link)) + '" target="_blank" rel="noopener">' + (txt || 'Sacar turno') + '</a>' : '';
+  }
+  function precioPro(p) {
+    var m = modosPro(p).filter(function (x) { return x.x.precio; })[0];
+    return m ? '<span class="pf-precio">Consulta ' + m.n.toLowerCase() + ' <b>' + plata(m.x.precio) + '</b></span>' : '<span class="pf-precio">Consultá el precio al reservar</span>';
+  }
+  function chipsPro(p) { return '<div class="pf-chips">' + (p.es ? '<em>' + esc(p.es) + '</em>' : '') + modosPro(p).map(function (m) { return '<em>' + m.ic + ' ' + m.n + '</em>'; }).join('') + '</div>'; }
+  function nutris() {
+    return cabVolver('inicio', 'Nutricionistas', 'Sacá turno con una nutri de WiiGo') +
+      (PROS.length ? '<div class="pf-lista">' + PROS.map(function (p) {
+        return '<article class="pf-card"><button class="pf-foto" data-a="ver-nutri" data-id="' + p.id + '" aria-label="Ver el perfil de ' + esc(p.n) + '">' + (p.foto ? imagen(p.foto, 256) : '') + '</button>' +
+          '<div class="pf-tx"><b>' + esc(p.n) + '</b><small>' + esc(p.t) + '</small>' + chipsPro(p) + precioPro(p) +
+          '<div class="pf-btns">' + botonTurno(p, 'pf-btn') + '<button class="pf-btn claro" data-a="ver-nutri" data-id="' + p.id + '">Ver perfil</button></div></div></article>';
+      }).join('') + '</div>' : '<div class="vacio"><b>Muy pronto</b><p>Estamos sumando nutricionistas a WiiGo.</p></div>');
+  }
+  function perfilNutri() {
+    var p = PRO_ID[S.proId]; if (!p) return nutris();
+    var modos = modosPro(p), conLink = modos.filter(function (m) { return linkSeguro(m.x.link); });
+    var elegido = conLink.filter(function (m) { return m.k === S.proModo; })[0] || conLink[0];
+    var red = { instagram: '📷 Instagram', tiktok: '🎵 TikTok', web: '🌐 Web', facebook: '👍 Facebook', youtube: '▶️ YouTube', linkedin: '💼 LinkedIn' };
+    var redes = Object.keys(p.redes || {}).map(function (k) { var u = linkSeguro(p.redes[k]); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + (red[k] || esc(k)) + '</a>' : ''; }).join('');
+    var form = p.form || [], verForm = S.proFormTodo ? form : form.slice(-4);
+    var bio = p.bioc || p.bio;
+    var deps = (p.dep || []).map(function (id) { return DEP_ID[id]; }).filter(Boolean);
+    return '<div class="pf-hero">' + (p.foto ? imagen(p.foto, 900) : '') + '<button class="redondo pf-atras" data-a="nutris" aria-label="Volver a nutricionistas">' + ic('atras') + '</button>' +
+      '<div class="pf-hero-tx"><small>' + esc((p.cat || 'Nutricionista').toUpperCase()) + '</small><b>' + esc(p.n) + '</b><span>' + esc(p.t) + (p.mat ? ' · ' + esc(p.mat) : '') + '</span></div></div>' +
+      '<section class="pf-turno"><h2>Sacá tu turno</h2>' +
+      (modos.length ? modos.map(function (m) {
+        var ok = !!linkSeguro(m.x.link);
+        return '<button class="pf-modo' + (elegido && elegido.k === m.k ? ' on' : '') + '" data-a="pro-modo" data-x="' + m.k + '"' + (ok ? '' : ' disabled') + '><span><b>' + m.ic + ' ' + m.n + '</b><small>' + (ok ? m.d : 'Sin turnos por la web por ahora') + '</small></span>' + (m.x.precio ? '<strong>' + plata(m.x.precio) + '</strong>' : '') + '</button>';
+      }).join('') : '') +
+      (elegido ? '<a class="pf-btn grande" href="' + esc(linkSeguro(elegido.x.link)) + '" target="_blank" rel="noopener">Elegir día y hora →</a><small class="pf-nota">Se abre su agenda en otra pestaña. La confirmación te llega por mail.</small>'
+        : '<p class="pf-nota">Por ahora no tiene turnos por la web. Preguntanos en la estación.</p>') + '</section>' +
+      ((p.ob || []).length ? '<h3 class="pf-h">En qué te ayuda</h3><div class="pf-chips grandes">' + p.ob.map(function (o) { return '<button data-a="obj-directo" data-o="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + '</div>' : '') +
+      (bio ? '<h3 class="pf-h">Sobre mí</h3><p class="pf-bio' + (S.proBioTodo || bio.length < 420 ? '' : ' corta') + '">' + esc(bio) + '</p>' + (S.proBioTodo || bio.length < 420 ? '' : '<button class="pf-link" data-a="pro-bio">Leer más →</button>') : '') +
+      (form.length ? '<h3 class="pf-h">Formación</h3><div class="pf-linea">' + verForm.slice().reverse().map(function (f) { return '<div><i>' + (f.a || '') + '</i><span><b>' + esc(f.t) + '</b>' + (f.i ? '<small>' + esc(f.i) + '</small>' : '') + '</span></div>'; }).join('') + '</div>' +
+        (form.length > 4 && !S.proFormTodo ? '<button class="pf-link" data-a="pro-form">Ver las ' + form.length + ' →</button>' : '') : '') +
+      ((p.gal || []).length ? '<h3 class="pf-h">Fotos</h3><div class="pf-gal">' + p.gal.map(function (u) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener">' + imagen(u, 400) + '</a>'; }).join('') + '</div>' : '') +
+      (deps.length ? '<h3 class="pf-h">Deportistas que acompaña</h3>' + deps.map(function (d) { return '<button class="pf-mini" data-a="ver-depo" data-id="' + d.id + '">' + (d.foto ? imagen(d.foto, 160, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<span><b>' + esc(d.n) + '</b><small>' + esc(titulo(d.dep)) + '</small></span><i>›</i></button>'; }).join('') : '') +
+      (redes ? '<div class="pf-redes">' + redes + '</div>' : '');
+  }
+  function deportistas() {
+    var deportes = []; DEPOR.forEach(function (d) { if (deportes.indexOf(d.dep) < 0) deportes.push(d.dep); });
+    var l = DEPOR.filter(function (d) { return !S.depFiltro || d.dep === S.depFiltro; });
+    return cabVolver('inicio', 'Deportistas', 'Amateurs de Mendoza que eligen WiiGo') +
+      (deportes.length > 1 ? '<div class="pf-filtros"><button data-a="dep-filtro" data-x=""' + (S.depFiltro ? '' : ' class="on"') + '>Todos</button>' + deportes.map(function (x) { return '<button data-a="dep-filtro" data-x="' + esc(x) + '"' + (S.depFiltro === x ? ' class="on"' : '') + '>' + esc(titulo(x)) + '</button>'; }).join('') + '</div>' : '') +
+      (l.length ? '<div class="dp-lista">' + l.map(function (d) {
+        return '<button class="dp-card" data-a="ver-depo" data-id="' + d.id + '"><span class="dp-f">' + (d.foto ? imagen(d.foto, 500, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<em>' + esc(d.dep) + '</em></span>' +
+          '<span class="dp-tx"><b>' + esc(d.n) + '</b>' + (d.fr ? '<i>«' + esc(String(d.fr).replace(/\.$/, '')) + '»</i>' : '') + (d.li ? '<small>' + esc(d.li) + '</small>' : '') + '</span></button>';
+      }).join('') + '</div>' : '<div class="vacio"><b>Muy pronto</b><p>Estamos sumando deportistas a WiiGo.</p></div>');
+  }
+  function fichaDepo() {
+    var d = DEP_ID[S.depId]; if (!d) return deportistas();
+    var tx = d.km ? { varias: 'carreras', sus: 'Sus carreras', prox: 'Próxima carrera', g1: 'Lo que usa en carrera', g2: 'Antes de la carrera' } : { varias: 'competencias', sus: 'Sus competencias', prox: 'Próxima competencia', g1: 'Lo que usa en competencia', g2: 'Su día a día' };
+    var mk = d.mk || {};
+    var marc = d.km ? [[mk.c, tx.varias], [mk.u, 'ultras'], [mk.l ? String(mk.l).replace('.', ',') + 'K' : '—', 'la más larga']] : [[mk.c, tx.varias], [mk.s, mk.s === 1 ? 'ciudad' : 'ciudades'], [mk.d || '—', 'compite desde']];
+    var dias = null; if (d.prox && d.prox.f) { dias = Math.ceil((new Date(d.prox.f + 'T00:00:00-03:00').getTime() - Date.now()) / 864e5); if (dias < 0) dias = null; }
+    var car = d.car || [], verCar = S.depCarTodo ? car : car.slice(0, 3);
+    var prods = function (g) { return (d.prod || []).filter(function (x) { return x.g === g && POR_ID[x.id]; }); };
+    var grupo = function (g, t) { var l = prods(g); return l.length ? '<h3 class="pf-h">' + t + '</h3>' + l.map(function (x) { return '<div class="dp-uso">' + (x.w ? '<small>' + esc(x.w) + '</small>' : '') + item(POR_ID[x.id]) + '</div>'; }).join('') : ''; };
+    var conStock = (d.prod || []).filter(function (x) { var p = POR_ID[x.id]; return p && p.s > 0 && !(p.v && p.v.length); });
+    var nutri = d.pro && PRO_ID[d.pro];
+    return '<div class="pf-hero dp">' + (d.foto ? imagen(d.foto, 900, ' style="object-position:' + esc(d.foco || '50% 30%') + '"') : '') + '<button class="redondo pf-atras" data-a="deportistas" aria-label="Volver a deportistas">' + ic('atras') + '</button>' +
+      '<div class="pf-hero-tx"><small>' + esc(d.dep) + '</small><b>' + esc(d.n) + '</b>' + (d.fr ? '<span>«' + esc(String(d.fr).replace(/\.$/, '')) + '»</span>' : '') + '</div></div>' +
+      ((d.ch || []).length || d.team ? '<div class="pf-chips">' + (d.ch || []).map(function (c) { return '<em>' + esc(c) + '</em>'; }).join('') + (d.team ? '<em>Team ' + esc(d.team) + '</em>' : '') + '</div>' : '') +
+      (car.length ? '<div class="dp-marc">' + marc.map(function (m) { return '<div><b>' + esc(String(m[0] == null ? 0 : m[0])) + '</b><small>' + m[1] + '</small></div>'; }).join('') + '</div>' : '') +
+      (dias != null ? '<div class="dp-prox"><small>' + tx.prox.toUpperCase() + '</small><b>' + esc(d.prox.n) + '</b><span>' + (d.prox.l ? esc(d.prox.l) + ' · ' : '') + (dias === 0 ? '¡es hoy!' : dias === 1 ? 'falta 1 día' : 'faltan ' + dias + ' días') + '</span></div>' : '') +
+      (car.length ? '<h3 class="pf-h">' + tx.sus + '</h3>' + verCar.map(function (c) {
+        var der = c.k ? String(c.k).replace('.', ',') + 'K' : (c.cat || '');
+        return '<div class="dp-car">' + (c.foto ? '<a href="' + esc(c.foto) + '" target="_blank" rel="noopener">' + imagen(c.foto, 200, ' style="object-position:' + esc(c.foco || '50% 50%') + '"') + '</a>' : '<span class="dp-car-v"></span>') +
+          '<span><b>' + esc(c.n) + '</b><small>' + [c.l, c.a].filter(Boolean).map(esc).join(' · ') + '</small></span>' + (der ? '<strong>' + esc(der) + '</strong>' : '') + '</div>';
+      }).join('') + (car.length > 3 && !S.depCarTodo ? '<button class="pf-link" data-a="dep-car">Ver las ' + car.length + ' →</button>' : '') : '') +
+      grupo('CARRERA', tx.g1) + grupo('DIA', tx.g2) +
+      (conStock.length > 1 ? '<button class="pf-btn grande" data-a="dep-todo">Agregar todo lo que usa · ' + conStock.length + ' productos</button>' : '') +
+      (nutri ? '<h3 class="pf-h">Su nutricionista</h3><button class="pf-mini" data-a="ver-nutri" data-id="' + nutri.id + '">' + (nutri.foto ? imagen(nutri.foto, 160) : '') + '<span><b>' + esc(nutri.n) + '</b><small>' + esc(nutri.t || 'Nutricionista') + ' · Sacá un turno</small></span><i>›</i></button>' : '') +
+      (d.ig ? '<div class="pf-redes"><a href="https://www.instagram.com/' + encodeURIComponent(d.ig) + '/" target="_blank" rel="noopener">📷 @' + esc(d.ig) + '</a></div>' : '');
   }
   function pie() { return '<footer class="pie"><img src="/wiigo-logo-negro.png" alt="WiiGo"><a class="dir-mapa" href="' + MAPA + '" target="_blank" rel="noopener"><b>Estación Arístides Villanueva 256</b>, Mendoza · <u>Cómo llegar</u></a><span>Lunes a sábado de 9 a 13 y de 17 a 21</span><span>Retiro en la estación, listo en menos de 15 minutos · Envío a domicilio: próximamente</span><span>Pagás al retirar o por transferencia · Precio especial en efectivo · Sumás puntos WiiGo Club</span>' + redesPie() +
       // Gonzalo (16/11): que no se vea la sociedad. La ley de comercio electrónico pide que estén razón social,
@@ -653,7 +739,7 @@
     }).join('');
     // Los accesos que antes estaban en el inicio (Gonzalo, 10/12: «que no figuren en la pantalla, que sea
     // una pantalla limpia»): ahora arriba de todo en este menú, que se abre tocando la «W».
-    var accesos = [['objetivos', '🎯', 'Objetivos'], ['mundo', '🌍', 'Del mundo'], ['combos', '🎁', 'Combos'], ['pros', '👩‍💻', 'Profesionales']]
+    var accesos = [['objetivos', '🎯', 'Objetivos'], ['mundo', '🌍', 'Del mundo'], ['combos', '🎁', 'Combos'], ['nutris', '🥗', 'Nutricionistas']].concat(DEPOR.length ? [['deportistas', '🏃', 'Deportistas']] : [])
       .concat(OFERTAS.length ? [['ofertas', '🏷️', 'Ofertas']] : []).concat([['favoritos', '♥', 'Favoritos']]);
     return '<div class="fondo" data-a="cerrar-menu"></div><aside class="cajon" role="dialog" aria-modal="true" aria-label="Menú"><div class="cajon-cab"><span><b>WiiGo</b><small>Menú</small></span><button class="redondo" data-a="cerrar-menu" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div>' +
       '<div class="cajon-accesos">' + accesos.map(function (a) { return '<button data-a="menu-ir" data-x="' + a[0] + '"><span>' + a[1] + '</span>' + a[2] + '</button>'; }).join('') + '</div>' +
@@ -1367,7 +1453,7 @@
   }
   function cuerpoActual() {
     // La búsqueda va primero (11/12): desde Profesionales o un pedido también se ven los resultados.
-    return (S.vista === 'lista' || S.q.length >= 2) ? lista() : S.vista === 'checkout' && S.usuario && carrito.length ? checkout() : S.vista === 'seguir' ? seguimiento() : S.vista === 'pros' ? profesionales() : S.vista === 'combos' ? vistaCombos() : inicio();
+    return (S.vista === 'lista' || S.q.length >= 2) ? lista() : S.vista === 'checkout' && S.usuario && carrito.length ? checkout() : S.vista === 'seguir' ? seguimiento() : S.vista === 'nutris' ? nutris() : S.vista === 'nutri' ? perfilNutri() : S.vista === 'deportistas' ? deportistas() : S.vista === 'depo' ? fichaDepo() : S.vista === 'combos' ? vistaCombos() : inicio();
   }
   // Mientras se escribe en el buscador se cambia solo lo de abajo: el encabezado (con el buscador y el
   // teclado) queda quieto (27/11: «cada vez que borro una letra es como que se vuelve a cargar la tienda»).
@@ -1676,7 +1762,23 @@
     objetivos: function () { ver({ objetivos: true, titulo: 'Por objetivo' }); },
     obj: function (d) { var f = S.f; f.obj = d.o; f.titulo = d.o; S.limite = 20; pintar(false); },
     'obj-directo': function (d) { ver({ objetivos: true, obj: d.o, titulo: d.o }); },
-    pros: function () { S.vista = 'pros'; S.f = null; S.q = ''; pintar(true); },
+    // Nutricionistas y deportistas (15/12). «pros» queda por si alguien tiene un link viejo.
+    pros: function () { A.nutris(); },
+    nutris: function () { S.vista = 'nutris'; S.f = null; S.q = ''; S.menu = false; pintar(true); },
+    deportistas: function () { S.vista = 'deportistas'; S.f = null; S.q = ''; S.menu = false; pintar(true); },
+    'ver-nutri': function (d) { S.vista = 'nutri'; S.proId = d.id; S.proModo = null; S.proFormTodo = false; S.proBioTodo = false; S.f = null; S.q = ''; pintar(true); },
+    'ver-depo': function (d) { S.vista = 'depo'; S.depId = d.id; S.depCarTodo = false; S.f = null; S.q = ''; pintar(true); },
+    'pro-modo': function (d) { S.proModo = d.x; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    'pro-bio': function () { S.proBioTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    'pro-form': function () { S.proFormTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    'dep-car': function () { S.depCarTodo = true; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    'dep-filtro': function (d) { S.depFiltro = d.x || null; var y = window.scrollY; pintar(false); window.scrollTo(0, y); },
+    'dep-todo': function () {
+      var d = DEP_ID[S.depId]; if (!d) return; var n = 0;
+      (d.prod || []).forEach(function (x) { var p = POR_ID[x.id]; if (p && p.s > 0 && !(p.v && p.v.length) && !cuantosDe(p)) { sumar(p.id, null, 1); n++; } });
+      aviso(n ? 'Sumamos ' + n + (n === 1 ? ' producto' : ' productos') + ' a tu pedido' : 'Ya tenés todo en tu pedido');
+      var y = window.scrollY; pintar(false); window.scrollTo(0, y);
+    },
     cuenta: function () { S.cuenta = true; S.pedido = false; S.ficha = null; S.menu = false; if (!S.usuario && S.paso !== 'codigo') { S.paso = 'dni'; } pintarCapas(); var i = document.getElementById('c-dni'); if (i) i.focus(); },
     'cerrar-cuenta': function () { S.cuenta = false; S.opinar = null; pintarCapas(); },
     'c-volver': function () { S.paso = 'dni'; S.datos = {}; pintarCapas(); },
@@ -1945,8 +2047,17 @@
   try { var codigoUrl = new URLSearchParams(location.search).get('pedido'); if (codigoUrl && /^WG-[A-Z0-9]{4}$/.test(codigoUrl)) { S.abrirCodigo = codigoUrl; S.vista = 'seguir'; } } catch (e) {}
   // El link que mandó un amigo (?p=<producto>): abre la ficha de ese producto.
   try { var prodUrl = new URLSearchParams(location.search).get('p'); if (prodUrl && POR_ID[prodUrl]) S.ficha = prodUrl; } catch (e) {}
+  // Links directos para Instagram (15/12): ?nutris, ?nutri=<id>, ?deportistas, ?deportista=<id>.
+  var desdeLink = false;
+  try {
+    var qs = new URLSearchParams(location.search);
+    if (qs.get('nutri') && PRO_ID[qs.get('nutri')]) { S.vista = 'nutri'; S.proId = qs.get('nutri'); desdeLink = true; }
+    else if (qs.get('deportista') && DEP_ID[qs.get('deportista')]) { S.vista = 'depo'; S.depId = qs.get('deportista'); desdeLink = true; }
+    else if (qs.has('nutris')) { S.vista = 'nutris'; desdeLink = true; }
+    else if (qs.has('deportistas')) { S.vista = 'deportistas'; desdeLink = true; }
+  } catch (e) {}
   pintar(false);
-  cartelBienvenida(!!(S.abrirCodigo || S.ficha));
+  cartelBienvenida(!!(S.abrirCodigo || S.ficha || desdeLink));
   // ¿Ya entró antes en este celu? La cookie la lee el servidor.
   api().then(function (r) { if (r && r.usuario) { S.usuario = r.usuario; pintar(false); cargarPedidos(); } else if (S.abrirCodigo) { A.cuenta(); aviso('Entrá con tu DNI para ver tu pedido'); } });
   // Mientras mira su pedido en curso, se actualiza solo cada 30 segundos (no menos: cada pregunta cuenta para el plan de Vercel).

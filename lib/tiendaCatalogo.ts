@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { COLUMNAS_PRODUCTO_PUBLICO, COLUMNAS_VARIANTE_PUBLICA, COLUMNAS_PROFESIONAL_PUBLICO, traerMarcasPublicas } from "@/lib/supabase";
+import { COLUMNAS_PRODUCTO_PUBLICO, COLUMNAS_VARIANTE_PUBLICA, COLUMNAS_PROFESIONAL_PUBLICO, traerMarcasPublicas, type ProfesionalPublico } from "@/lib/supabase";
+import { traerDeportistas, esPorKm, marcador, usuarioInstagram, diasParaCarrera } from "@/lib/deportistas";
 import { traerCombos } from "@/lib/combosServidor";
 import { fetchContenidoAsesor } from "@/lib/contenidoAsesor";
 import { cargarMarcasFabrica } from "@/lib/marcaFabrica";
@@ -220,15 +221,84 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
     const n = objetivoNombre.get(r.id_objetivo);
     if (n) objetivosDe.set(r.id_profesional, [...(objetivosDe.get(r.id_profesional) ?? []), n]);
   }
-  const profesionales = ((profesionalesRes.data ?? []) as unknown as {
-    id_profesional: string; nombre: string; apellido: string | null; titulo: string | null; especialidad: string | null; foto: string | null;
-  }[]).map((pr) => ({
-    n: `${pr.nombre}${pr.apellido ? ` ${pr.apellido}` : ""}`,
-    t: pr.titulo ?? "",
-    es: pr.especialidad ?? "",
-    foto: pr.foto || null,
-    ob: objetivosDe.get(pr.id_profesional)?.[0] ?? null,
-  }));
+  // Nutricionistas y deportistas en la web (Gonzalo, 15/12: «que se puedan sacar los turnos y su info»,
+  // cada uno en su sección aparte). Solo lo público, lo mismo que muestra la pantalla asesora.
+  const filasPro = (profesionalesRes.data ?? []) as unknown as (ProfesionalPublico & { id_consultorio?: string | null })[];
+  const idsPro = filasPro.map((p) => p.id_profesional);
+  // Sin profesionales publicadas, un id que no existe: las consultas vuelven vacías.
+  const idsConsulta = idsPro.length ? idsPro : ["00000000-0000-0000-0000-000000000000"];
+  const [formRes, galRes, redesRes, consRes, deportistasLista] = await Promise.all([
+    supabase.from("formacion_profesional").select("id_profesional, titulo, institucion, anio, orden").in("id_profesional", idsConsulta).eq("publico", true).order("orden"),
+    supabase.from("galeria_profesional").select("id_profesional, url, titulo, orden").in("id_profesional", idsConsulta).eq("publico", true).order("orden"),
+    supabase.from("profesionales").select("id_profesional, redes, id_consultorio").in("id_profesional", idsConsulta),
+    supabase.from("consultorios").select("id_consultorio, link_reserva, link_reserva_online").eq("estado", "ACTIVO"),
+    traerDeportistas(supabase, { soloPublicados: true }).catch(() => null),
+  ]);
+  const agrupar = <T extends { id_profesional: string }>(filas: T[] | null | undefined) => {
+    const m = new Map<string, T[]>();
+    for (const f of filas ?? []) m.set(f.id_profesional, [...(m.get(f.id_profesional) ?? []), f]);
+    return m;
+  };
+  const formDe = agrupar((formRes?.data ?? []) as { id_profesional: string; titulo: string; institucion: string | null; anio: number | null }[]);
+  const galDe = agrupar((galRes?.data ?? []) as { id_profesional: string; url: string; titulo: string | null }[]);
+  const extraDe = new Map(((redesRes?.data ?? []) as { id_profesional: string; redes: Record<string, string> | null; id_consultorio: string | null }[]).map((r) => [r.id_profesional, r]));
+  const consultorio = new Map(((consRes?.data ?? []) as { id_consultorio: string; link_reserva: string | null; link_reserva_online: string | null }[]).map((c) => [c.id_consultorio, c]));
+  const deportistasPub = deportistasLista ?? [];
+  const nombreDe = (x: { nombre: string; apellido: string | null }) => `${x.nombre}${x.apellido ? ` ${x.apellido}` : ""}`;
+  const profesionales = filasPro.map((pr) => {
+    const extra = extraDe.get(pr.id_profesional);
+    // Si comparte agenda (consultorio), el link de turnos sale de ahí, igual que en el asesor.
+    const cons = extra?.id_consultorio ? consultorio.get(extra.id_consultorio) : undefined;
+    const linkP = texto(cons?.link_reserva) ?? texto(pr.link_reserva);
+    const linkO = texto(cons?.link_reserva_online) ?? texto(pr.link_reserva_online);
+    const tipo = pr.tipo_atencion ?? "";
+    const redes = extra?.redes && typeof extra.redes === "object" ? extra.redes : {};
+    return {
+      id: pr.id_profesional,
+      n: nombreDe(pr),
+      cat: pr.categoria ?? "Nutricionista",
+      t: pr.titulo ?? "",
+      es: pr.especialidad ?? "",
+      foto: pr.foto || null,
+      mat: pr.matricula ?? null,
+      ciu: pr.ciudad ?? null,
+      bio: texto(pr.bio),
+      bioc: texto(pr.biografia_completa),
+      ob: objetivosDe.get(pr.id_profesional) ?? [],
+      // Presencial / online: manda lo que dice su atención (Gonzalo, 15/12: Florencia «solo online»,
+      // aunque tenga cargado el link presencial). Sin atención cargada, lo que tenga link o precio.
+      pres: (tipo ? /presencial|ambas/i.test(tipo) : !!linkP || pr.precio_presencial != null) ? { link: linkP, precio: num(pr.precio_presencial) } : null,
+      onl: (tipo ? /virtual|online|ambas/i.test(tipo) : !!linkO || pr.precio_online != null) ? { link: linkO, precio: num(pr.precio_online) } : null,
+      form: (formDe.get(pr.id_profesional) ?? []).map((f) => ({ t: f.titulo, i: f.institucion, a: f.anio })),
+      gal: (galDe.get(pr.id_profesional) ?? []).map((g) => g.url).slice(0, 8),
+      redes: Object.fromEntries(Object.entries(redes).filter(([, v]) => typeof v === "string" && /^https?:\/\//.test(v))),
+      dep: deportistasPub.filter((d) => d.id_profesional === pr.id_profesional).map((d) => d.id_deportista),
+    };
+  });
+  const enCatalogo = new Set(productos.map((p) => p.id as string));
+  const deportistas = deportistasPub.map((d) => {
+    const porKm = esPorKm(d.carreras);
+    const mk = marcador(d.carreras);
+    return {
+      id: d.id_deportista,
+      n: nombreDe(d),
+      dep: d.deporte,
+      fr: d.frase,
+      li: d.linea,
+      ch: [d.chip_1, d.chip_2, d.chip_3].filter(Boolean),
+      ig: usuarioInstagram(d.instagram),
+      team: d.team,
+      foto: d.foto,
+      foco: d.foto_foco,
+      pro: filasPro.some((p) => p.id_profesional === d.id_profesional) ? d.id_profesional : null,
+      km: porKm,
+      mk: { c: mk.carreras, u: mk.ultras, l: mk.masLarga, s: mk.sedes, d: mk.desde },
+      prox: d.proxima_nombre && diasParaCarrera(d.proxima_fecha) != null ? { n: d.proxima_nombre, l: d.proxima_lugar, f: d.proxima_fecha } : null,
+      car: d.carreras.map((c) => ({ n: c.nombre, l: c.lugar, a: c.anio, k: c.km, cat: c.categoria, foto: c.foto, foco: c.foto_foco })),
+      // Solo lo que se vende en la tienda.
+      prod: d.productos.filter((p) => enCatalogo.has(p.id_producto)).map((p) => ({ id: p.id_producto, g: p.grupo, t: p.nombre, w: p.cuando })),
+    };
+  });
 
   // Combos (lib/combos.ts): solo los que tienen todos sus productos a la venta en la tienda.
   const enTienda = new Set(productos.map((p) => p.id as string));
@@ -250,6 +320,7 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
     marcas,
     combos,
     profesionales,
+    deportistas,
     objetivos: contenido.objetivosGlobales.map((o) => o.nombre),
     filtros: contenido.filtrosGlobales.map((f) => f.nombre),
     // «Tarjeta» en Finalizar compra: para todos solo con las credenciales de producción
