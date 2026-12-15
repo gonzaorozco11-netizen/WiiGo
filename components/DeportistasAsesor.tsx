@@ -71,6 +71,14 @@ function Cara({ d, tam, borde }: { d: DeportistaPublico; tam: number; borde: str
 
 /** La mitad derecha de la tarjeta del inicio. */
 export function MediaTarjetaDeportistas({ deportistas, idioma, onAbrir }: { deportistas: DeportistaPublico[]; idioma: Idioma; onAbrir: () => void }) {
+  // Pensada para 100 deportistas (meta de Gonzalo, 15/12): siempre 3 caras como máximo
+  // (los 3 últimos en sumarse, así el nuevo se ve) y un circulito «+N» con el resto.
+  // Sin «Amateurs de Mendoza»: no hacía falta y no entraba.
+  // La lista viene por orden de carga: los últimos son los más nuevos.
+  const caras = deportistas.slice(-3).reverse();
+  const resto = deportistas.length - caras.length;
+  const muchos = caras.length + (resto > 0 ? 1 : 0) > 2;
+  const tam = muchos ? 42 : 50;
   return (
     <button onClick={onAbrir} className="relative rounded-[24px] px-4 py-4 text-left flex flex-col justify-center min-w-0" style={{ background: BOSQUE, color: CREMA }}>
       <span className="absolute -top-2 right-4 rounded-md px-2 py-0.5 text-[10.5px] font-extrabold tracking-wide text-white" style={{ background: NARANJA }}>
@@ -78,17 +86,26 @@ export function MediaTarjetaDeportistas({ deportistas, idioma, onAbrir }: { depo
       </span>
       <span className={`${titular.className} block font-extrabold text-[19px] xl:text-[22px] tracking-[-.01em] leading-tight mb-2.5`}>Deportistas WiiGo</span>
       <span className="flex items-center gap-3 min-w-0">
-        {/* Con 3 o más caras se achican y se pisan más: con 50 px el texto y el botón no entraban (15/12). */}
-        <span className={`flex shrink-0 ${deportistas.length > 2 ? "pl-4" : "pl-2.5"}`}>
-          {deportistas.slice(0, 4).map((d) => (
-            <span key={d.id_deportista} className={deportistas.length > 2 ? "-ml-4" : "-ml-2.5"}>
-              <Cara d={d} tam={deportistas.length > 2 ? 42 : 50} borde={BOSQUE} />
+        {/* Con 3 o más círculos se achican y se pisan más: con 50 px el botón no entraba (15/12). */}
+        <span className={`flex shrink-0 ${muchos ? "pl-4" : "pl-2.5"}`}>
+          {caras.map((d) => (
+            <span key={d.id_deportista} className={muchos ? "-ml-4" : "-ml-2.5"}>
+              <Cara d={d} tam={tam} borde={BOSQUE} />
             </span>
           ))}
+          {resto > 0 && (
+            <span className={muchos ? "-ml-4" : "-ml-2.5"}>
+              <span
+                className="rounded-full grid place-items-center font-extrabold text-[14px]"
+                style={{ width: tam, height: tam, background: "#3b4a33", color: CREMA, boxShadow: `0 0 0 3px ${BOSQUE}` }}
+              >
+                +{resto}
+              </span>
+            </span>
+          )}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-bold leading-tight">{tx(idioma, "Amateurs de Mendoza", "Mendoza amateurs", "Amadores de Mendoza")}</span>
-          <span className="inline-block whitespace-nowrap mt-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold text-white" style={{ background: NARANJA }}>
+          <span className="inline-block whitespace-nowrap rounded-full px-3 py-1 text-[13px] font-extrabold text-white" style={{ background: NARANJA }}>
             {deportistas.length === 1 ? tx(idioma, "Conocelo", "Meet them", "Conheça") : tx(idioma, "Conocelos", "Meet them", "Conheça")} →
           </span>
         </span>
