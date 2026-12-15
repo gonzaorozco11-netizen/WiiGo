@@ -136,6 +136,16 @@ export default function PedidoProveedorApp({
 
   // Por qué se pide (10/12): lo vendido en 30 días, o «nuevo» si todavía va con mínimo y máximo.
   const porVentas = (v: number | null) => (v === null ? "hasta el máximo" : v === 0 ? "sin ventas en 30 días" : `vendiste ${v} en 30 días`);
+  // Por qué está en el pedido (15/12), con color: lo que más importa primero.
+  const MOTIVO: Record<string, [string, string]> = {
+    SIN_STOCK: ["Sin stock", "bg-red-50 text-red-700"],
+    TOP: ["⭐ De los más vendidos", "bg-violet-50 text-violet-800"],
+    ROTACION: ["No llega a la próxima semana", "bg-amber-50 text-amber-800"],
+    PISO: ["Queda poco y se vende", "bg-amber-50 text-amber-800"],
+    MIN_MAX: ["Llegó al mínimo", "bg-neutral-100 text-neutral-600"],
+  };
+  const chipMotivo = (m: string | undefined) =>
+    m && MOTIVO[m] ? <span className={`text-[10.5px] font-bold rounded px-1.5 py-0.5 ${MOTIVO[m][1]}`}>{MOTIVO[m][0]}</span> : null;
 
   const filaGranel = (g: PedidoSugerido["granel"][number]) => {
     const id = g.idVarianteGranel;
@@ -158,7 +168,11 @@ export default function PedidoProveedorApp({
               </span>
             ))}
           <span className="flex flex-wrap gap-1 mt-1">
-            {g.bolsitas.some((b) => b.hay <= 0) && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-red-50 text-red-700">Sin stock</span>}
+            {(() => {
+              const orden = ["SIN_STOCK", "TOP", "ROTACION", "PISO", "MIN_MAX"];
+              const m = orden.find((x) => g.bolsitas.some((b) => b.motivo === x));
+              return chipMotivo(m);
+            })()}
             {/* Lo que hay a granel en el depósito (Gonzalo, 10/12: para no pedir lo que ya está guardado). */}
             <span className={`text-[10.5px] font-bold rounded px-1.5 py-0.5 ${g.enDepositoG > 0 ? "bg-sky-50 text-sky-800" : "bg-neutral-100 text-neutral-600"}`}>
               📦 Depósito: {g.enDepositoG > 0 ? kg(g.enDepositoG) : "nada"}
@@ -198,7 +212,7 @@ export default function PedidoProveedorApp({
             {e.enCamino > 0 && ` · vienen ${e.enCamino} en camino`}
           </span>
           <span className="flex flex-wrap gap-1 mt-1">
-            {e.hay <= 0 && <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-red-50 text-red-700">Sin stock</span>}
+            {chipMotivo(e.motivo)}
             {e.porCaja > 1 && (
               <span className="text-[10.5px] font-bold rounded px-1.5 py-0.5 bg-amber-50 text-amber-800">
                 Caja de {e.porCaja}: queda en {e.hay + valor}
@@ -238,8 +252,8 @@ export default function PedidoProveedorApp({
         )}
       </div>
       <p className="text-sm text-neutral-500 mt-0.5 mb-3">
-        Según lo vendido en los últimos 30 días (los nuevos, en los días que llevan): se pide lo que no alcanza para una semana, para cubrir dos.
-        Sacá lo que no quieras pedir o cambiá la cantidad.
+        Reposición semanal: se pide lo que no llega a la próxima semana (10 días) para cubrir 3, con más colchón en los 20 más vendidos.
+        Lo que se vendió en los últimos 60 días nunca queda en menos de 2. Sacá lo que no quieras o cambiá la cantidad.
       </p>
       {/* Pedido en blanco, elegido a mano (Gonzalo, 2/12). */}
       <Link
@@ -380,7 +394,7 @@ export default function PedidoProveedorApp({
       {/* Sin ventas en 30 días (Gonzalo, 10/12): aparte y SIN tildar; se tilda a mano si se quiere pedir igual. */}
       {(granelSin.length > 0 || envSin.length > 0) && (
         <section className="mb-5">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-neutral-500">Sin ventas en 30 días · ¿pedir igual?</h2>
+          <h2 className="text-xs font-bold uppercase tracking-wide text-neutral-500">Sin ventas en 60 días · ¿pedir igual?</h2>
           <p className="text-xs text-neutral-500 mt-0.5 mb-2">Llegaron al mínimo pero no se vendió ninguno. No van en el pedido salvo que los tildes.</p>
           <ul className="flex flex-col gap-2">
             {granelSin.map(filaGranel)}

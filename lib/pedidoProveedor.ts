@@ -178,6 +178,7 @@ export type BolsitaPedido = {
   delDeposito: number;
   /** Unidades vendidas en los últimos 30 días (null = producto nuevo, todavía con mínimo y máximo). */
   vendidos30: number | null;
+  motivo: MotivoPedido;
 };
 
 export type LineaGranel = {
@@ -221,6 +222,7 @@ export type LineaEnvasado = {
   vendidos30: number | null;
   /** No se vendió en 30 días: va aparte y sin tildar. */
   sinVentas: boolean;
+  motivo: MotivoPedido;
 };
 
 /*
@@ -228,39 +230,64 @@ export type LineaEnvasado = {
  * no se vende ninguno»):
  * - Se mira lo vendido en los últimos 30 días en el local.
  * - Si se vende: se pide cuando lo que queda no alcanza para una semana, y lo justo para cubrir
- *   2 semanas (vende 6 por semana y quedan 3 → pide 9).
+ *   2 semanas (vende 6 por semana y quedan 3 → pide 9). [15/12: pasó a 10 y 21 días, ver abajo.]
  * - Si no se vendió ninguno: va aparte, «Sin ventas en 30 días», SIN tildar (con lo del mínimo y máximo,
  *   por si lo quiere pedir igual).
  * - Producto nuevo (menos de 30 días a la venta): igual, por lo vendido en los días que lleva (mínimo 7).
  *   (10/12 iba con mínimo y máximo; 11/12 se cambió: los pedía sin haberse vendido.)
  */
+/*
+ * Reposición semanal (Gonzalo, 15/12: «que el mismo sistema me haga los pedidos, yo los autorizo… tanto
+ * de productos sin stock como los que tienen rotación… que reponga 1 vez por semana»):
+ * - Como se repone una vez por semana, se pide lo que no alcanza para 10 días (la semana + lo que tarda
+ *   en llegar) y se compra para 21.
+ * - Los 20 más vendidos llevan 25 % más de colchón.
+ * - Lo que se vendió alguna vez en 60 días nunca queda en menos de 2 (piso de góndola): si baja, se pide.
+ * - Sin stock y vendido en 60 días: entra tildado. Sin ventas en 60 días: aparte, sin tildar (como antes).
+ */
 export const DIAS_VENTAS = 30;
-export const DIAS_A_CUBRIR = 14;
-const DIAS_AVISO = 7;
+export const DIAS_A_CUBRIR = 21;
+const DIAS_AVISO = 10;
+const DIAS_ALGUNA_VENTA = 60;
+const PISO_GONDOLA = 2;
+const TOP_MAS_VENDIDOS = 20;
+const COLCHON_TOP = 1.25;
 
-type Calculo = { faltan: number; vendidos30: number | null; sinVentas: boolean } | null;
+/** Por qué está en el pedido: se muestra en cada renglón. */
+export type MotivoPedido = "SIN_STOCK" | "TOP" | "ROTACION" | "PISO" | "MIN_MAX" | "SIN_VENTAS";
+
+type Calculo = { faltan: number; vendidos30: number | null; sinVentas: boolean; motivo: MotivoPedido } | null;
 /**
  * `dias`: los días que lleva a la venta, hasta 30 (mínimo 7). Un producto nuevo se mide igual, por lo que
  * vendió en los días que lleva (11/12, Gonzalo: el maní con chocolate, la garrapiñada y el pistacho se
  * embolsaron 4, por debajo del mínimo de 5, y los pedía sin haberse vendido). `dias` null = no se pudieron
  * leer las ventas: se pide como antes, con mínimo y máximo.
  */
-function cuantoFalta(p: { stock: number; minimo: number; maximo: number; enCamino: number; vendidos: number; dias: number | null }): Calculo {
+function cuantoFalta(p: { stock: number; minimo: number; maximo: number; enCamino: number; vendidos: number; vendidos60: number; dias: number | null; top: boolean }): Calculo {
   const porMinMax = () => (p.maximo > 0 && p.stock <= p.minimo ? Math.max(0, p.maximo - p.stock - p.enCamino) : 0);
+  const tiene = p.stock + p.enCamino;
   if (p.dias === null) {
     const f = porMinMax();
-    return f > 0 ? { faltan: f, vendidos30: null, sinVentas: false } : null;
+    return f > 0 ? { faltan: f, vendidos30: null, sinVentas: false, motivo: "MIN_MAX" } : null;
   }
   if (p.vendidos <= 0) {
+    // Se vendió en los últimos 60 días pero no en 30: que no quede en menos de 2.
+    if (p.vendidos60 > 0) {
+      const f = Math.max(0, PISO_GONDOLA - tiene);
+      return f > 0 ? { faltan: f, vendidos30: 0, sinVentas: false, motivo: p.stock <= 0 ? "SIN_STOCK" : "PISO" } : null;
+    }
     const f = porMinMax();
-    return f > 0 ? { faltan: f, vendidos30: 0, sinVentas: true } : null;
+    return f > 0 ? { faltan: f, vendidos30: 0, sinVentas: true, motivo: "SIN_VENTAS" } : null;
   }
   const porDia = p.vendidos / p.dias;
-  // Alcanza para una semana o más: todavía no.
-  if (p.stock + p.enCamino >= Math.max(1, porDia * DIAS_AVISO)) return null;
-  const cubrir = Math.max(1, Math.ceil(porDia * DIAS_A_CUBRIR));
-  const f = Math.max(0, cubrir - p.stock - p.enCamino);
-  return f > 0 ? { faltan: f, vendidos30: p.vendidos, sinVentas: false } : null;
+  const colchon = p.top ? COLCHON_TOP : 1;
+  const necesita = Math.max(PISO_GONDOLA, porDia * DIAS_AVISO * colchon);
+  // Alcanza hasta la próxima reposición (y un poco más): todavía no.
+  if (tiene >= necesita) return null;
+  const cubrir = Math.max(PISO_GONDOLA, Math.ceil(porDia * DIAS_A_CUBRIR * colchon));
+  const f = Math.max(0, cubrir - tiene);
+  const motivo: MotivoPedido = p.stock <= 0 ? "SIN_STOCK" : p.top ? "TOP" : tiene < PISO_GONDOLA && porDia * DIAS_AVISO < PISO_GONDOLA ? "PISO" : "ROTACION";
+  return f > 0 ? { faltan: f, vendidos30: p.vendidos, sinVentas: false, motivo } : null;
 }
 
 /**
@@ -328,7 +355,8 @@ export async function sugerirPedidoProveedor(
   const ids = vars.map((v) => v.id_variante);
 
   const idsGranel = [...new Set(prods.map((p) => p.id_granel).filter((x): x is string => Boolean(x)))];
-  const desdeVentas = new Date(Date.now() - DIAS_VENTAS * 86400000).toISOString();
+  const desdeVentas = new Date(Date.now() - DIAS_ALGUNA_VENTA * 86400000).toISOString();
+  const desde30 = new Date(Date.now() - DIAS_VENTAS * 86400000).toISOString();
   const [stockRes, ordenesRes, costosRes, noTenia, ventasRes] = await Promise.all([
     supabase.from("stock").select("id_variante, cantidad").eq("id_local", idLocal).in("id_variante", ids).range(0, 9999),
     supabase.from("ordenes_compra_proveedor").select("id_orden").eq("id_proveedor", idProveedor).eq("id_local", idLocal).in("estado", ESTADOS_ABIERTOS),
@@ -348,10 +376,23 @@ export async function sugerirPedidoProveedor(
   // Si no se pudieron leer las ventas, se pide como antes (mínimo y máximo) en vez de no pedir nada.
   const ventasOk = !ventasRes.error;
   const vendidos = new Map<string, number>();
+  const vendidos60 = new Map<string, number>();
   for (const d of ventasRes.data ?? []) {
     const id = d.id_variante as string | null;
-    if (id) vendidos.set(id, (vendidos.get(id) ?? 0) + Number(d.cantidad ?? 0));
+    if (!id) continue;
+    vendidos60.set(id, (vendidos60.get(id) ?? 0) + Number(d.cantidad ?? 0));
+    const fecha = (d.ventas as unknown as { fecha: string } | null)?.fecha ?? "";
+    if (fecha >= desde30) vendidos.set(id, (vendidos.get(id) ?? 0) + Number(d.cantidad ?? 0));
   }
+  // Los 20 más vendidos del proveedor en 30 días: llevan más colchón.
+  const top = new Set(
+    vars
+      .map((v) => [v.id_variante, vendidos.get(v.id_variante) ?? 0] as const)
+      .filter(([, n]) => n > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, TOP_MAS_VENDIDOS)
+      .map(([id]) => id)
+  );
   // Días a la venta, entre 7 y 30 (sin fecha de alta, 30).
   const diasALaVenta = (p: Prod): number | null => {
     if (!ventasOk) return null;
@@ -440,7 +481,14 @@ export async function sugerirPedidoProveedor(
       const minimo = Number(v.stock_minimo ?? 0);
       const maximo = Number(v.stock_objetivo ?? 0);
       const stock = hay.get(v.id_variante) ?? 0;
-      const calc = cuantoFalta({ stock, minimo, maximo, enCamino: enCamino.get(v.id_variante) ?? 0, vendidos: vendidos.get(v.id_variante) ?? 0, dias: diasALaVenta(p) });
+      const calc = cuantoFalta({
+        stock, minimo, maximo,
+        enCamino: enCamino.get(v.id_variante) ?? 0,
+        vendidos: vendidos.get(v.id_variante) ?? 0,
+        vendidos60: vendidos60.get(v.id_variante) ?? 0,
+        dias: diasALaVenta(p),
+        top: top.has(v.id_variante),
+      });
       if (!calc) continue;
       const prov = datosProveedor(p.id_granel);
 
@@ -469,7 +517,7 @@ export async function sugerirPedidoProveedor(
           };
           mapa.set(p.id_granel, linea);
         }
-        linea.bolsitas.push({ idVariante: v.id_variante, nombre: nombreDe(p, v), gramos: Number(p.peso_neto_g), hay: stock, minimo, maximo, faltan, delDeposito: 0, vendidos30: calc.vendidos30 });
+        linea.bolsitas.push({ idVariante: v.id_variante, nombre: nombreDe(p, v), gramos: Number(p.peso_neto_g), hay: stock, minimo, maximo, faltan, delDeposito: 0, vendidos30: calc.vendidos30, motivo: calc.motivo });
         continue;
       }
 
@@ -477,6 +525,7 @@ export async function sugerirPedidoProveedor(
       const llegando = enCamino.get(v.id_variante) ?? 0;
       const faltan = calc.faltan;
       envasados.push({
+        motivo: calc.motivo,
         vendidos30: calc.vendidos30,
         sinVentas: calc.sinVentas,
         idVariante: v.id_variante,
