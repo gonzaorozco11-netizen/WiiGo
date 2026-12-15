@@ -49,6 +49,10 @@ export type NutriEnFicha = { id_profesional: string; nombre: string; foto: strin
 
 /** El circulito con su cara: la foto agrandada y centrada en el punto de foco (su cara), no la foto entera achicada. */
 function Cara({ d, tam, borde }: { d: DeportistaPublico; tam: number; borde: string }) {
+  // Con la foto al 300 %, «28 %» en CSS no centra el punto 28 % de la foto: hay que convertirlo.
+  // Si la cara está a un costado (Celeste, 15/12), sin esto el círculo mostraba el casco.
+  const [fx = "50%", fy = "30%"] = (d.foto_foco ?? "50% 30%").split(" ");
+  const x = Math.min(100, Math.max(0, ((parseFloat(fx) / 100) * 3 - 0.5) / 2 * 100));
   return (
     <span
       className="rounded-full overflow-hidden shrink-0 grid place-items-center text-white font-extrabold"
@@ -57,7 +61,7 @@ function Cara({ d, tam, borde }: { d: DeportistaPublico; tam: number; borde: str
         height: tam,
         backgroundColor: "#3b4a33",
         boxShadow: `0 0 0 3px ${borde}`,
-        ...(d.foto ? { backgroundImage: `url(${d.foto})`, backgroundSize: "300% auto", backgroundPosition: d.foto_foco ?? "50% 30%" } : {}),
+        ...(d.foto ? { backgroundImage: `url(${d.foto})`, backgroundSize: "300% auto", backgroundPosition: `${x}% ${fy}` } : {}),
       }}
     >
       {!d.foto && `${d.nombre.charAt(0)}${(d.apellido ?? "").charAt(0)}`.toUpperCase()}
@@ -74,16 +78,17 @@ export function MediaTarjetaDeportistas({ deportistas, idioma, onAbrir }: { depo
       </span>
       <span className={`${titular.className} block font-extrabold text-[19px] xl:text-[22px] tracking-[-.01em] leading-tight mb-2.5`}>Deportistas WiiGo</span>
       <span className="flex items-center gap-3 min-w-0">
-        <span className="flex shrink-0 pl-2.5">
+        {/* Con 3 o más caras se achican y se pisan más: con 50 px el texto y el botón no entraban (15/12). */}
+        <span className={`flex shrink-0 ${deportistas.length > 2 ? "pl-4" : "pl-2.5"}`}>
           {deportistas.slice(0, 4).map((d) => (
-            <span key={d.id_deportista} className="-ml-2.5">
-              <Cara d={d} tam={50} borde={BOSQUE} />
+            <span key={d.id_deportista} className={deportistas.length > 2 ? "-ml-4" : "-ml-2.5"}>
+              <Cara d={d} tam={deportistas.length > 2 ? 42 : 50} borde={BOSQUE} />
             </span>
           ))}
         </span>
-        <span className="min-w-0">
+        <span className="min-w-0 flex-1">
           <span className="block text-[14px] font-bold leading-tight">{tx(idioma, "Amateurs de Mendoza", "Mendoza amateurs", "Amadores de Mendoza")}</span>
-          <span className="inline-block mt-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold text-white" style={{ background: NARANJA }}>
+          <span className="inline-block whitespace-nowrap mt-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold text-white" style={{ background: NARANJA }}>
             {deportistas.length === 1 ? tx(idioma, "Conocelo", "Meet them", "Conheça") : tx(idioma, "Conocelos", "Meet them", "Conheça")} →
           </span>
         </span>
