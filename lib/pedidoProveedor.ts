@@ -470,6 +470,12 @@ export async function sugerirPedidoProveedor(
   }
   todos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
+  // Lo que es de una marca que trabaja directo con WiiGo (Doña Juana, 15/12) no se le pide a Alifrut:
+  // lo trae la marca. Se compara la marca de la lista de Alifrut con las marcas cargadas.
+  const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const { data: marcasData } = await supabase.from("marcas").select("nombre").eq("estado", "ACTIVA");
+  const marcasPropias = new Set((marcasData ?? []).map((m) => norm(String(m.nombre ?? ""))).filter((x) => x.length > 2));
+
   const granel = new Map<string, LineaGranel>();
   // Bolsitas sin ventas: su granel va aparte (y sin tildar) solo si ninguna bolsita de ese granel se vende.
   const granelSinVentas = new Map<string, LineaGranel>();
@@ -491,6 +497,7 @@ export async function sugerirPedidoProveedor(
       });
       if (!calc) continue;
       const prov = datosProveedor(p.id_granel);
+      if (prov.marca && marcasPropias.has(norm(prov.marca))) continue;
 
       const esBolsita = Boolean(p.id_envase) && Boolean(p.id_granel) && Number(p.peso_neto_g ?? 0) > 0;
       const idVarGranel = p.id_granel ? varianteGranel.get(p.id_granel) : undefined;
