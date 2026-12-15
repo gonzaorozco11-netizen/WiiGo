@@ -52,9 +52,13 @@ export default function PedidoProveedorApp({
 
   // Lo que no se vendió en 30 días va aparte y sin tildar (lib/pedidoProveedor.ts, Gonzalo 10/12).
   const granelTodo = useMemo(() => sugerido.granel.filter((g) => g.pedirG > 0), [sugerido]);
-  const aPedir = useMemo(() => granelTodo.filter((g) => !g.sinVentas), [granelTodo]);
+  // Orden por urgencia (Gonzalo, 15/12): sin stock arriba, después los más vendidos, lo que no llega y lo que queda poco.
+  const PRIORIDAD = ["SIN_STOCK", "TOP", "ROTACION", "PISO", "MIN_MAX", "SIN_VENTAS"];
+  const prio = (m: string | undefined) => { const i = PRIORIDAD.indexOf(m ?? ""); return i < 0 ? PRIORIDAD.length : i; };
+  const prioGranel = (g: PedidoSugerido["granel"][number]) => Math.min(...g.bolsitas.map((b) => prio(b.motivo)));
+  const aPedir = useMemo(() => granelTodo.filter((g) => !g.sinVentas).sort((a, b) => prioGranel(a) - prioGranel(b)), [granelTodo]);
   const granelSin = useMemo(() => granelTodo.filter((g) => g.sinVentas), [granelTodo]);
-  const envNormales = useMemo(() => sugerido.envasados.filter((e) => !e.sinVentas), [sugerido]);
+  const envNormales = useMemo(() => sugerido.envasados.filter((e) => !e.sinVentas).sort((a, b) => prio(a.motivo) - prio(b.motivo)), [sugerido]);
   const envSin = useMemo(() => sugerido.envasados.filter((e) => e.sinVentas), [sugerido]);
   const aFraccionar = useMemo(
     () => sugerido.granel.filter((g) => !g.sinVentas).flatMap((g) => g.bolsitas.filter((b) => b.delDeposito > 0).map((b) => ({ ...b, deposito: g.enDepositoG }))),
