@@ -224,7 +224,8 @@ function dibujar(canvas: HTMLCanvasElement, d: DeportistaCompleto, f: Fuentes, f
   ctx.fillStyle = CREMA;
   ctx.textBaseline = "middle";
   const partes: [string, string][] = [
-    [`Conocelo y mirá sus ${esPorKm(d.carreras) ? "carreras" : "competencias"} en `, "400"],
+    // Sin «Conocelo/Conocela»: sirve igual para deportistas mujeres y varones (Celeste, 15/12).
+    [`Mirá sus ${esPorKm(d.carreras) ? "carreras" : "competencias"} en `, "400"],
     ["wiigo.com.ar", "700"],
     [" — Deportistas", "400"],
   ];
