@@ -20,7 +20,7 @@ function palabras(idioma: Idioma, porKm: boolean) {
     ? {
         una: tx(idioma, "carrera", "race", "prova"),
         varias: tx(idioma, "carreras", "races", "provas"),
-        sus: tx(idioma, "Sus carreras", "His races", "Suas provas"),
+        sus: tx(idioma, "Sus carreras", "Races", "Suas provas"),
         proxima: tx(idioma, "Próxima carrera", "Next race", "Próxima prova"),
         enCarrera: tx(idioma, "En carrera", "During races", "Na prova"),
         antes: tx(idioma, "Antes de la carrera", "Before racing", "Antes da prova"),
@@ -28,7 +28,7 @@ function palabras(idioma: Idioma, porKm: boolean) {
     : {
         una: tx(idioma, "competencia", "competition", "competição"),
         varias: tx(idioma, "competencias", "competitions", "competições"),
-        sus: tx(idioma, "Sus competencias", "His competitions", "Suas competições"),
+        sus: tx(idioma, "Sus competencias", "Competitions", "Suas competições"),
         proxima: tx(idioma, "Próxima competencia", "Next competition", "Próxima competição"),
         enCarrera: tx(idioma, "En competencia", "When competing", "Na competição"),
         antes: tx(idioma, "Día a día", "Day to day", "Dia a dia"),
@@ -84,7 +84,7 @@ export function MediaTarjetaDeportistas({ deportistas, idioma, onAbrir }: { depo
         <span className="min-w-0">
           <span className="block text-[14px] font-bold leading-tight">{tx(idioma, "Amateurs de Mendoza", "Mendoza amateurs", "Amadores de Mendoza")}</span>
           <span className="inline-block mt-1.5 rounded-full px-2.5 py-0.5 text-[12.5px] font-extrabold text-white" style={{ background: NARANJA }}>
-            {deportistas.length === 1 ? tx(idioma, "Conocelo", "Meet him", "Conheça") : tx(idioma, "Conocelos", "Meet them", "Conheça")} →
+            {deportistas.length === 1 ? tx(idioma, "Conocelo", "Meet them", "Conheça") : tx(idioma, "Conocelos", "Meet them", "Conheça")} →
           </span>
         </span>
       </span>
