@@ -263,9 +263,34 @@ function cuantoFalta(p: { stock: number; minimo: number; maximo: number; enCamin
   return f > 0 ? { faltan: f, vendidos30: p.vendidos, sinVentas: false } : null;
 }
 
+/**
+ * Cualquier producto del proveedor, para el buscador de la pantalla (Gonzalo, 15/12: «que haya un
+ * buscador ahí mismo para ver cuántas me quedan», y poder sumar lo que la cuenta no pidió).
+ * Las bolsitas se piden por su granel (en kilos); lo envasado, por unidad o caja.
+ */
+export type ProductoBuscable = {
+  idVariante: string;
+  nombre: string;
+  marca: string | null;
+  hay: number;
+  minimo: number;
+  maximo: number;
+  enCamino: number;
+  vendidos30: number | null;
+  /** Lo que va en la orden: la variante del granel (bolsitas) o la misma variante (envasado). */
+  idPedir: string;
+  esGranel: boolean;
+  /** Para el granel: nombre del granel en el proveedor, kilos por bolsa y lo que hay en el depósito. */
+  nombrePedir: string;
+  kgBulto: number;
+  enDepositoG: number;
+  porCaja: number;
+};
+
 export type PedidoSugerido = {
   granel: LineaGranel[];
   envasados: LineaEnvasado[];
+  todos?: ProductoBuscable[];
 };
 
 type Prod = { id_producto: string; nombre: string; estado: string; id_granel: string | null; id_envase: string | null; peso_neto_g: number | null; fecha_alta: string | null };
@@ -375,6 +400,35 @@ export async function sugerirPedidoProveedor(
     if (v) varianteGranel.set(p.id_granel, v.id_variante);
   }
 
+  // El buscador: todo lo que se vende de este proveedor, con lo que queda.
+  const todos: ProductoBuscable[] = [];
+  for (const p of prods) {
+    if (p.estado !== "ACTIVO") continue;
+    const prov = datosProveedor(p.id_granel);
+    const esBolsita = Boolean(p.id_envase) && Boolean(p.id_granel) && Number(p.peso_neto_g ?? 0) > 0;
+    const idVarGranel = p.id_granel ? varianteGranel.get(p.id_granel) : undefined;
+    const granelOk = esBolsita && Boolean(idVarGranel);
+    for (const v of variantesDe.get(p.id_producto) ?? []) {
+      todos.push({
+        idVariante: v.id_variante,
+        nombre: nombreDe(p, v),
+        marca: prov.marca,
+        hay: hay.get(v.id_variante) ?? 0,
+        minimo: Number(v.stock_minimo ?? 0),
+        maximo: Number(v.stock_objetivo ?? 0),
+        enCamino: enCamino.get(v.id_variante) ?? 0,
+        vendidos30: ventasOk ? vendidos.get(v.id_variante) ?? 0 : null,
+        idPedir: granelOk ? (idVarGranel as string) : v.id_variante,
+        esGranel: granelOk,
+        nombrePedir: prov.nombre ?? p.nombre,
+        kgBulto: granelOk && prov.costo?.unidad === "BULTO" ? Math.max(1, Number(prov.costo?.kg_bulto ?? 1)) : 1,
+        enDepositoG: granelOk ? Math.max(0, hay.get(idVarGranel as string) ?? 0) : 0,
+        porCaja: !granelOk && prov.costo?.unidad === "CAJA" ? Math.max(1, Math.round(Number(prov.costo?.kg_bulto ?? 1))) : 1,
+      });
+    }
+  }
+  todos.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
   const granel = new Map<string, LineaGranel>();
   // Bolsitas sin ventas: su granel va aparte (y sin tildar) solo si ninguna bolsita de ese granel se vende.
   const granelSinVentas = new Map<string, LineaGranel>();
@@ -470,5 +524,6 @@ export async function sugerirPedidoProveedor(
   return {
     granel: [...granel.values()].sort(porRubro),
     envasados: envasados.sort(porRubro),
+    todos,
   };
 }

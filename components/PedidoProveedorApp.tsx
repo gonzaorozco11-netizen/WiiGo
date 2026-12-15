@@ -76,17 +76,41 @@ export default function PedidoProveedorApp({
     });
   const cambiar = (id: string, delta: number, minimo: number) => setCant((prev) => ({ ...prev, [id]: Math.max(minimo, (prev[id] ?? 0) + delta) }));
 
+  // Buscador (Gonzalo, 15/12): ver cuántas quedan de cualquier producto y sumarlo aunque la cuenta no lo pida.
+  const [q, setQ] = useState("");
+  type Extra = { nombre: string; esGranel: boolean; paso: number; porCaja: number };
+  const [extras, setExtras] = useState<Record<string, Extra>>({});
+  const enLista = useMemo(() => new Set([...granelTodo.map((g) => g.idVarianteGranel), ...sugerido.envasados.map((e) => e.idVariante)]), [granelTodo, sugerido]);
+  const normal = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const resultados = useMemo(() => {
+    const palabras = normal(q.trim()).split(/\s+/).filter(Boolean);
+    if (!palabras.length || q.trim().length < 2) return [];
+    return (sugerido.todos ?? []).filter((p) => { const t = normal(`${p.nombre} ${p.marca ?? ""} ${p.nombrePedir}`); return palabras.every((w) => t.includes(w)); }).slice(0, 15);
+  }, [q, sugerido]);
+  const sumarExtra = (p: NonNullable<PedidoSugerido["todos"]>[number]) => {
+    if (enLista.has(p.idPedir)) {
+      setFuera((prev) => { const s = new Set(prev); s.delete(p.idPedir); return s; });
+      return;
+    }
+    const paso = p.esGranel ? p.kgBulto * 1000 : p.porCaja;
+    setExtras((prev) => ({ ...prev, [p.idPedir]: { nombre: p.esGranel ? p.nombrePedir : p.nombre, esGranel: p.esGranel, paso, porCaja: p.porCaja } }));
+    setCant((prev) => ({ ...prev, [p.idPedir]: prev[p.idPedir] && prev[p.idPedir] > 0 ? prev[p.idPedir] : paso }));
+  };
+  const quitarExtra = (id: string) => setExtras((prev) => { const n = { ...prev }; delete n[id]; return n; });
+  const idsExtras = Object.keys(extras);
+
   const granelIncluido = granelTodo.filter((g) => !fuera.has(g.idVarianteGranel));
   const envIncluido = sugerido.envasados.filter((e) => !fuera.has(e.idVariante));
-  const totalKg = granelIncluido.reduce((a, g) => a + (cant[g.idVarianteGranel] ?? 0), 0);
-  const totalUnidades = envIncluido.reduce((a, e) => a + (cant[e.idVariante] ?? 0), 0);
-  const productos = granelIncluido.length + envIncluido.length;
+  const totalKg = granelIncluido.reduce((a, g) => a + (cant[g.idVarianteGranel] ?? 0), 0) + idsExtras.filter((id) => extras[id].esGranel).reduce((a, id) => a + (cant[id] ?? 0), 0);
+  const totalUnidades = envIncluido.reduce((a, e) => a + (cant[e.idVariante] ?? 0), 0) + idsExtras.filter((id) => !extras[id].esGranel).reduce((a, id) => a + (cant[id] ?? 0), 0);
+  const productos = granelIncluido.length + envIncluido.length + idsExtras.length;
 
   function mandar() {
     setError(null);
     const lineas = [
       ...granelIncluido.map((g) => ({ idVariante: g.idVarianteGranel, cantidad: cant[g.idVarianteGranel] ?? 0 })),
       ...envIncluido.map((e) => ({ idVariante: e.idVariante, cantidad: cant[e.idVariante] ?? 0 })),
+      ...idsExtras.map((id) => ({ idVariante: id, cantidad: cant[id] ?? 0 })),
     ];
     startEnvio(async () => {
       const r = await armarPedidoProveedor(proveedor.id, idLocal, lineas);
@@ -229,6 +253,59 @@ export default function PedidoProveedorApp({
         <span className="font-semibold shrink-0">→</span>
       </Link>
 
+      <section className="mb-5" aria-label="Buscar un producto">
+        <label className="flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-3 py-2.5 focus-within:border-accent">
+          <span aria-hidden="true">🔎</span>
+          <span className="sr-only">Buscar un producto</span>
+          <input
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar: cuántas quedan y sumarlo al pedido"
+            className="flex-1 min-w-0 bg-transparent text-sm outline-none"
+          />
+        </label>
+        {q.trim().length >= 2 && (
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {resultados.length === 0 && <li className="text-sm text-neutral-500 px-1">No hay ningún producto de {proveedor.nombre} con ese nombre.</li>}
+            {resultados.map((p) => {
+              const yaEsta = enLista.has(p.idPedir) && !fuera.has(p.idPedir);
+              const sumado = Boolean(extras[p.idPedir]);
+              return (
+                <li key={p.idVariante} className="rounded-xl border border-neutral-200 bg-white px-3 py-2 flex items-center gap-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-neutral-900">
+                      {p.nombre}
+                      {p.marca && <span className="font-normal text-neutral-500"> ({p.marca})</span>}
+                    </span>
+                    <span className="block text-xs text-neutral-600 tabular-nums">
+                      <b className={p.hay <= 0 ? "text-red-700" : p.hay <= p.minimo ? "text-amber-700" : "text-neutral-900"}>Quedan {p.hay}</b>
+                      {p.maximo > 0 && ` (mín. ${p.minimo} · máx. ${p.maximo})`}
+                      {p.vendidos30 !== null && ` · ${p.vendidos30 === 0 ? "sin ventas en 30 días" : `vendiste ${p.vendidos30} en 30 días`}`}
+                      {p.enCamino > 0 && ` · vienen ${p.enCamino}`}
+                    </span>
+                    {p.esGranel && (
+                      <span className="block text-xs text-neutral-500">
+                        Se pide el granel: {p.nombrePedir} · 📦 Depósito: {p.enDepositoG > 0 ? kg(p.enDepositoG) : "nada"}
+                      </span>
+                    )}
+                  </span>
+                  {yaEsta ? (
+                    <span className="text-xs font-semibold text-emerald-700 shrink-0">✓ En el pedido</span>
+                  ) : sumado ? (
+                    <span className="text-xs font-semibold text-emerald-700 shrink-0">✓ Sumado</span>
+                  ) : (
+                    <button type="button" onClick={() => sumarExtra(p)} className="shrink-0 rounded-lg bg-accent hover:bg-accent-dark text-white px-3 py-1.5 text-xs font-semibold">
+                      + Sumar
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       {esperando.length > 0 && (
         <div className="mb-4 rounded-xl bg-sky-50 text-sky-900 px-4 py-3 text-sm">
           <b>Ya hay {esperando.length === 1 ? "un pedido" : `${esperando.length} pedidos`} esperando que se cargue en {proveedor.nombre}</b>{" "}
@@ -312,7 +389,36 @@ export default function PedidoProveedorApp({
         </section>
       )}
 
-      {(granelTodo.length > 0 || sugerido.envasados.length > 0) && (
+      {idsExtras.length > 0 && (
+        <section className="mb-5">
+          <h2 className="text-xs font-bold uppercase tracking-wide text-neutral-500 mb-2">Sumados a mano · {idsExtras.length}</h2>
+          <ul className="flex flex-col gap-2">
+            {idsExtras.map((id) => {
+              const x = extras[id];
+              const valor = cant[id] ?? x.paso;
+              return (
+                <li key={id} className="rounded-xl border border-neutral-200 bg-white px-3 py-2.5 flex items-center gap-3">
+                  <button type="button" onClick={() => quitarExtra(id)} aria-label={`Sacar ${x.nombre}`} className="w-7 h-7 rounded-full text-neutral-500 hover:bg-neutral-100 shrink-0">
+                    ✕
+                  </button>
+                  <span className="min-w-0 flex-1 text-sm font-semibold text-neutral-900">
+                    {x.nombre}
+                    <span className="block text-xs font-normal text-neutral-500">{x.esGranel ? "A granel" : "Envasado"}</span>
+                  </span>
+                  <Paso
+                    valor={x.esGranel ? kg(valor) : x.porCaja > 1 ? String(valor / x.porCaja) : String(valor)}
+                    texto={x.esGranel ? undefined : x.porCaja > 1 ? (valor / x.porCaja === 1 ? "caja" : "cajas") : "unid."}
+                    onMenos={() => cambiar(id, -x.paso, x.paso)}
+                    onMas={() => cambiar(id, x.paso, x.paso)}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {(granelTodo.length > 0 || sugerido.envasados.length > 0 || idsExtras.length > 0) && (
         <div className="fixed bottom-0 left-0 right-0 lg:left-60 bg-white border-t border-neutral-200 px-4 py-3 print:hidden">
           <div className="max-w-2xl mx-auto">
             {error && <p className="text-sm text-red-600 mb-2">{error}</p>}
