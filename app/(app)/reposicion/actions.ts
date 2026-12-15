@@ -1002,7 +1002,12 @@ export async function recepcionarOrden(
   /** El remito que trajo la marca. Opcional. */
   comprobante?: File | null,
   /** La foto de la mercadería que llegó (19/11). Opcional. */
-  fotoMercaderia?: File | null
+  fotoMercaderia?: File | null,
+  /**
+   * Las dos firmas de la entrega (15/12): quien la trae de la marca y el
+   * operativo que la recibe. La marca las ve en su portal, en «Mis entregas».
+   */
+  firmas?: { entregoNombre: string; entregoFirma: string; recibioFirma: string } | null
 ): Promise<{ error: string | null; aviso?: string }> {
   try {
     const supabase = getSupabaseServerClient();
@@ -1038,20 +1043,34 @@ export async function recepcionarOrden(
       return { error: "No se puede recibir una cantidad negativa." };
     }
 
+    // Sin las dos firmas no se recibe: es lo que la marca mira si hay una diferencia.
+    const firmaValida = (f: string | undefined) => typeof f === "string" && f.startsWith("data:image/png;base64,") && f.length < 300_000;
+    const entregoNombre = (firmas?.entregoNombre ?? "").trim().slice(0, 80);
+    if (!firmas || entregoNombre.length < 3 || !firmaValida(firmas.entregoFirma) || !firmaValida(firmas.recibioFirma)) {
+      return { error: "Faltan las firmas: la de quien entrega (con su nombre y apellido) y la tuya." };
+    }
+
     const usuario = await usuarioActual();
 
-    const { data: recepcion, error: errorRecepcion } = await supabase
+    const filaRecepcion = {
+      id_orden: idOrden,
+      id_marca: orden.id_marca,
+      id_local: orden.id_local,
+      usuario,
+      observaciones: observaciones || null,
+    };
+    let insertada = await supabase
       .from("recepciones")
-      .insert({
-        id_orden: idOrden,
-        id_marca: orden.id_marca,
-        id_local: orden.id_local,
-        usuario,
-        observaciones: observaciones || null,
-      })
+      .insert({ ...filaRecepcion, entrego_nombre: entregoNombre, entrego_firma: firmas.entregoFirma, recibio_firma: firmas.recibioFirma })
       .select("id_recepcion")
       .single();
-    if (errorRecepcion) return { error: friendlyDbError(errorRecepcion) };
+    // Si todavía no se corrió sql/recepcion-firmas.sql, se recibe igual sin firmas:
+    // la mercadería no puede quedar esperando por una columna.
+    if (insertada.error && (insertada.error.code === "42703" || insertada.error.code === "PGRST204")) {
+      insertada = await supabase.from("recepciones").insert(filaRecepcion).select("id_recepcion").single();
+    }
+    const { data: recepcion, error: errorRecepcion } = insertada;
+    if (errorRecepcion || !recepcion) return { error: errorRecepcion ? friendlyDbError(errorRecepcion) : "No se pudo guardar la recepción." };
 
   for (const item of items) {
     const previo = yaRecibido.get(item.idDetalle) ?? 0;

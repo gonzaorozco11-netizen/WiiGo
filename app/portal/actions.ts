@@ -432,6 +432,45 @@ export async function urlFotoDiferenciaMarca(
   }
 }
 
+export type FirmaEntrega = {
+  fecha: string;
+  entregoNombre: string | null;
+  entregoFirma: string | null;
+  recibioNombre: string | null;
+  recibioFirma: string | null;
+};
+
+/**
+ * Las firmas de las entregas de un envío (15/12): quien trajo la mercadería y
+ * el operativo que la recibió. Se piden al abrir el envío y no con la lista,
+ * porque cada firma es una imagen y 200 envíos con firmas pesarían de más.
+ */
+export async function firmasDeEntrega(idOrden: string): Promise<FirmaEntrega[]> {
+  const sesion = await sesionDelPortal();
+  if (!sesion) return [];
+  try {
+    const supabase = getSupabaseServerClient();
+    const { data, error } = await supabase
+      .from("recepciones")
+      .select("fecha, usuario, id_marca, entrego_nombre, entrego_firma, recibio_firma")
+      .eq("id_orden", idOrden)
+      .order("fecha", { ascending: true });
+    // Sin sql/recepcion-firmas.sql corrido no hay firmas que mostrar.
+    if (error) return [];
+    return (data ?? [])
+      .filter((r) => r.id_marca === sesion.idMarca)
+      .map((r) => ({
+        fecha: r.fecha as string,
+        entregoNombre: (r.entrego_nombre as string | null) ?? null,
+        entregoFirma: (r.entrego_firma as string | null) ?? null,
+        recibioNombre: (r.usuario as string | null) ?? null,
+        recibioFirma: (r.recibio_firma as string | null) ?? null,
+      }));
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Cuántas órdenes se traen como mucho.
  *

@@ -8,6 +8,7 @@ import { estaAbierta, etiquetaEstado, RECIBIDA_PARCIAL } from "@/lib/estadosOrde
 import { FotosRecepcion } from "@/components/RemitoRecepcion";
 import { MOTIVOS_FALTANTE } from "@/lib/recepcionDiferencias";
 import { subirFotoDiferencia } from "@/app/(app)/reposicion/actions";
+import PadFirma from "@/components/PadFirma";
 
 /**
  * Sacarle la foto a lo que no cerró, con la caja abierta.
@@ -88,6 +89,11 @@ export default function RecepcionModal({
   const [observaciones, setObservaciones] = useState("");
   const [remito, setRemito] = useState<File | null>(null);
   const [fotoMercaderia, setFotoMercaderia] = useState<File | null>(null);
+  // Las dos firmas (15/12): quien trae la mercadería y quien la recibe. La marca las ve en su portal.
+  const [entregoNombre, setEntregoNombre] = useState("");
+  const [entregoFirma, setEntregoFirma] = useState<string | null>(null);
+  const [recibioFirma, setRecibioFirma] = useState<string | null>(null);
+  const faltanFirmas = entregoNombre.trim().length < 3 || !entregoFirma || !recibioFirma;
 
   const abierta = estaAbierta(orden.estado);
   const esSegundaVuelta = orden.estado === RECIBIDA_PARCIAL;
@@ -168,7 +174,8 @@ export default function RecepcionModal({
           })),
           observaciones,
           remito,
-          fotoMercaderia
+          fotoMercaderia,
+          entregoFirma && recibioFirma ? { entregoNombre, entregoFirma, recibioFirma } : null
         );
         if (res.error) setError(res.error);
         else {
@@ -412,6 +419,28 @@ export default function RecepcionModal({
                   pedido a una marca no pasa por Costeo. */}
               <FotosRecepcion mercaderia={fotoMercaderia} onMercaderia={setFotoMercaderia} remito={remito} onRemito={setRemito} />
 
+              {/* Las dos firmas: la marca las ve en su portal al lado de lo que llegó. */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-500 uppercase mb-1">
+                    Entrega · {marca?.nombre ?? "la marca"}
+                  </label>
+                  <input
+                    value={entregoNombre}
+                    onChange={(e) => setEntregoNombre(e.target.value)}
+                    placeholder="Nombre y apellido de quien trae"
+                    autoComplete="off"
+                    className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-accent"
+                  />
+                  <PadFirma onCambio={setEntregoFirma} />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-500 uppercase mb-1">Recibe · WiiGo</label>
+                  <p className="text-sm text-neutral-600 mb-2 py-2">Tu firma: quedás como quien recibió.</p>
+                  <PadFirma onCambio={setRecibioFirma} />
+                </div>
+              </div>
+
               {/* Un renglón sin tocar no es cero: es uno que nadie contó.
                   Confirmar así cerraría el pedido con productos que nadie
                   miró, y el faltante se descubriría en el inventario de fin
@@ -464,14 +493,16 @@ export default function RecepcionModal({
                 <button
                   type="button"
                   onClick={handleConfirmar}
-                  disabled={isPending || sinContar > 0 || totalAhora === 0}
+                  disabled={isPending || sinContar > 0 || totalAhora === 0 || faltanFirmas}
                   className="flex-1 rounded-lg bg-accent hover:bg-accent-dark text-white py-2 text-sm font-medium disabled:opacity-50"
                 >
                   {isPending
                     ? "Confirmando..."
                     : sinContar > 0
                       ? `Faltan contar ${sinContar}`
-                      : quedaAbierto
+                      : faltanFirmas
+                        ? "Faltan las firmas"
+                        : quedaAbierto
                         ? "Confirmar lo que llegó"
                         : "Confirmar recepción"}
                 </button>

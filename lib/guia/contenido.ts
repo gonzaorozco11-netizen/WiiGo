@@ -714,6 +714,7 @@ export const GUIAS: Guia[] = [
       "Entrá a <b>Recepción de mercadería</b> y tocá <b>Recepcionar →</b> en el pedido que llegó.",
       "Contá lo que hay en la caja y cargá <b>eso</b> en «Recibo ahora», no lo que dice el remito.",
       "Sacá las dos fotos: <b>📦 lo que llegó</b> (la mercadería sobre el mostrador) y <b>📄 el remito</b>. Se abre la cámara de la tablet.",
+      "Si es de una marca, firman los dos: quien la trae (con su nombre y apellido) y vos. La marca ve las firmas en su portal.",
       "Tocá <b>Confirmar recepción</b>. Si falta algo, el reclamo queda hecho solo.",
       "Si llegó una parte, después podés <b>Recibir el resto →</b> o <b>Cerrar pedido como está</b>.",
     ],
@@ -1167,12 +1168,13 @@ export const GUIAS: Guia[] = [
     donde: "Reponer",
     rutas: ["/portal/reponer"],
     pasos: [
-      "Entrá a <b>Reponer</b>: arriba ves la próxima recepción del local (día y hora).",
-      "En <b>Recomendado</b> están los agotados y los que están por debajo del mínimo, con la cantidad sugerida. Ajustá la columna <b>Mandar</b>.",
-      "Tocá <b>Mandar este envío</b>. Si querés mandar otra cosa, usá <b>A mano</b>.",
-      "En <b>Mis envíos</b> ves lo que mandaste y lo que entró al local.",
+      "Entrá a <b>Reponer → Qué traer</b>: están todos tus productos, arriba el que tiene menos stock. La cantidad ya viene puesta con lo que se vendió.",
+      "Si querés, cambiá alguna cantidad con <b>−</b> y <b>+</b>, o tocá <b>+ Sumar</b> en otro producto (una promo, un sabor nuevo).",
+      "Tocá <b>Lo llevo así</b>. Sale el remito: imprimilo o mandalo por WhatsApp a quien lo lleva.",
+      "El día de la entrega, quien lleva la mercadería firma en la tablet del local con su nombre y apellido.",
+      "En <b>Mis entregas</b> ves cada envío: lo que llegó, lo que faltó o vino de más, y las dos firmas.",
     ],
-    tip: "Mandar el envío no cambia el stock: avisa que la mercadería va en camino. Entra a la góndola cuando el local la recibe y cuenta lo que llegó.",
+    tip: "El día antes de la entrega te llega un mail si tenés algo para traer. Mandar el envío no cambia el stock: entra a la góndola cuando el local la recibe y cuenta lo que llegó.",
   },
 
   // ===================== PROFESIONALES (SU ESPACIO) =====================

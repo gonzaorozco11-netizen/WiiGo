@@ -48,6 +48,8 @@ export type RenglonReponer = {
    * servidor por cada clic en el +.
    */
   precio: number;
+  /** Foto del catálogo, para que la marca reconozca el producto sin leer (15/12). */
+  imagen: string | null;
 };
 
 export type GondolaReponer = {
@@ -75,6 +77,9 @@ export type DatosReponer = {
   semanasHistoria: number;
   /** Cuándo es la próxima recepción. */
   proxima: { etiqueta: string; faltanDias: number; horario: string } | null;
+  /** Nombre de la marca y dirección del local, para el remito (15/12). */
+  marca: string;
+  direccion: string | null;
   /** Una orden ya mandada y todavía sin recibir. */
   yaMandado: { idOrden: string; unidades: number; estado: string; sePuedeDarDeBaja: boolean } | null;
   /** «Se vendió uno, traé uno» (lib/reponerVendido.ts): lo vendido que todavía no trajo. */
@@ -109,17 +114,18 @@ export async function miReposicion(): Promise<DatosReponer | null> {
 
   const { data: locales } = await supabase
     .from("locales")
-    .select("id_local")
+    .select("id_local, direccion")
     .eq("estado", "ACTIVO")
     .limit(1);
   const idLocal = (locales ?? [])[0]?.id_local as string | undefined;
   if (!idLocal) return null;
+  const direccion = ((locales ?? [])[0]?.direccion as string | null) ?? null;
 
   const [sugerencias, { data: productos }, { data: config }, vendidoMap] = await Promise.all([
     sugerirReposicion(supabase, { idMarca: sesion.idMarca, idLocal }),
     supabase
       .from("productos")
-      .select("id_producto, nombre, precio_venta, subcategorias(nombre)")
+      .select("id_producto, nombre, precio_venta, imagen, subcategorias(nombre)")
       .eq("id_marca", sesion.idMarca)
       .eq("estado", "ACTIVO"),
     supabase
@@ -144,6 +150,7 @@ export async function miReposicion(): Promise<DatosReponer | null> {
       {
         nombre: (p.nombre as string) ?? "Producto",
         precio: (p.precio_venta as number | null) ?? 0,
+        imagen: (p.imagen as string | null) ?? null,
         gondola: ((p.subcategorias as { nombre?: string } | null)?.nombre as string) ?? "Sin góndola",
       },
     ])
@@ -204,6 +211,7 @@ export async function miReposicion(): Promise<DatosReponer | null> {
       tope: topeDeVariante(objetivo),
       estado,
       precio: prod.precio,
+      imagen: prod.imagen,
     };
     porGondola.set(prod.gondola, [...(porGondola.get(prod.gondola) ?? []), fila]);
 
@@ -286,6 +294,8 @@ export async function miReposicion(): Promise<DatosReponer | null> {
       faltanDias,
       horario: `${cfg.get("RECEPCION_HORA_DESDE") ?? "09:00"} a ${cfg.get("RECEPCION_HORA_HASTA") ?? "12:00"}`,
     },
+    marca: sesion.nombreMarca,
+    direccion,
     yaMandado: abierta
       ? {
           idOrden: abierta.id_orden as string,
@@ -417,7 +427,7 @@ export async function cuantosFaltan(): Promise<number> {
  */
 export async function mandarReposicion(
   items: { idVariante: string; cantidad: number }[]
-): Promise<{ error: string | null; automatica?: boolean }> {
+): Promise<{ error: string | null; automatica?: boolean; idOrden?: string }> {
   const sesion = await obtenerSesionMarca();
   if (!sesion) return { error: "Sesión no válida" };
 
@@ -515,7 +525,7 @@ export async function mandarReposicion(
   revalidatePath("/portal/reponer");
   revalidatePath("/portal");
   revalidatePath("/compras/recepcion");
-  return { error: null, automatica };
+  return { error: null, automatica, idOrden: orden.data.id_orden as string };
 }
 
 /**

@@ -54,6 +54,10 @@
       "schedule": "*/10 * * * *"
     },
     {
+      "path": "/api/cron/aviso-entrega",
+      "schedule": "0 21 * * *"
+    },
+    {
       "path": "/api/cron/recordatorios-online",
       "schedule": "10 * * * *"
     }
