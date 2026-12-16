@@ -26,14 +26,17 @@ export const ESTADOS: Record<EstadoCliente, { txt: (n: string) => string; cls: s
 export type Fila = { cliente: Cliente; gasto: number; compras: number; ultima: string; primera: string; cada: number | null; estado: EstadoCliente };
 
 /** Datos de cada cliente sobre TODAS sus compras (el estado no depende del período). */
-export function armarFilas(clientes: Cliente[], ventas: VentaCorta[], desdeMs: number | null): Fila[] {
+export function armarFilas(clientes: Cliente[], ventas: VentaCorta[], desdeMs: number | null, hastaMs: number | null = null): Fila[] {
   const por = new Map<string, VentaCorta[]>();
   for (const v of ventas) por.set(v.c, [...(por.get(v.c) ?? []), v]);
   const filas: Fila[] = [];
   for (const cliente of clientes) {
     const todas = (por.get(cliente.id_cliente) ?? []).slice().sort((a, b) => a.f.localeCompare(b.f));
     if (!todas.length) continue;
-    const enPeriodo = desdeMs === null ? todas : todas.filter((v) => new Date(v.f).getTime() >= desdeMs);
+    const enPeriodo = todas.filter((v) => {
+      const t = new Date(v.f).getTime();
+      return (desdeMs === null || t >= desdeMs) && (hastaMs === null || t < hastaMs);
+    });
     if (!enPeriodo.length) continue;
     const primera = todas[0].f, ultima = todas[todas.length - 1].f;
     const cada = todas.length > 1 ? Math.max(1, Math.round((new Date(ultima).getTime() - new Date(primera).getTime()) / DIA / (todas.length - 1))) : null;
@@ -44,21 +47,41 @@ export function armarFilas(clientes: Cliente[], ventas: VentaCorta[], desdeMs: n
   return filas.sort((a, b) => b.gasto - a.gasto);
 }
 
+// Períodos (Gonzalo, 16/12): arranca en el mes en curso.
 const PERIODOS = [
   { k: "mes", t: "Este mes" },
-  { k: "3m", t: "Últimos 3 meses" },
+  { k: "anterior", t: "Mes anterior" },
+  { k: "3m", t: "3 meses" },
+  { k: "6m", t: "6 meses" },
+  { k: "anio", t: "Este año" },
   { k: "todo", t: "Todo" },
 ] as const;
+type Periodo = (typeof PERIODOS)[number]["k"];
+
+/** [desde, hasta) en milisegundos; hasta null = hasta hoy. */
+function rango(p: Periodo): [number | null, number | null] {
+  const h = new Date();
+  const y = h.getFullYear(), m = h.getMonth();
+  if (p === "mes") return [new Date(y, m, 1).getTime(), null];
+  if (p === "anterior") return [new Date(y, m - 1, 1).getTime(), new Date(y, m, 1).getTime()];
+  if (p === "3m") return [new Date(y, m - 2, 1).getTime(), null];
+  if (p === "6m") return [new Date(y, m - 5, 1).getTime(), null];
+  if (p === "anio") return [new Date(y, 0, 1).getTime(), null];
+  return [null, null];
+}
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 export default function MejoresClientes({ clientes, ventas, conCliente, abrir }: { clientes: Cliente[]; ventas: VentaCorta[]; conCliente: number; abrir: (c: Cliente) => void }) {
-  const [periodo, setPeriodo] = useState<(typeof PERIODOS)[number]["k"]>("3m");
+  const [periodo, setPeriodo] = useState<Periodo>("mes");
   const [filtro, setFiltro] = useState<EstadoCliente | null>(null);
 
   const filas = useMemo(() => {
-    const hoy = new Date();
-    const desde = periodo === "todo" ? null : periodo === "mes" ? new Date(hoy.getFullYear(), hoy.getMonth(), 1).getTime() : Date.now() - 90 * DIA;
-    return armarFilas(clientes, ventas, desde);
+    const [desde, hasta] = rango(periodo);
+    return armarFilas(clientes, ventas, desde, hasta);
   }, [clientes, ventas, periodo]);
+  const hoy = new Date();
+  const titulo =
+    periodo === "mes" ? `${MESES[hoy.getMonth()]} ${hoy.getFullYear()}` : periodo === "anterior" ? `${MESES[(hoy.getMonth() + 11) % 12]} ${hoy.getMonth() === 0 ? hoy.getFullYear() - 1 : hoy.getFullYear()}` : null;
 
   const volvieron = filas.filter((f) => f.cada !== null).length;
   const riesgo = filas.filter((f) => f.estado === "RIESGO").length;
@@ -72,6 +95,7 @@ export default function MejoresClientes({ clientes, ventas, conCliente, abrir }:
           <button key={p.k} type="button" onClick={() => setPeriodo(p.k)} className={chip(periodo === p.k)}>{p.t}</button>
         ))}
       </div>
+      {titulo && <p className="-mt-1 text-sm font-semibold text-neutral-600 first-letter:uppercase">{titulo}</p>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           [String(filas.length), "clientes compraron"],
