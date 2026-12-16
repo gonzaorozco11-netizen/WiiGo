@@ -821,6 +821,7 @@ export const GUIAS: Guia[] = [
       "Te aparece un producto por vez, con su foto. <b>Agarrá el paquete</b> y tocá los sellos que trae impresos: <b>Sin TACC</b> (la espiga tachada), Sin azúcar agregada, Vegano, Sin lactosa, Orgánico, Kosher… Si no tiene ningún octógono negro, tocá <b>Libre de octógonos</b>.",
       "Abajo tocá los <b>octógonos negros</b> que tenga (exceso en azúcares, sodio…) y tocá <b>Guardar y siguiente</b>. Si no tiene nada, <b>No tiene ningún sello</b>.",
       "Antes de guardar sale <b>¿Estás seguro?</b> con lo que marcaste. Volvé a mirar el paquete, tildá <b>Lo vi impreso en el paquete</b> y tocá <b>Sí, guardar y seguir</b>. Queda con tu nombre.",
+      "Si el paquete tiene un sello que <b>no está en la lista</b> (por ejemplo «Sin conservantes»), tocá <b>+ Tiene otro sello</b> y escribilo. Le llega a Gonzalo, que decide si se suma.",
       "Abajo, en <b>📅 ¿Cuándo vencen?</b>, mirá <b>todos</b> los de la góndola: poné cada fecha (el día si figura, si no solo mes y año) con cuántos hay. Si hay fechas distintas, tocá <b>+ Otra fecha</b>. Te avisa si la cuenta no da con lo que dice el sistema. Si el paquete no trae fecha, tocá <b>No trae fecha de vencimiento</b>.",
       "Adelante en la góndola va siempre <b>lo que vence antes</b>.",
       "Si en el Inicio aparece <b>Controlar fechas</b>: se vendió algo que tenía fechas distintas. Andá a la góndola y poné cuántos quedaron de cada fecha.",

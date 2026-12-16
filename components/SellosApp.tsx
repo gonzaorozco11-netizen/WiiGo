@@ -33,6 +33,7 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
   // «¿Estás seguro?» (Gonzalo, 16/12): antes de guardar sellos, con el tilde «Lo vi impreso».
   const [confirmar, setConfirmar] = useState(false);
   const [loVi, setLoVi] = useState(false);
+  const [otro, setOtro] = useState<{ id: string | null; abierto: boolean; texto: string }>({ id: null, abierto: false, texto: "" });
 
   const faltan = lista.filter(pendiente);
   // El que toca: el elegido en el buscador, o el primero que falta (los salteados al final).
@@ -76,7 +77,9 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
     const lotes = fe.sinFecha ? [] : fe.filas.filter((f) => f.cantidad > 0).map(aLote);
     const eraPendiente = pendiente(actual);
     empezar(async () => {
-      const r = await guardarSellos(actual.id, s, o, sinSellos, pideFechas ? { lotes, sinFecha: fe.sinFecha } : null);
+      const otroTexto = otro.id === actual.id && otro.texto.trim() ? otro.texto.trim() : null;
+      const r = await guardarSellos(actual.id, s, o, sinSellos, pideFechas ? { lotes, sinFecha: fe.sinFecha } : null, otroTexto);
+      if (!r.error) setOtro({ id: null, abierto: false, texto: "" });
       setConfirmar(false);
       setLoVi(false);
       if (r.error) return setError(r.error);
@@ -284,6 +287,24 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
           )}
 
           {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+          {/* «Tiene otro sello» (Gonzalo, 16/12): lo que no está en la lista, escrito; le llega a Gonzalo. */}
+          {otro.id === actual.id && otro.abierto ? (
+            <label className="flex flex-col gap-1.5 rounded-2xl border-2 border-neutral-200 bg-white p-3 text-sm font-bold">
+              ¿Qué otro sello tiene? <span className="font-normal text-neutral-500">Escribilo como está en el paquete. Le llega a Gonzalo.</span>
+              <input
+                value={otro.texto}
+                maxLength={80}
+                onChange={(e) => setOtro({ ...otro, texto: e.target.value })}
+                placeholder="Ej: Sin conservantes, Apto keto…"
+                className="rounded-xl border border-neutral-300 px-3 py-2.5 text-base font-normal"
+              />
+            </label>
+          ) : (
+            <button type="button" onClick={() => setOtro({ id: actual.id, abierto: true, texto: "" })} className="rounded-2xl border-2 border-dashed border-neutral-300 py-2.5 text-sm font-bold text-neutral-700">
+              + Tiene otro sello que no está en la lista
+            </button>
+          )}
 
           <div className="grid gap-2 pt-1">
             <button

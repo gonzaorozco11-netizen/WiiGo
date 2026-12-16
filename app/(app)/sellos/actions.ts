@@ -12,7 +12,9 @@ export async function guardarSellos(
   octogonos: string[],
   sinSellos: boolean,
   // Vencimientos (16/12): las fechas de la góndola. null = no se tocaron (producto sin stock).
-  fechas: { lotes: { vence: string; soloMes: boolean; cantidad: number }[]; sinFecha: boolean } | null = null
+  fechas: { lotes: { vence: string; soloMes: boolean; cantidad: number }[]; sinFecha: boolean } | null = null,
+  // «Tiene otro sello» (16/12): texto libre que le llega a Gonzalo.
+  otroSello: string | null = null
 ): Promise<{ error?: string; ok?: true; revisadoPor?: string }> {
   const sesion = await obtenerSesionConPantallas();
   if (!sesion || !puedeVerPantalla(sesion, "sellos")) return { error: "No tenés habilitada la pantalla Sellos." };
@@ -42,11 +44,12 @@ export async function guardarSellos(
       revisado_por: sesion.nombre,
       revisado_en: ahora,
       ...(fechas ? { fechas_en: ahora, sin_fecha: fechas.sinFecha, stock_al_revisar: (lotes ?? []).reduce((a, l) => a + l.cantidad, 0) } : {}),
+      ...(otroSello?.trim() ? { otro_sello: otroSello.trim().slice(0, 80), otro_sello_resuelto: false } : {}),
     },
     { onConflict: "id_producto" }
   );
   if (errRev) {
-    if (/sellos_revision/.test(errRev.message)) return { error: "Falta preparar la base: hay que correr sql/sellos-productos.sql en Supabase." };
+    if (/sellos_revision|otro_sello/.test(errRev.message)) return { error: "Falta preparar la base: hay que correr sql/sellos-productos.sql en Supabase." };
     return { error: "No se pudo guardar. Probá de nuevo." };
   }
 
@@ -93,6 +96,14 @@ async function reemplazarLotes(supabase: ReturnType<typeof getSupabaseServerClie
     .from("vencimientos_lotes")
     .insert(lotes.map((l) => ({ id_producto: idProducto, vence: l.vence, solo_mes: l.soloMes, cantidad: l.cantidad, cargado_por: quien, cargado_en: ahora })));
   return e2 ? "No se pudieron guardar las fechas. Probá de nuevo." : null;
+}
+
+/** Gonzalo ya decidió qué hacer con un «otro sello» (lo sumó como preferencia o no): sale de la lista. */
+export async function resolverOtroSello(idProducto: string): Promise<{ error?: string; ok?: true }> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !puedeVerPantalla(sesion, "catalogo-asesor")) return { error: "No tenés habilitado Catálogo asesor." };
+  const { error } = await getSupabaseServerClient().from("sellos_revision").update({ otro_sello_resuelto: true }).eq("id_producto", idProducto);
+  return error ? { error: "No se pudo guardar. Probá de nuevo." } : { ok: true };
 }
 
 /** «Controlar fechas» (16/12): después de una venta, las fechas que quedaron en la góndola. */

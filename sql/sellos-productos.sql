@@ -33,6 +33,11 @@ alter table sellos_revision add column if not exists fechas_en timestamptz;
 alter table sellos_revision add column if not exists sin_fecha boolean not null default false;
 alter table sellos_revision add column if not exists stock_al_revisar integer;
 
+-- «Tiene otro sello» (16/12): lo que no está en la lista lo escriben los chicos y le
+-- llega a Gonzalo en Catálogo asesor para decidir si se suma como preferencia.
+alter table sellos_revision add column if not exists otro_sello text;
+alter table sellos_revision add column if not exists otro_sello_resuelto boolean not null default false;
+
 -- Los sellos nuevos. En la pantalla asesora aparecen recién cuando algún producto los tiene.
 insert into filtros_producto (nombre, nombre_en, nombre_pt, orden, estado)
 select v.nombre, v.en, v.pt, v.orden, 'ACTIVO'

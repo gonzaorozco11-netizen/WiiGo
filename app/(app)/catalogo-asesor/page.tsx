@@ -2,6 +2,7 @@ import { getSupabaseServerClient, type Objetivo, type FiltroProducto } from "@/l
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import CatalogoAsesorApp from "@/components/CatalogoAsesorApp";
+import OtrosSellosLista from "@/components/OtrosSellosLista";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +27,30 @@ export default async function CatalogoAsesorPage() {
     );
   }
 
+  // «Tiene otro sello» de Revisar productos (16/12). Si falta el SQL, no se muestra nada.
+  const { data: otros } = await supabase
+    .from("sellos_revision")
+    .select("id_producto, otro_sello, revisado_por, productos(nombre, marcas(nombre))")
+    .not("otro_sello", "is", null)
+    .eq("otro_sello_resuelto", false)
+    .limit(300)
+    .returns<{ id_producto: string; otro_sello: string; revisado_por: string | null; productos: { nombre: string; marcas: { nombre: string } | null } | null }[]>();
+
   return (
-    <CatalogoAsesorApp
-      initialObjetivos={(objetivosRes.data ?? []) as Objetivo[]}
-      initialFiltros={(filtrosRes.data ?? []) as FiltroProducto[]}
-    />
+    <>
+      <OtrosSellosLista
+        items={(otros ?? []).map((o) => ({
+          id: o.id_producto,
+          producto: o.productos?.nombre ?? "—",
+          marca: o.productos?.marcas?.nombre ?? "",
+          sello: o.otro_sello,
+          quien: o.revisado_por,
+        }))}
+      />
+      <CatalogoAsesorApp
+        initialObjetivos={(objetivosRes.data ?? []) as Objetivo[]}
+        initialFiltros={(filtrosRes.data ?? []) as FiltroProducto[]}
+      />
+    </>
   );
 }
