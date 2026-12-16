@@ -4,8 +4,13 @@ import { useMemo, useState, useTransition } from "react";
 import type { Cliente } from "@/lib/supabase";
 import { deleteCliente } from "@/app/(app)/clientes/actions";
 import ClienteFormModal from "@/components/ClienteFormModal";
+import MejoresClientes, { type VentaCorta } from "@/components/MejoresClientes";
+import HistorialCliente from "@/components/HistorialCliente";
 
-export default function ClientesApp({ initialClientes }: { initialClientes: Cliente[] }) {
+export default function ClientesApp({ initialClientes, ventas, conCliente }: { initialClientes: Cliente[]; ventas: VentaCorta[]; conCliente: number }) {
+  // Mejores clientes e historial (16/12): en la misma pantalla, sin módulo aparte.
+  const [vista, setVista] = useState<"todos" | "mejores">("todos");
+  const [historial, setHistorial] = useState<Cliente | null>(null);
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Cliente | null>(null);
@@ -51,6 +56,20 @@ export default function ClientesApp({ initialClientes }: { initialClientes: Clie
         <h1 className="text-lg font-semibold text-neutral-900">Clientes</h1>
       </div>
 
+      <div className="mb-4 flex gap-1 rounded-xl bg-neutral-100 p-1 w-fit">
+        {([["todos", "Todos los clientes"], ["mejores", "⭐ Mejores clientes"]] as const).map(([k, t]) => (
+          <button key={k} type="button" onClick={() => setVista(k)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${vista === k ? "bg-white shadow-sm text-neutral-900" : "text-neutral-500"}`}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {historial && <HistorialCliente cliente={historial} onClose={() => setHistorial(null)} />}
+
+      {vista === "mejores" ? (
+        <MejoresClientes clientes={initialClientes} ventas={ventas} conCliente={conCliente} abrir={setHistorial} />
+      ) : (
+      <>
       <div className="flex flex-col sm:flex-row gap-3 mb-4">
         <input
           type="search"
@@ -111,6 +130,9 @@ export default function ClientesApp({ initialClientes }: { initialClientes: Clie
                     </span>
                   </td>
                   <td className="p-3 text-right whitespace-nowrap">
+                    <button onClick={() => setHistorial(c)} className="text-sm text-accent hover:underline mr-3">
+                      Historial
+                    </button>
                     <button onClick={() => openEdit(c)} className="text-sm text-accent hover:underline mr-3">
                       Editar
                     </button>
@@ -127,6 +149,8 @@ export default function ClientesApp({ initialClientes }: { initialClientes: Clie
             </tbody>
           </table>
         </div>
+      )}
+      </>
       )}
 
       {modalOpen && <ClienteFormModal cliente={editing} onClose={() => setModalOpen(false)} />}
