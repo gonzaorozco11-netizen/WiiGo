@@ -26,7 +26,25 @@ export const ESTADOS: Record<EstadoCliente, { txt: (n: string) => string; cls: s
 export type Fila = { cliente: Cliente; gasto: number; compras: number; ultima: string; primera: string; cada: number | null; estado: EstadoCliente };
 
 /** Datos de cada cliente sobre TODAS sus compras (el estado no depende del período). */
-export function armarFilas(clientes: Cliente[], ventas: VentaCorta[], desdeMs: number | null, hastaMs: number | null = null): Fila[] {
+/** Día en Mendoza (AAAA-MM-DD). */
+export const diaAR = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600000).toISOString().slice(0, 10);
+
+/**
+ * Lo del mismo cliente el mismo día es UNA compra (Gonzalo, 16/12: Cristian Escudero
+ * pagó una parte con posnet y otra en el tótem y figuraba como 2 compras).
+ */
+export function unirPorDia(ventas: VentaCorta[]): VentaCorta[] {
+  const por = new Map<string, VentaCorta>();
+  for (const v of ventas) {
+    const k = `${v.c}|${diaAR(v.f)}`;
+    const ya = por.get(k);
+    por.set(k, ya ? { c: v.c, f: ya.f > v.f ? ya.f : v.f, t: ya.t + v.t } : { ...v });
+  }
+  return [...por.values()];
+}
+
+export function armarFilas(clientes: Cliente[], ventasSueltas: VentaCorta[], desdeMs: number | null, hastaMs: number | null = null): Fila[] {
+  const ventas = unirPorDia(ventasSueltas);
   const por = new Map<string, VentaCorta[]>();
   for (const v of ventas) por.set(v.c, [...(por.get(v.c) ?? []), v]);
   const filas: Fila[] = [];
@@ -96,6 +114,26 @@ export default function MejoresClientes({ clientes, ventas, conCliente, abrir }:
         ))}
       </div>
       {titulo && <p className="-mt-1 text-sm font-semibold text-neutral-600 first-letter:uppercase">{titulo}</p>}
+      {filas[0] && (
+        <button
+          type="button"
+          onClick={() => abrir(filas[0].cliente)}
+          className="flex items-center gap-4 rounded-2xl border-2 border-[#4c6b3c] bg-[#eef0e8] p-4 text-left"
+        >
+          <span className="text-4xl">🏆</span>
+          <span className="flex-1">
+            <span className="block text-xs font-bold uppercase tracking-wide text-[#2f4724]">
+              El mejor cliente {titulo ? `de ${titulo.split(" ")[0]}` : { "3m": "de los últimos 3 meses", "6m": "de los últimos 6 meses", anio: "de este año", todo: "de siempre" }[periodo as "3m"] ?? ""}
+            </span>
+            <b className="block text-xl text-neutral-900">{filas[0].cliente.nombre} {filas[0].cliente.apellido ?? ""}</b>
+            <span className="text-sm text-neutral-700">
+              Gastó <b>{pesos(filas[0].gasto)}</b> en {filas[0].compras} {filas[0].compras === 1 ? "compra" : "compras"}
+              {filas[1] ? ` · le sigue ${filas[1].cliente.nombre} ${filas[1].cliente.apellido ?? ""} con ${pesos(filas[1].gasto)}` : ""}
+            </span>
+          </span>
+          <span className="text-sm font-semibold text-[#2f4724]">Ver historial ›</span>
+        </button>
+      )}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           [String(filas.length), "clientes compraron"],

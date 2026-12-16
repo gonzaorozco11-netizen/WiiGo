@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Cliente } from "@/lib/supabase";
 import { historialCliente, type CompraHistorial } from "@/app/(app)/clientes/actions";
-import { ESTADOS, RIESGO_DIAS, pesos, type EstadoCliente } from "@/components/MejoresClientes";
+import { ESTADOS, RIESGO_DIAS, diaAR, pesos, type EstadoCliente } from "@/components/MejoresClientes";
 
 // Historial del cliente (Gonzalo, 16/12): sus compras con el ticket completo (precio de
 // ese momento), sus productos de siempre y, si hace rato que no viene, WhatsApp.
@@ -34,7 +34,18 @@ export default function HistorialCliente({ cliente, onClose }: { cliente: Client
   }, [cliente.id_cliente]);
 
   const nombre = `${cliente.nombre} ${cliente.apellido ?? ""}`.trim();
-  const lista = compras ?? [];
+  // Lo del mismo día es una sola compra (pagó una parte de una forma y otra de otra).
+  const lista = useMemo(() => {
+    const por = new Map<string, CompraHistorial[]>();
+    for (const c of compras ?? []) por.set(diaAR(c.fecha), [...(por.get(diaAR(c.fecha)) ?? []), c]);
+    return [...por.values()].map((ts) => ({
+      id: ts[0].id,
+      fecha: ts[0].fecha,
+      total: ts.reduce((a, t) => a + t.total, 0),
+      tickets: ts,
+      items: ts.flatMap((t) => t.items),
+    }));
+  }, [compras]);
   const gasto = lista.reduce((a, c) => a + c.total, 0);
   const ultima = lista[0]?.fecha;
   const primera = lista[lista.length - 1]?.fecha;
@@ -144,31 +155,36 @@ export default function HistorialCliente({ cliente, onClose }: { cliente: Client
                     className={`flex flex-col gap-1 rounded-xl border border-neutral-200 p-3 text-left text-sm tabular-nums ${open ? "bg-white" : "bg-neutral-50"}`}
                   >
                     <span className="flex justify-between gap-2 font-bold">
-                      <span className="first-letter:uppercase">{open ? fechaLarga(c.fecha) : `${fechaCorta(c.fecha)} · ${CANAL[c.canal] ?? c.canal}`}</span>
+                      <span className="first-letter:uppercase">
+                        {open ? fechaLarga(c.fecha) : `${fechaCorta(c.fecha)} · ${c.tickets.length > 1 ? `${c.tickets.length} pagos` : CANAL[c.tickets[0].canal] ?? c.tickets[0].canal}`}
+                      </span>
                       <span>{pesos(c.total)}{open ? "" : " ›"}</span>
                     </span>
                     {open ? (
-                      <>
-                        <small className="text-neutral-500">
-                          {c.numero ? `Venta N.º ${String(c.numero).padStart(4, "0")} · ` : ""}
-                          {CANAL[c.canal] ?? c.canal}
-                          {c.medio ? ` · ${c.medio.toLowerCase().replace(/_/g, " ")}` : ""}
-                          {c.quien ? ` · atendió ${c.quien}` : ""}
-                        </small>
-                        {c.items.map((it, k) => (
-                          <span key={k} className="flex justify-between gap-2 border-t border-dashed border-neutral-200 pt-1">
-                            <span>{it.cantidad} × {it.nombre}</span>
-                            <span>{pesos(it.subtotal || it.precio * it.cantidad)}</span>
-                          </span>
-                        ))}
-                        {c.puntosCanje > 0 && (
-                          <span className="flex justify-between text-xs text-neutral-500">
-                            <span>Canjeó {c.puntosCanje} puntos</span>
-                            <span>−{pesos(c.descPuntos)}</span>
-                          </span>
-                        )}
-                        {c.puntosSuma > 0 && <span className="text-xs text-neutral-500">Sumó {c.puntosSuma} puntos</span>}
-                      </>
+                      c.tickets.map((t) => (
+                        <span key={t.id} className="flex flex-col gap-1">
+                          <small className="pt-1 text-neutral-500">
+                            {t.numero ? `Venta N.º ${String(t.numero).padStart(4, "0")} · ` : ""}
+                            {CANAL[t.canal] ?? t.canal}
+                            {t.medio ? ` · ${t.medio.toLowerCase().replace(/_/g, " ")}` : ""}
+                            {t.quien ? ` · atendió ${t.quien}` : ""}
+                            {c.tickets.length > 1 ? ` · ${pesos(t.total)}` : ""}
+                          </small>
+                          {t.items.map((it, k) => (
+                            <span key={k} className="flex justify-between gap-2 border-t border-dashed border-neutral-200 pt-1">
+                              <span>{it.cantidad} × {it.nombre}</span>
+                              <span>{pesos(it.subtotal || it.precio * it.cantidad)}</span>
+                            </span>
+                          ))}
+                          {t.puntosCanje > 0 && (
+                            <span className="flex justify-between text-xs text-neutral-500">
+                              <span>Canjeó {t.puntosCanje} puntos</span>
+                              <span>−{pesos(t.descPuntos)}</span>
+                            </span>
+                          )}
+                          {t.puntosSuma > 0 && <span className="text-xs text-neutral-500">Sumó {t.puntosSuma} puntos</span>}
+                        </span>
+                      ))
                     ) : (
                       <small className="truncate text-neutral-500">{c.items.map((it) => (it.cantidad > 1 ? `${it.nombre} ×${it.cantidad}` : it.nombre)).join(" · ")}</small>
                     )}
