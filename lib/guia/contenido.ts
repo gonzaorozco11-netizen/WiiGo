@@ -875,9 +875,9 @@ export const GUIAS: Guia[] = [
     rutas: ["/compras/pedir"],
     nueva: "2026-11-12",
     pasos: [
-      "La lista se va armando sola con lo que llega a su mínimo: en <b>Mis Tareas</b> ves cuántos productos hay para pedir.",
-      "Cuando quieras pedir, entrá a <b>Pedido a Alifrut</b>: revisá, sacá lo que no quieras o cambiá cantidades, y tocá <b>Guardar y cargarlo en Alifrut</b>.",
-      "La lista sale por rubro y con los nombres de Alifrut, como su web. Usá <b>Abrir la web de Alifrut</b> y <b>Copiar la lista</b>; marcá <b>No tienen</b> en lo que no haya.",
+      "Los lunes a la mañana el sistema arma solo el pedido de la semana y te llega un mail para autorizarlo. Arriba salen los sin stock, después los más vendidos y lo que no llega a la semana.",
+      "Si querés pedir otro día, entrá a <b>Pedido a Alifrut</b>: revisá, sacá lo que no quieras o cambiá cantidades, y tocá <b>Guardar y cargarlo en Alifrut</b>. Con el buscador ves cuántas quedan de cualquier producto y lo sumás.",
+      "La lista sale por rubro y con los nombres de Alifrut, como su web. Usá <b>Abrir la web de Alifrut</b> y <b>Copiar la lista</b>; marcá <b>No tienen</b> en lo que no haya y <b>No lo pido</b> en lo que no quieras. Abajo de todo está <b>Borrar este pedido</b>.",
       "Si en la web pedís algo que no está en la lista, sumalo con <b>+ Agregar algo que pediste</b>: así sale en Recepción y entra al stock.",
       "Al terminar tocá <b>Listo, ya lo pedí en Alifrut</b>: queda esperando en Recepción. Lo que no tenían vuelve solo al próximo pedido.",
       "¿Querés un pedido distinto al sugerido? Tocá <b>+ Armar un pedido nuevo</b>: buscás cada producto, ponés kilos o unidades y lo guardás. Después sigue igual.",

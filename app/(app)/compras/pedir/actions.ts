@@ -262,7 +262,7 @@ export async function armarPedidoProveedor(
  */
 export async function confirmarPedidoHecho(
   idOrden: string,
-  lineas: { idDetalle: string; cantidad: number; noTienen: boolean }[]
+  lineas: { idDetalle: string; cantidad: number; noTienen: boolean; sacar?: boolean }[]
 ): Promise<{ error: string | null; pedidos?: number; noTenian?: number }> {
   const sesion = await obtenerSesionConPantallas();
   if (!sesion || !puedeVerPantalla(sesion, "compras")) return { error: "Solo quien maneja Compras carga el pedido en Alifrut." };
@@ -279,6 +279,8 @@ export async function confirmarPedidoHecho(
   for (const l of lineas) {
     const d = actuales.get(l.idDetalle);
     if (!d) continue;
+    // «No lo pido» (16/12): sale del pedido sin anotarse como «no tenían».
+    if (l.sacar) continue;
     if (l.noTienen || !Number.isInteger(l.cantidad) || l.cantidad <= 0) noTenian.push(d.id_variante as string);
     else quedan.push({ idDetalle: l.idDetalle, idVariante: d.id_variante as string, cantidad: l.cantidad });
   }
@@ -334,6 +336,30 @@ export async function confirmarPedidoHecho(
   revalidatePath("/compras/pedir");
   revalidatePath("/");
   return { error: null, pedidos: quedan.length, noTenian: noTenian.length };
+}
+
+/**
+ * Borrar un pedido que todavía no se cargó en el proveedor (Gonzalo, 16/12). No se borra de la base:
+ * queda cancelado (se ve en el historial) y lo que tenía vuelve a la lista del próximo pedido.
+ */
+export async function borrarPedidoSinCargar(idOrden: string): Promise<{ error: string | null }> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !puedeVerPantalla(sesion, "compras")) return { error: "Solo quien maneja Compras puede borrar el pedido." };
+  const supabase = getSupabaseServerClient();
+  const quien = sesion.nombre ?? "administración";
+  const { data, error } = await supabase
+    .from("ordenes_compra_proveedor")
+    .update({ estado: CANCELADA, observaciones: `${MARCA_ARMADO_EN_LOCAL} · borrado sin cargar por ${quien}` })
+    .eq("id_orden", idOrden)
+    .eq("estado", PENDIENTE)
+    .is("enviada_el", null)
+    .select("id_orden");
+  if (error) return { error: friendlyDbError(error) };
+  if (!data?.length) return { error: "Este pedido ya se cargó o ya no existe." };
+  revalidatePath("/compras");
+  revalidatePath("/compras/pedir");
+  revalidatePath("/");
+  return { error: null };
 }
 
 /**
