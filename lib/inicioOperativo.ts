@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fechaHoraArgentina, minutosDeHora } from "@/lib/horarios";
 import { POR_TURNO, adentroEnLocal, personaDeUsuario } from "@/lib/conteoStock";
+import { SELLOS_POR_TURNO, sellosDelTurno } from "@/lib/sellos";
 import { localDeSesion } from "@/lib/fraccionado";
 import { contarCartelesUrgentes } from "@/lib/tareasEtiqueta";
 import { cartelesNuevosPendientes, stickersPorPegar } from "@/lib/entradas";
@@ -409,6 +410,24 @@ export async function armarInicioOperativo(
         href: "/inventario",
         icono: "🧮",
         badge: 1,
+        badgeTono: "ambar",
+        deshabilitado: false,
+      });
+    }
+  }
+  // Sellos (Gonzalo, 16/12): 15 envasados por turno, desde que fichó. Se va al llegar a 15
+  // y vuelve el turno siguiente; si entra un producto nuevo, vuelve a aparecer.
+  if (puede("sellos") && adentro && entradaHoy) {
+    const s = await sellosDelTurno(supabase, sesion.nombre, entradaHoy.fecha_hora).catch(() => null);
+    if (s && s.faltan > 0 && s.hechos < SELLOS_POR_TURNO) {
+      const tocan = Math.min(SELLOS_POR_TURNO, s.hechos + s.faltan);
+      agregar({
+        clave: "sellos",
+        titulo: s.faltan < SELLOS_POR_TURNO && s.hechos === 0 ? `Sellos: ${s.faltan} ${s.faltan === 1 ? "producto nuevo" : "productos"} para revisar` : `Sellos: revisá ${tocan} productos en este turno`,
+        detalle: `Llevás ${s.hechos} de ${tocan} · se hace en el salón, frente a la góndola`,
+        href: "/sellos",
+        icono: "🏷️",
+        badge: tocan - s.hechos,
         badgeTono: "ambar",
         deshabilitado: false,
       });

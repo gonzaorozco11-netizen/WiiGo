@@ -21,6 +21,7 @@ export async function guardarSellos(
     supabase.from("filtros_producto").select("id_filtro, nombre").eq("estado", "ACTIVO"),
   ]);
   if (!prod) return { error: "Ese producto no existe." };
+  if (prod.id_granel) return { error: "Lo fraccionamos nosotros: no lleva sellos." };
   const activos = new Map((filtros ?? []).map((f) => [f.id_filtro as string, f.nombre as string]));
   // Solo sellos que existen; a lo fraccionado nuestro nunca le queda Sin TACC.
   const elegidos = sinSellos ? [] : [...new Set(sellos)].filter((id) => activos.has(id) && !(prod.id_granel && esSinTacc(activos.get(id)!)));

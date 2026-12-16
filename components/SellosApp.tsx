@@ -19,6 +19,9 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
   const [hoy, setHoy] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [guardando, empezar] = useTransition();
+  // «¿Estás seguro?» (Gonzalo, 16/12): antes de guardar sellos, con el tilde «Lo vi impreso».
+  const [confirmar, setConfirmar] = useState(false);
+  const [loVi, setLoVi] = useState(false);
 
   const faltan = lista.filter((p) => !p.revisado);
   // El que toca: el elegido en el buscador, o el primero que falta (los salteados al final).
@@ -45,6 +48,8 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
     const s = sinSellos ? [] : sel.sellos, o = sinSellos ? [] : sel.octo;
     empezar(async () => {
       const r = await guardarSellos(actual.id, s, o, sinSellos);
+      setConfirmar(false);
+      setLoVi(false);
       if (r.error) return setError(r.error);
       setLista((l) => l.map((p) => (p.id === actual.id ? { ...p, sellos: s, octogonos: o, revisado: true, revisadoPor: r.revisadoPor ?? null } : p)));
       if (!actual.revisado) setHoy((n) => n + 1);
@@ -185,7 +190,13 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
           {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
           <div className="grid gap-2 pt-1">
-            <button type="button" disabled={guardando || faltaSql} onClick={() => guardar(false)} className="rounded-2xl bg-neutral-900 py-4 text-lg font-bold text-white disabled:opacity-50">
+            <button
+              type="button"
+              disabled={guardando || faltaSql}
+              // Con algún sello u octógono marcado, primero el «¿Estás seguro?». Sin nada, guarda directo.
+              onClick={() => (sel.sellos.length || sel.octo.length ? setConfirmar(true) : guardar(true))}
+              className="rounded-2xl bg-neutral-900 py-4 text-lg font-bold text-white disabled:opacity-50"
+            >
               {guardando ? "Guardando…" : "Guardar y siguiente"}
             </button>
             <button type="button" disabled={guardando || faltaSql} onClick={() => guardar(true)} className="rounded-2xl border-2 border-neutral-900 bg-white py-3.5 text-base font-bold disabled:opacity-50">
@@ -203,6 +214,35 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
             )}
           </div>
         </>
+      )}
+
+      {confirmar && actual && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="sellos-seguro">
+          <div className="w-full max-w-md rounded-3xl bg-white p-5 flex flex-col gap-3 shadow-2xl">
+            <h2 id="sellos-seguro" className="text-2xl font-extrabold">¿Estás seguro?</h2>
+            <p>Vas a marcar que <b>{actual.nombre}</b> tiene:</p>
+            <ul className="rounded-xl bg-[#eef0e8] p-3 flex flex-col gap-1.5 text-base">
+              {sellos.filter((s) => sel.sellos.includes(s.id)).map((s) => (
+                <li key={s.id}>{iconoSello(s.nombre)} <b>{lindo(s.nombre)}</b></li>
+              ))}
+              {sel.octo.map((o) => <li key={o}>⬛ Octógono: {o}</li>)}
+            </ul>
+            <p className="rounded-xl bg-red-50 p-3 text-[15px] leading-snug text-red-900">
+              <b>Mirá bien el paquete.</b> Un cliente celíaco o diabético va a confiar en esto. Si nos equivocamos, se puede enfermar y es un problema serio para WiiGo.
+            </p>
+            <label className="flex items-center gap-3 font-bold">
+              <input type="checkbox" checked={loVi} onChange={(e) => setLoVi(e.target.checked)} className="h-6 w-6 accent-neutral-900" />
+              Lo vi impreso en el paquete
+            </label>
+            <button type="button" disabled={!loVi || guardando} onClick={() => guardar(false)} className="rounded-2xl bg-neutral-900 py-4 text-lg font-bold text-white disabled:opacity-40">
+              {guardando ? "Guardando…" : "Sí, guardar y seguir"}
+            </button>
+            <button type="button" onClick={() => { setConfirmar(false); setLoVi(false); }} className="rounded-2xl border-2 border-neutral-900 bg-white py-3 font-bold">
+              Volver a mirar
+            </button>
+            <small className="text-center text-neutral-500">Queda guardado con tu nombre.</small>
+          </div>
+        </div>
       )}
     </div>
   );

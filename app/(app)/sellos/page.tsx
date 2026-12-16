@@ -49,7 +49,8 @@ export default async function SellosPage() {
   for (const r of relaciones) (sellosDe.get(r.id_producto) ?? sellosDe.set(r.id_producto, []).get(r.id_producto)!).push(r.id_filtro);
   const rev = new Map((revisiones ?? []).map((r) => [r.id_producto, r]));
 
-  const lista: ProductoSellos[] = productos.map((p) => {
+  // Solo lo cerrado de fábrica (Gonzalo, 16/12): lo que fraccionamos no trae sellos en el paquete.
+  const lista: ProductoSellos[] = productos.filter((p) => !p.id_granel).map((p) => {
     const r = rev.get(p.id_producto);
     return {
       id: p.id_producto,
