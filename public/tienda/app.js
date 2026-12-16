@@ -2048,17 +2048,34 @@
   requestAnimationFrame(moverAccesos);
   // El teclado del celu no tapa las hojas (Entrá a WiiGo, el pedido): con visualViewport se sabe cuánto
   // ocupa y la hoja se apoya arriba de él. Al tocar un campo, se lo trae a la vista (Gonzalo, 16/11).
+  // 16/12 (iPhone): con el teclado abierto, iOS corre la pantalla y la hoja quedaba cortada arriba (el título
+  // tapado) y con productos asomando entre la hoja y el teclado. Ahora, con el teclado abierto, la hoja ocupa
+  // justo lo que se ve (de arriba de lo visible hasta el teclado) y lo que se mueve es solo su contenido.
   function ajustarTeclado() {
     var vv = window.visualViewport; if (!vv) return;
     var tapado = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
-    document.documentElement.style.setProperty('--teclado', tapado + 'px');
-    document.documentElement.style.setProperty('--alto-visible', Math.round(vv.height) + 'px');
+    var raiz = document.documentElement;
+    raiz.style.setProperty('--teclado', tapado + 'px');
+    raiz.style.setProperty('--alto-visible', Math.round(vv.height) + 'px');
+    raiz.style.setProperty('--arriba-visible', Math.round(vv.offsetTop) + 'px');
+    // Teclado abierto: lo visible es bastante más bajo que la ventana.
+    raiz.classList.toggle('con-teclado', window.innerHeight - vv.height > 120);
   }
   if (window.visualViewport) { window.visualViewport.addEventListener('resize', ajustarTeclado); window.visualViewport.addEventListener('scroll', ajustarTeclado); ajustarTeclado(); }
   document.addEventListener('focusin', function (e) {
     var t = e.target;
-    if (t && t.closest && t.closest('.hoja') && /INPUT|SELECT|TEXTAREA/.test(t.tagName)) setTimeout(function () { try { t.scrollIntoView({ block: 'center' }); } catch (x) {} }, 320);
+    if (!(t && t.closest && /INPUT|SELECT|TEXTAREA/.test(t.tagName))) return;
+    var cuerpo = t.closest('.hoja-cuerpo');
+    if (!cuerpo) return;
+    // Se mueve solo el contenido de la hoja (scrollIntoView corría toda la página en el iPhone).
+    setTimeout(function () {
+      ajustarTeclado();
+      var r = t.getBoundingClientRect(), c = cuerpo.getBoundingClientRect();
+      var lugar = c.height * 0.35;
+      cuerpo.scrollTop += (r.top - c.top) - lugar;
+    }, 320);
   });
+  document.addEventListener('focusout', function () { setTimeout(ajustarTeclado, 150); });
   var tecleo = null;
   document.addEventListener('input', function (e) {
     if (e.target.id === 'q') {

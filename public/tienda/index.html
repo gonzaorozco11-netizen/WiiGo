@@ -587,6 +587,9 @@ html.pn-abierto,html.pn-abierto body{overflow:hidden}
 @keyframes sube{from{transform:translateY(100%)}}
 /* Redibujada con la ventana ya abierta: no vuelve a subir (27/11) */
 .hoja.quieta,.hoja.quieta .reco{animation:none}
+/* Con el teclado abierto (16/12, iPhone): la hoja ocupa exactamente lo visible, sin cortarse ni dejar huecos. */
+.con-teclado .hoja{top:var(--arriba-visible,0px);bottom:auto;height:var(--alto-visible,100vh);max-height:none;padding-bottom:0;border-radius:0;animation:none}
+.con-teclado .hoja-cuerpo{flex:1 1 auto;min-height:0}
 .hoja-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 16px 6px}
 .hoja-cab h2{margin:0;font:800 24px/1.1 var(--display)}
 .hoja-cuerpo{overflow:auto;padding:0 16px 16px}
@@ -990,6 +993,6 @@ label.fc-t{display:block}
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=56"></script>
+<script src="app.js?v=57"></script>
 </body>
 </html>
