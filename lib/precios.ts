@@ -53,10 +53,12 @@ function base(producto: ConPrecio, variante: ConPrecio | null, medio: MedioDePag
 export function precioDe(
   producto: ConPrecio & { descuento_porcentaje?: number | null },
   variante: ConPrecio | null,
-  medio: MedioDePago
+  medio: MedioDePago,
+  /** Una promo que se suma a la compra (lib/promoMarca.ts): tampoco se suma, gana la mayor. */
+  promoPorcentaje = 0
 ): number {
   const lista = base(producto, variante, "OTRO");
-  const descuento = producto.descuento_porcentaje ?? 0;
+  const descuento = Math.max(producto.descuento_porcentaje ?? 0, promoPorcentaje);
   const conOferta = descuento > 0 ? Math.round(lista * (1 - descuento / 100)) : lista;
   if (medio !== "EFECTIVO") return conOferta;
 

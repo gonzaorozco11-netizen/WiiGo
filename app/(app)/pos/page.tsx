@@ -10,6 +10,7 @@ import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import PosApp, { type PedidoParaCobrar } from "@/components/PosApp";
 import { traerCombos } from "@/lib/combosServidor";
+import { leerPromoMarca, PARAMETRO_PROMO_MARCA } from "@/lib/promoMarca";
 import { preciosVigentes } from "@/lib/pedidosProfesional";
 import { COLUMNAS_PEDIDO, cuantosHay, itemsDe, type FilaPedidoOnline } from "@/lib/pedidosOnline";
 import { cargarMarcasFabrica, nombresConMarca } from "@/lib/marcaFabrica";
@@ -100,7 +101,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     supabase.from("variantes_producto").select("id_variante, id_producto, nombre, precio_venta, precio_efectivo, estado, codigo_barras, sku, orden").eq("estado", "ACTIVO"),
     supabase.from("marcas").select("*").eq("estado", "ACTIVA"),
     supabase.from("stock").select("id_variante, id_local, cantidad"),
-    supabase.from("configuracion").select("parametro, valor").in("parametro", ["IVA_GENERAL_PORCENTAJE", "MP_ALIAS_TRANSFERENCIA", ...CLAVES_POSNET]),
+    supabase.from("configuracion").select("parametro, valor").in("parametro", ["IVA_GENERAL_PORCENTAJE", "MP_ALIAS_TRANSFERENCIA", PARAMETRO_PROMO_MARCA, ...CLAVES_POSNET]),
     // «(Entre Nuts)» después del nombre, igual que lo ve el cliente (lib/marcaFabrica.ts).
     cargarMarcasFabrica(supabase).catch(() => new Map<string, string>()),
     // Los combos: se aplican solos en el carrito (lib/combos.ts).
@@ -111,6 +112,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   const ivaGeneralPorcentaje = Number(config.get("IVA_GENERAL_PORCENTAJE") ?? 21);
   // El alias de Mercado Pago para cobrar por transferencia (Configuración).
   const aliasTransferencia = config.get("MP_ALIAS_TRANSFERENCIA")?.trim() || null;
+  // Promo de marca llevando otra cosa (lib/promoMarca.ts): Crislo 20 %, 16/12 al 5/1.
+  const promoMarca = leerPromoMarca(config.get(PARAMETRO_PROMO_MARCA));
   // Los posnets de Nave conectados a la caja (lib/navePosnet.ts). Sin ninguno, se marca a mano.
   const posnets = leerPosnets(config).map((p) => ({ numero: p.numero, prueba: p.entorno === "sandbox" }));
 
@@ -145,6 +148,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
       pedido={pedido}
       aliasTransferencia={aliasTransferencia}
       combos={combos}
+      promoMarca={promoMarca}
       posnets={posnets}
       key={pedido?.idPedido ?? "venta"}
     />

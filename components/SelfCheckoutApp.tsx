@@ -32,6 +32,7 @@ import {
 import { esMismoCodigo } from "@/lib/codigoBarras";
 import { esDeNocheSegunSol } from "@/lib/clima";
 import { aplicarCombos, partirEnCombos, type Combo } from "@/lib/combos";
+import { porcentajePromo, promoSeActiva, type PromoMarca } from "@/lib/promoMarca";
 import { elegirSugerencia, type ConfigSugerencias, type Sugerencia } from "@/lib/sugerenciasTotem";
 
 // El cielo (clima, día o noche) cambia despacio: cada 10 minutos alcanza.
@@ -117,7 +118,8 @@ function precioFinal(
   producto: ProductoPublico,
   variante: VarianteTotem,
   medio: MedioDePago,
-  precios?: PreciosEnVivo
+  precios?: PreciosEnVivo,
+  promoPorcentaje = 0
 ) {
   const vVivo = precios?.variantes.get(variante.id_variante);
   const pVivo = precios?.productos.get(producto.id_producto);
@@ -134,7 +136,8 @@ function precioFinal(
       precio_venta: vVivo !== undefined ? vVivo.venta : variante.precio_venta,
       precio_efectivo: vVivo !== undefined ? vVivo.efectivo : variante.precio_efectivo,
     },
-    medio
+    medio,
+    promoPorcentaje
   );
 }
 
@@ -1628,6 +1631,8 @@ export default function SelfCheckoutApp({
   const [hayCatalogoNuevo, setHayCatalogoNuevo] = useState(false);
   // Los combos se refrescan con los precios (obtenerPreciosLocal), sin recargar.
   const [combos, setCombos] = useState<Combo[]>(combosIniciales);
+  // Promo de marca llevando otra cosa (lib/promoMarca.ts, 16/12). Llega con los precios.
+  const [promoMarca, setPromoMarca] = useState<PromoMarca | null>(null);
   // Black Friday (Gonzalo, 27/11): cartel en la pantalla de inicio hasta el lunes 30. Se apaga
   // solo el martes 1/12 a las 0 h (el tótem queda prendido días: se revisa cada 10 minutos).
   const [blackFriday, setBlackFriday] = useState(() => Date.now() < Date.parse("2026-12-01T03:00:00Z"));
@@ -1674,6 +1679,9 @@ export default function SelfCheckoutApp({
           const nuevos = p.combos;
           setCombos((prev) => (JSON.stringify(prev) === JSON.stringify(nuevos) ? prev : nuevos));
         }
+        // La promo de marca (16/12), con la misma consulta: se prende y se apaga sola por fecha.
+        const promoNueva = p.promoMarca ?? null;
+        setPromoMarca((prev) => (JSON.stringify(prev) === JSON.stringify(promoNueva) ? prev : promoNueva));
 
         setPreciosEnVivo((prev) => {
           // Si no cambió ningún precio no se toca el estado. En la placa del
@@ -2025,14 +2033,36 @@ export default function SelfCheckoutApp({
     return encontrados;
   }, [catalogoOrdenado, stockPorVariante, busquedaTexto]);
 
+  // Con la promo de marca (16/12): si hay otra cosa en el carrito, lo de esa marca baja (misma cuenta que el servidor).
+  const promoActiva = useMemo(
+    () =>
+      promoSeActiva(
+        promoMarca,
+        Object.entries(carrito).map(([id, cant]) => {
+          const it = itemPorVariante.get(id);
+          return { idMarca: it?.producto.id_marca ?? null, importe: (it?.precio ?? 0) * cant };
+        })
+      ),
+    [promoMarca, carrito, itemPorVariante]
+  );
   const itemsCarrito = useMemo<ItemCarrito[]>(() => {
     return Object.entries(carrito)
       .map(([idVariante, cantidad]) => {
         const item = itemPorVariante.get(idVariante);
-        return item ? { ...item, cantidad } : null;
+        if (!item) return null;
+        const pct = porcentajePromo(promoMarca, promoActiva, item.producto.id_marca);
+        if (pct > 0) {
+          return {
+            ...item,
+            cantidad,
+            precio: precioFinal(item.producto, item.variante, "OTRO", preciosEnVivo ?? undefined, pct),
+            precioEfectivo: precioFinal(item.producto, item.variante, "EFECTIVO", preciosEnVivo ?? undefined, pct),
+          };
+        }
+        return { ...item, cantidad };
       })
       .filter((i): i is ItemCarrito => i !== null);
-  }, [carrito, itemPorVariante]);
+  }, [carrito, itemPorVariante, promoMarca, promoActiva, preciosEnVivo]);
 
   const totalItemsCarrito = itemsCarrito.reduce((acc, i) => acc + i.cantidad, 0);
 
@@ -3023,6 +3053,13 @@ export default function SelfCheckoutApp({
             )}
 
             {/* Combos: el que ya armó, y el que le falta uno (sin interrumpir: «Ver» abre la oferta). */}
+            {/* Promo de marca (16/12): ya activa, o el empujón si solo lleva de esa marca. */}
+            {promoMarca && promoActiva && (
+              <div className="sc-combo-ok">🏷️ ¡{promoMarca.nombreMarca} con −{promoMarca.porcentaje}%! Ya está en el precio.</div>
+            )}
+            {promoMarca && !promoActiva && itemsCarrito.some((i) => i.producto.id_marca === promoMarca.idMarca) && (
+              <div className="sc-combo-ok">🏷️ Sumá cualquier otro producto y {promoMarca.nombreMarca} baja −{promoMarca.porcentaje}%</div>
+            )}
             {combosLista.aplicados.map((a) => (
               <div key={a.combo.id} className="sc-combo-ok">
                 🎉 ¡Armaste el {a.combo.nombre}!{a.descuento >= 500 ? ` Ahorrás $${formatearMonto(a.descuento)}` : ""}
@@ -3426,6 +3463,11 @@ export default function SelfCheckoutApp({
                 <span>Subtotal</span>
                 <span>${formatearMonto(subtotalCarrito + combosAhora.descuento)}</span>
               </div>
+              {promoMarca && promoActiva && (
+                <div className="sc-resumen-fila sc-resumen-desc-verde">
+                  <span>🏷️ Promo {promoMarca.nombreMarca} −{promoMarca.porcentaje}% (ya en el precio)</span>
+                </div>
+              )}
               {combosAhora.aplicados.map((a) => (
                 <div key={a.combo.id} className="sc-resumen-fila sc-resumen-desc-verde">
                   <span>

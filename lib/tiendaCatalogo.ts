@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { COLUMNAS_PRODUCTO_PUBLICO, COLUMNAS_VARIANTE_PUBLICA, COLUMNAS_PROFESIONAL_PUBLICO, traerMarcasPublicas, type ProfesionalPublico } from "@/lib/supabase";
 import { traerDeportistas, esPorKm, marcador, usuarioInstagram, diasParaCarrera, edadDe } from "@/lib/deportistas";
 import { traerCombos } from "@/lib/combosServidor";
+import { hastaCorto, traerPromoMarca } from "@/lib/promoMarca";
 import { fetchContenidoAsesor } from "@/lib/contenidoAsesor";
 import { cargarMarcasFabrica } from "@/lib/marcaFabrica";
 import { calificaciones } from "@/lib/opinionesProducto";
@@ -318,11 +319,20 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
       g: c.grupos.map((g) => ({ q: g.cantidad, ids: g.productos.filter((id) => enTienda.has(id)) })),
     }));
 
+  // Promo de marca llevando otra cosa (lib/promoMarca.ts, 16/12). `m` es el nombre como lo ve la tienda.
+  const promoDb = await traerPromoMarca(supabase);
+  const marcaPromo = promoDb ? marcaPorId.get(promoDb.idMarca) : undefined;
+  const promo =
+    promoDb && marcaPromo
+      ? { m: nombreMarca(marcaPromo.nombre), pct: promoDb.porcentaje, min: promoDb.minimoOtro, hasta: hastaCorto(promoDb) }
+      : null;
+
   return {
     generado: new Date().toISOString(),
     productos,
     marcas,
     combos,
+    promo,
     profesionales,
     deportistas,
     objetivos: contenido.objetivosGlobales.map((o) => o.nombre),

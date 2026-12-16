@@ -22,6 +22,7 @@ import {
 } from "@/lib/pedidosOnline";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aplicarCombos } from "@/lib/combos";
+import { porcentajePromo, promoSeActiva, traerPromoMarca } from "@/lib/promoMarca";
 import { traerCombos } from "@/lib/combosServidor";
 import { naveConfigurado, naveParaClientes } from "@/lib/nave";
 import { abandonarPagoTarjeta, linkDePagoTarjeta, revisarPagoTarjeta } from "@/lib/pagoTarjetaOnline";
@@ -224,6 +225,19 @@ export async function POST(req: NextRequest) {
         lista,
         efectivo,
       });
+    }
+
+    // Promo de marca llevando otra cosa (lib/promoMarca.ts, 16/12): baja lo de esa marca, con lista y efectivo.
+    const promo = await traerPromoMarca(supabase);
+    if (promoSeActiva(promo, armadas.map((a) => ({ idMarca: a.idMarca, importe: a.lista * a.linea.q })))) {
+      for (const a of armadas) {
+        const pct = porcentajePromo(promo, true, a.idMarca);
+        if (!pct) continue;
+        const p = prodPorId.get(a.idProducto);
+        const v = (variantes ?? []).find((x) => x.id_variante === a.idVariante);
+        a.lista = precioDe(p as never, v as never, "OTRO", pct);
+        a.efectivo = precioDe(p as never, v as never, "EFECTIVO", pct);
+      }
     }
 
     // Stock del local menos lo que ya está pedido online y todavía no salió.

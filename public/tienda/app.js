@@ -368,9 +368,26 @@
     }
     return { aplicados: COMBOS.map(function (c) { return por[c.id]; }).filter(Boolean), d: total };
   }
+  /* Promo de marca llevando otra cosa (lib/promoMarca.ts, 16/12): si en el pedido hay algo de otra marca,
+     lo de la marca de la promo baja `pct` sobre lista, con tarjeta y en efectivo (gana el más barato).
+     El servidor (api/tienda/pedido) hace la misma cuenta y es el que manda. */
+  var PROMO = D.promo || null;
+  function promoActiva() {
+    if (!PROMO) return false;
+    var hay = false, otro = 0, hayOtro = false;
+    carrito.forEach(function (l) { var p = POR_ID[l.id]; if (!p) return; if (p.m === PROMO.m) hay = true; else { hayOtro = true; otro += p.p * l.q; } });
+    return hay && hayOtro && otro >= (PROMO.min || 0);
+  }
+  function conPromo(p, activa) {
+    if (!activa || !PROMO || p.m !== PROMO.m) return { g: p.p, e: p.e || p.p };
+    var g = Math.round(p.p * (1 - PROMO.pct / 100));
+    return { g: g, e: Math.min(p.e || p.p, g) };
+  }
   function totales() {
-    var t = { u: 0, g: 0, e: 0, p: 0 };
-    carrito.forEach(function (l) { var p = POR_ID[l.id]; t.u += l.q; t.g += p.p * l.q; t.e += (p.e || p.p) * l.q; });
+    var t = { u: 0, g: 0, e: 0, p: 0, promoD: 0 };
+    var act = promoActiva();
+    carrito.forEach(function (l) { var p = POR_ID[l.id]; var c = conPromo(p, act); t.u += l.q; t.g += c.g * l.q; t.e += c.e * l.q; t.promoD += (p.p - c.g) * l.q; });
+    t.promo = act && t.promoD > 0;
     var cl = aplicarCombos('LISTA'), ce = aplicarCombos('EFECTIVO');
     t.g -= cl.d; t.e -= ce.d; t.combos = cl.aplicados; t.combosE = ce.aplicados;
     t.p = Math.floor(5 * t.g / 1000); // 5 puntos cada $1.000 (como puntosDe)
@@ -378,7 +395,10 @@
   }
   // Las líneas «🎁 Combo …» del pedido (con el descuento con tarjeta o transferencia).
   function filasCombos(t, estilo) {
-    return (t.combos || []).map(function (a) { return '<div class="total combo-ok"' + (estilo || '') + '><span>🎁 Combo ' + esc(a.c.n) + (a.veces > 1 ? ' ×' + a.veces : '') + '</span><b>−' + plata(a.d) + '</b></div>'; }).join('');
+    var promo = '';
+    if (PROMO && t.promo) promo = '<div class="total combo-ok"' + (estilo || '') + '><span>🏷️ Promo ' + esc(PROMO.m) + ' −' + PROMO.pct + '%</span><b>−' + plata(t.promoD) + '</b></div>';
+    else if (PROMO && carrito.some(function (l) { var p = POR_ID[l.id]; return p && p.m === PROMO.m; })) promo = '<div class="total combo-ok"' + (estilo || '') + '><span>🏷️ Sumá cualquier otro producto y ' + esc(PROMO.m) + ' baja −' + PROMO.pct + '%</span></div>';
+    return promo + (t.combos || []).map(function (a) { return '<div class="total combo-ok"' + (estilo || '') + '><span>🎁 Combo ' + esc(a.c.n) + (a.veces > 1 ? ' ×' + a.veces : '') + '</span><b>−' + plata(a.d) + '</b></div>'; }).join('');
   }
   function aviso(t) { var d = document.createElement('div'); d.className = 'aviso'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 1800); }
 
@@ -764,7 +784,8 @@
     return '<div class="fondo" data-a="cerrar-ficha"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="' + esc(p.t) + '"><div class="hoja-cab"><span></span><button class="redondo" data-a="cerrar-ficha" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div><div class="hoja-cuerpo">' +
       '<div class="f-foto">' + foto(p, 828) + '</div><h2 class="f-nombre">' + esc(p.t) + '</h2><span class="f-de">' + esc(nombreMarca(p.mf || p.m)) + ' · ' + esc(p.sc) + '</span>' +
       (p.rc ? '<div class="f-est">' + estrellas(p.r) + ' <b>' + coma(p.r) + '</b> · ' + p.rc + (p.rc === 1 ? ' opinión' : ' opiniones') + '</div>' : '') +
-      (p.s > 0 ? '<div class="f-precio"><b>' + plata(p.p) + '</b><span>' + plata(p.e || p.p) + ' efectivo</span></div>' : '<div class="f-precio"><span style="color:var(--gris)">Sin stock por ahora. Preguntá en la estación cuándo entra.</span></div>') + sabores(p) + '<div style="margin-top:10px" data-acc="' + p.id + '">' + boton(p) + '</div>' +
+      (p.s > 0 ? '<div class="f-precio"><b>' + plata(p.p) + '</b><span>' + plata(p.e || p.p) + ' efectivo</span></div>' : '<div class="f-precio"><span style="color:var(--gris)">Sin stock por ahora. Preguntá en la estación cuándo entra.</span></div>') +
+      (PROMO && p.m === PROMO.m && p.s > 0 ? '<p class="combo-ok" style="margin:6px 0 0;padding:6px 10px;border-radius:10px;font-size:13px">🏷️ <b>' + plata(Math.round(p.p * (1 - PROMO.pct / 100))) + '</b> llevando cualquier otro producto (−' + PROMO.pct + '% hasta el ' + esc(PROMO.hasta) + ')</p>' : '') + sabores(p) + '<div style="margin-top:10px" data-acc="' + p.id + '">' + boton(p) + '</div>' +
       // Compartir con un amigo (Gonzalo, 16/11): WhatsApp o lo que tenga el celu.
       '<button class="compartir" data-a="compartir" data-id="' + p.id + '">' + ic('compartir', 18) + 'Compartir con un amigo</button>' +
       // Nutrición en números, sin explicación. Después, el texto chico.

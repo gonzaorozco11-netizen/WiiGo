@@ -24,6 +24,7 @@ import { marcarPedidoEntregado } from "@/app/(app)/pedidos/actions";
 import { entregarOnlineDesdeCaja } from "@/app/(app)/pedidos-online/actions";
 import SumarClienteClub from "@/components/SumarClienteClub";
 import { aplicarCombos, partirEnCombos, type Combo, type ModoPrecio } from "@/lib/combos";
+import { porcentajePromo, promoSeActiva, type PromoMarca } from "@/lib/promoMarca";
 
 type Item = {
   variante: VarianteProducto;
@@ -165,8 +166,11 @@ export default function PosApp({
   pedido = null,
   aliasTransferencia = null,
   combos = [],
+  promoMarca = null,
   posnets = [],
 }: {
+  /** Promo de una marca llevando otra cosa (lib/promoMarca.ts). */
+  promoMarca?: PromoMarca | null;
   locales: Local[];
   productos: Producto[];
   variantes: VarianteProducto[];
@@ -326,14 +330,28 @@ export default function PosApp({
     () => new Map((pedidoActivo?.preciosVigentes ? pedidoActivo.items : []).map((i) => [i.idVariante, i])),
     [pedidoActivo]
   );
+  // Promo de marca llevando otra cosa (lib/promoMarca.ts, 16/12): se mira el carrito con precios de lista.
+  // Con un pedido no: sus precios ya vienen del pedido.
+  const promoActiva = useMemo(() => {
+    if (!promoMarca || pedidoActivo) return false;
+    const varPorId = new Map(variantes.map((v) => [v.id_variante, v]));
+    return promoSeActiva(
+      promoMarca,
+      Object.entries(carrito).map(([id, cant]) => {
+        const v = varPorId.get(id);
+        const p = v ? productoPorId.get(v.id_producto) : undefined;
+        return { idMarca: p?.id_marca ?? null, importe: p && v ? precioDe(p, v, "OTRO") * cant : 0 };
+      })
+    );
+  }, [promoMarca, pedidoActivo, carrito, variantes, productoPorId]);
   const precioCon = useCallback(
     (producto: Producto, variante: VarianteProducto, medio: "EFECTIVO" | "OTRO") => {
-      const hoy = precioDe(producto, variante, medio);
+      const hoy = precioDe(producto, variante, medio, porcentajePromo(promoMarca, promoActiva, producto.id_marca));
       const delPedido = preciosPedido.get(variante.id_variante);
       if (!delPedido) return hoy;
       return Math.min(hoy, medio === "EFECTIVO" ? delPedido.precioEfectivo : delPedido.precioLista);
     },
-    [preciosPedido]
+    [preciosPedido, promoMarca, promoActiva]
   );
 
   const items = useMemo<Item[]>(() => {
@@ -1415,6 +1433,16 @@ export default function PosApp({
           <span>Subtotal</span>
           <span>${formatearMonto(subtotalBruto)}</span>
         </div>
+        {promoMarca && promoActiva && (
+          <div className="text-sm font-semibold text-pink-700 bg-pink-50 border border-dashed border-pink-200 rounded-md px-2 py-1 mb-1">
+            🏷️ Promo {promoMarca.nombreMarca} −{promoMarca.porcentaje}% (ya está en el precio)
+          </div>
+        )}
+        {promoMarca && !promoActiva && !pedidoActivo && itemsCarrito.some((i) => i.producto.id_marca === promoMarca.idMarca) && (
+          <div className="text-xs text-pink-700 bg-pink-50 rounded-md px-2 py-1 mb-1">
+            Llevando cualquier otro producto, {promoMarca.nombreMarca} tiene −{promoMarca.porcentaje}%. ¡Ofrecéselo!
+          </div>
+        )}
         {combosAhora.aplicados.map((a) => (
           <div key={a.combo.id} className="flex justify-between items-center text-sm font-semibold text-orange-700 bg-orange-50 border border-dashed border-orange-200 rounded-md px-2 py-1 mb-1">
             <span>

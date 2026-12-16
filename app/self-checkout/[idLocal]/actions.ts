@@ -13,6 +13,7 @@ import { montoQuePideDni } from "@/lib/arca/config";
 import QRCode from "qrcode";
 import { obtenerClimaActual, type EstadoCielo } from "@/lib/clima";
 import { aplicarCombos, partirEnCombos } from "@/lib/combos";
+import { porcentajePromo, promoSeActiva, traerPromoMarca } from "@/lib/promoMarca";
 import { traerCombos } from "@/lib/combosServidor";
 import { saldoDe } from "@/lib/saldoFavor";
 import { leerCliente } from "@/lib/tiendaCuenta";
@@ -87,15 +88,19 @@ export async function obtenerPreciosLocal(): Promise<{
   productos: { idProducto: string; precio: number | null; precioEfectivo: number | null }[];
   /** Los combos activos: un precio nuevo aprobado se muestra sin recargar el tótem (17/11). */
   combos: Awaited<ReturnType<typeof traerCombos>> | null;
+  /** La promo de marca vigente (lib/promoMarca.ts); null si no hay. */
+  promoMarca?: Awaited<ReturnType<typeof traerPromoMarca>>;
 }> {
   const supabase = getSupabaseServerClient();
-  const [v, p, combos] = await Promise.all([
+  const [v, p, combos, promoMarca] = await Promise.all([
     supabase.from("variantes_producto").select("id_variante, precio_venta, precio_efectivo").eq("estado", "ACTIVO"),
     supabase.from("productos").select("id_producto, precio_venta, precio_efectivo").eq("estado", "ACTIVO"),
     traerCombos(supabase).catch(() => null),
+    traerPromoMarca(supabase),
   ]);
   return {
     combos,
+    promoMarca,
     variantes: (v.data ?? []).map((r) => ({
       idVariante: r.id_variante as string,
       precio: (r.precio_venta as number | null) ?? null,
@@ -251,6 +256,23 @@ export async function confirmarPedido(
     const varianteMap = new Map((variantesDb ?? []).map((v) => [v.id_variante as string, v]));
     const productoMap = new Map((productosDb ?? []).map((p) => [p.id_producto as string, p]));
 
+    // Promo de marca llevando otra cosa (lib/promoMarca.ts, 16/12): la misma cuenta que la pantalla.
+    const promo = await traerPromoMarca(supabase);
+    const promoActiva = promoSeActiva(
+      promo,
+      itemsPedido.map((i) => {
+        const v = varianteMap.get(i.idVariante);
+        const p = v ? productoMap.get(v.id_producto as string) : undefined;
+        if (!v || !p) return { idMarca: null, importe: 0 };
+        const lista = precioDe(
+          { precio_venta: p.precio_venta as number | null, precio_efectivo: p.precio_efectivo as number | null, descuento_porcentaje: p.descuento_porcentaje as number | null },
+          { precio_venta: v.precio_venta as number | null, precio_efectivo: v.precio_efectivo as number | null },
+          "OTRO"
+        );
+        return { idMarca: p.id_marca as string, importe: lista * Math.max(0, i.cantidad) };
+      })
+    );
+
     const items: ItemCarrito[] = [];
     for (const itemPedido of itemsPedido) {
       if (itemPedido.cantidad <= 0) return { error: "Cantidad inválida en el carrito." };
@@ -276,7 +298,8 @@ export async function confirmarPedido(
           precio_venta: variante.precio_venta as number | null,
           precio_efectivo: variante.precio_efectivo as number | null,
         },
-        medioPago === "EFECTIVO" ? "EFECTIVO" : "OTRO"
+        medioPago === "EFECTIVO" ? "EFECTIVO" : "OTRO",
+        porcentajePromo(promo, promoActiva, producto.id_marca as string)
       );
       // Un producto recién cargado puede no tener precio todavía (lo pone la
       // marca y lo aprueba WiiGo): no se cobra a $0.
