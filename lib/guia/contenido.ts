@@ -809,6 +809,23 @@ export const GUIAS: Guia[] = [
     tip: "Se puede contar con el local abierto: lo que se vende después de contarlo se descuenta solo al cerrar.",
   },
   {
+    id: "sellos",
+    audiencias: [...I],
+    pantalla: "sellos",
+    tema: "Stock",
+    titulo: "Marcar los sellos de los productos (Sin TACC, Vegano…)",
+    donde: "Menú → Catálogo → Sellos de los productos",
+    rutas: ["/sellos"],
+    pasos: [
+      "Te aparece un producto por vez, con su foto. Andá a la góndola y <b>agarrá el paquete</b>.",
+      "Tocá los sellos que trae impresos: <b>Sin TACC</b> (la espiga tachada), Sin azúcar agregada, Vegano, Sin lactosa, Orgánico, Kosher… Si no tiene ningún octógono negro, tocá <b>Libre de octógonos</b>.",
+      "Abajo tocá los <b>octógonos negros</b> que tenga (exceso en azúcares, sodio…) y tocá <b>Guardar y siguiente</b>. Si no tiene nada, <b>No tiene ningún sello</b>.",
+      "En lo que embolsamos nosotros, mirá la etiqueta de la <b>bolsa grande</b> del depósito (ingredientes y «Contiene…»). Lo ya cargado viene tildado: confirmá o corregí. Sin TACC no se puede marcar.",
+      "Si no encontrás el paquete, tocá <b>No lo encuentro, saltear</b>: vuelve a aparecer al final. Con el buscador de arriba podés corregir uno ya revisado.",
+    ],
+    tip: "Solo marcá lo que <b>ves impreso</b> en el paquete. Si dudás, no lo marques: un celíaco confía en eso.",
+  },
+  {
     id: "fraccionar",
     audiencias: [...I],
     pantalla: "fraccionar",

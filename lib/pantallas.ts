@@ -22,6 +22,9 @@ export const PANTALLAS_DISPONIBLES: PantallaDisponible[] = [
   { clave: "precios", label: "Precios (costos y márgenes)", grupo: "Catálogo" },
   { clave: "objetivos", label: "Objetivos del asesor", grupo: "Catálogo" },
   { clave: "catalogo-asesor", label: "Catálogo asesor", grupo: "Catálogo" },
+  // El equipo revisa cada paquete y toca sus sellos (Sin TACC, Vegano…): llena
+  // las preferencias de la pantalla asesora (Gonzalo, 16/12).
+  { clave: "sellos", label: "Sellos de los productos", grupo: "Catálogo" },
   // Estudiar los productos (lo aprobado) y, aparte, revisar/aprobar lo que
   // escribe la IA (eso es del Dueño, se puede delegar).
   { clave: "aprender", label: "Aprender (estudiar los productos)", grupo: "Catálogo" },

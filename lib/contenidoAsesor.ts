@@ -14,7 +14,16 @@ export async function fetchContenidoAsesor(supabase: SupabaseClient) {
       .order("orden", { ascending: true }),
     supabase.from("ficha_producto").select("*"),
     supabase.from("producto_objetivos").select("id_producto, id_objetivo"),
-    supabase.from("producto_filtros").select("id_producto, id_filtro"),
+    // De a 1000 (el tope de Supabase): con los sellos (16/12) pasan de mil filas.
+    (async () => {
+      const filas: { id_producto: string; id_filtro: string }[] = [];
+      for (let desde = 0; ; desde += 1000) {
+        const { data, error } = await supabase.from("producto_filtros").select("id_producto, id_filtro").order("id_relacion").range(desde, desde + 999);
+        if (error) return { data: filas, error };
+        filas.push(...((data ?? []) as typeof filas));
+        if ((data ?? []).length < 1000) return { data: filas, error: null };
+      }
+    })(),
   ]);
 
   const fichaPorProducto: Record<string, FichaProducto> = {};

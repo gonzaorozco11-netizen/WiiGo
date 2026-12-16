@@ -297,7 +297,9 @@ export default async function AsesorPage({ params }: { params: Promise<{ idLocal
       trayectoriaPorProfesional={trayectoriaPorProfesional}
       redesPorProfesional={redesPorProfesional}
       objetivos={contenido.objetivosGlobales}
-      filtros={contenido.filtrosGlobales}
+      // Solo las preferencias que ya tienen algún producto (16/12: los sellos nuevos
+      // —Vegano, Kosher…— aparecen recién cuando el equipo los marca en «Sellos»).
+      filtros={contenido.filtrosGlobales.filter((f) => Object.values(contenido.filtrosPorProducto).some((l) => l.includes(f.id_filtro)))}
       fichaPorProducto={contenido.fichaPorProducto}
       objetivosPorProducto={contenido.objetivosPorProducto}
       filtrosPorProducto={contenido.filtrosPorProducto}

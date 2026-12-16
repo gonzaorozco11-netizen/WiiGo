@@ -75,6 +75,8 @@ const GROUPS: NavGroup[] = [
       { href: "/carteles", label: "Carteles de góndola" },
       { href: "/objetivos", label: "Objetivos del asesor" },
       { href: "/catalogo-asesor", label: "Catálogo asesor" },
+      // Los sellos de cada paquete (Sin TACC, Vegano…), del equipo del local.
+      { href: "/sellos", label: "Sellos de los productos" },
       // Estudiar los productos. Revisar lo que escribe la IA se abre desde
       // adentro de Aprender (un solo ítem: con dos, Gonzalo veía «2 Aprender»).
       { href: "/aprender", label: "Aprender", tambien: "aprender-revisar" },
