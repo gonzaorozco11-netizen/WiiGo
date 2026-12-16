@@ -590,6 +590,17 @@ html.pn-abierto,html.pn-abierto body{overflow:hidden}
 /* Con el teclado abierto (16/12, iPhone): la hoja ocupa exactamente lo visible, sin cortarse ni dejar huecos. */
 .con-teclado .hoja{top:var(--arriba-visible,0px);bottom:auto;height:var(--alto-visible,100vh);max-height:none;padding-bottom:0;border-radius:0;animation:none}
 .con-teclado .hoja-cuerpo{flex:1 1 auto;min-height:0}
+/* Entrar: «Ya soy cliente» o «Crear cuenta» (16/12) */
+.elegir-cuenta{display:grid;gap:12px;margin:14px 0}
+.elegir-op{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--carta,#fff);border:1px solid var(--linea);border-radius:18px;padding:18px 16px;font:inherit;color:inherit;cursor:pointer}
+.elegir-op.fuerte{border:2px solid var(--bosque)}
+.eo-ic{flex:0 0 46px;height:46px;border-radius:50%;background:var(--bosque);color:#fff;display:grid;place-items:center}
+.eo-ic.claro{background:var(--salvia-t);color:var(--ef);font:800 26px/1 var(--texto)}
+.eo-tx{flex:1;display:flex;flex-direction:column;gap:2px}
+.eo-tx b{font-size:18px}
+.eo-tx small{font-size:14px;color:var(--gris)}
+.regalo-cuenta{margin:0;background:var(--salvia-t);border-radius:14px;padding:12px 14px;font-size:15px;line-height:1.35;color:#3f4d33}
+.campo.cumple-cuenta{background:var(--salvia-t);border-radius:12px;padding:12px;color:#3f4d33}
 .hoja-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 16px 6px}
 .hoja-cab h2{margin:0;font:800 24px/1.1 var(--display)}
 .hoja-cuerpo{overflow:auto;padding:0 16px 16px}
@@ -993,6 +1004,6 @@ label.fc-t{display:block}
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=57"></script>
+<script src="app.js?v=58"></script>
 </body>
 </html>

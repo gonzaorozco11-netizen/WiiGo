@@ -225,7 +225,7 @@
   function ordenar(l) { return l.slice().sort(function (a, b) { return (b.s > 0) - (a.s > 0) || (b.img ? 1 : 0) - (a.img ? 1 : 0) || a.t.localeCompare(b.t, 'es'); }); }
 
   /* estado */
-  var S = { vista: 'inicio', f: null, q: '', limite: 20, menu: false, menuMarca: null, menuQ: '', ficha: null, pedido: false, cuenta: false, paso: 'dni', datos: {}, usuario: null, enviando: false, compraAbierta: null };
+  var S = { vista: 'inicio', f: null, q: '', limite: 20, menu: false, menuMarca: null, menuQ: '', ficha: null, pedido: false, cuenta: false, paso: 'elegir', datos: {}, usuario: null, enviando: false, compraAbierta: null };
   // Regalo por crear la cuenta en la tienda (Gonzalo, 9/12, para la pauta). Igual que PUNTOS_BIENVENIDA_ONLINE en app/api/tienda/cuenta/route.ts.
   var REGALO_ALTA = 200;
   // Puntos WiiGo Club: 5 cada $1.000 en todo, el 0,5 % (Gonzalo, 16/11; antes 20 en productos WiiGo).
@@ -805,28 +805,42 @@
     var d = S.datos, cuerpo = '', espera = S.enviando ? ' disabled' : '';
     var t2 = function (t) { return '<h2 class="f-nombre" style="margin-top:0">' + t + '</h2>'; };
     if (S.usuario) cuerpo = miWiigo();
-    // Primero cómo registrarse (Gonzalo, 16/11): sin cuenta no se compra online. Es gratis y sin contraseña.
-    else if (S.paso === 'dni') cuerpo = t2('Creá tu cuenta o entrá') +
-      '<p class="texto-cuenta">Para comprar online necesitás tu cuenta WiiGo. Es gratis, sin contraseña, y es la misma del WiiGo Club.</p>' +
-      '<p class="texto-cuenta" style="font-weight:700;color:var(--energia)">🎁 Si es tu primera vez, te regalamos ' + REGALO_ALTA + ' puntos WiiGo Club.</p>' +
-      '<ol class="pasos-cuenta"><li><b>Poné tu DNI.</b> Si ya compraste en la estación, te reconocemos.</li><li><b>Si es tu primera vez,</b> completás nombre, apellido y mail.</li><li><b>Te llega un código</b> de 6 números al mail y listo.</li></ol>' +
-      '<div class="form"><label class="campo">Tu DNI<input id="c-dni" inputmode="numeric" autocomplete="off" placeholder="Solo números, sin puntos" value="' + esc(d.dni || '') + '"></label><button class="cta" data-a="c-dni"' + espera + '>' + (S.enviando ? 'Un momento…' : 'Seguir') + '</button></div>';
+    // 16/12 (Gonzalo): primero se elige «Ya soy cliente» o «Crear cuenta»; cada camino pide solo lo suyo.
+    else if (S.paso === 'elegir') cuerpo = t2('Entrá a WiiGo') +
+      '<p class="texto-cuenta">Es gratis y sin contraseña. Es la misma cuenta del WiiGo Club.</p>' +
+      '<div class="elegir-cuenta">' +
+      '<button class="elegir-op fuerte" data-a="c-ir" data-p="dni"><span class="eo-ic">' + ic('persona', 22) + '</span><span class="eo-tx"><b>Ya soy cliente</b><small>Compraste en la estación o ya tenés cuenta</small></span>' + ic('flecha', 20) + '</button>' +
+      '<button class="elegir-op" data-a="c-ir" data-p="nueva"><span class="eo-ic claro">+</span><span class="eo-tx"><b>Crear cuenta</b><small>Es tu primera vez · 4 datos, 30 segundos</small></span>' + ic('flecha', 20) + '</button>' +
+      '</div><p class="regalo-cuenta"><b>Regalo:</b> al crear tu cuenta te damos ' + REGALO_ALTA + ' puntos WiiGo Club.</p>';
+    else if (S.paso === 'dni') cuerpo = t2('Ya soy cliente') +
+      '<p class="texto-cuenta">Poné tu DNI y te mandamos un código al mail que tenemos.</p>' +
+      '<div class="form"><label class="campo">Tu DNI<input id="c-dni" inputmode="numeric" autocomplete="off" placeholder="Solo números, sin puntos" value="' + esc(d.dni || '') + '"></label><button class="cta" data-a="c-dni"' + espera + '>' + (S.enviando ? 'Un momento…' : 'Mandame el código') + '</button>' +
+      '<button class="ver-mas" style="margin-top:0" data-a="c-ir" data-p="nueva">No, es mi primera vez: crear cuenta</button></div>';
+    // Todo en una sola pantalla: DNI, nombre, apellido y mail; el cumple y lo opcional, a la vista.
+    else if (S.paso === 'nueva') cuerpo = t2('Crear cuenta') +
+      '<p class="texto-cuenta" style="font-weight:700;color:var(--ef)">Solo esto y listo. Te regalamos ' + REGALO_ALTA + ' puntos.</p><div class="form">' +
+      '<label class="campo">DNI<input id="c-dni-n" inputmode="numeric" autocomplete="off" placeholder="Solo números, sin puntos" value="' + esc(d.dni || '') + '"></label>' +
+      '<div class="dos"><label class="campo">Nombre<input id="c-nombre" autocomplete="given-name"></label><label class="campo">Apellido<input id="c-apellido" autocomplete="family-name"></label></div>' +
+      '<label class="campo">Mail<input id="c-mail" type="email" autocomplete="email" placeholder="tu@mail.com"><small style="font-weight:500">Te llega un código de 6 números para entrar.</small></label>' +
+      '<label class="campo cumple-cuenta">🎁 Tu cumple: ¡para hacerte un regalo!<input id="c-cumple" type="date"></label>' +
+      '<label class="campo">Tu WhatsApp (opcional)<input id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="261 555-1234" maxlength="20"><small style="font-weight:500">Para avisarte cuando tu pedido esté listo.</small></label>' +
+      '<label class="tilde"><input id="c-promos" type="checkbox"><span>Quiero recibir novedades y promos por mail<small>Te das de baja cuando quieras.</small></span></label>' +
+      '<button class="cta" data-a="c-nueva"' + espera + '>' + (S.enviando ? 'Mandando…' : 'Crear cuenta y mandar el código') + '</button>' +
+      '<button class="ver-mas" style="margin-top:0" data-a="c-ir" data-p="dni">Ya soy cliente</button></div>';
     // Con un DNI del Club sin mail no se muestra nada de esa persona hasta que confirme su apellido.
-    else if (S.paso === 'datos') cuerpo = t2(d.encontrado ? 'Este DNI ya es del Club' : 'Creá tu cuenta') +
-      '<p class="texto-cuenta">' + (d.encontrado ? 'Confirmá tu apellido y sumá tu mail para entrar desde el celu.' : 'Es la misma cuenta del WiiGo Club: tus puntos se suman online y en la estación. 🎁 Al crearla te regalamos ' + REGALO_ALTA + ' puntos.') + '</p><div class="form">' +
-      (d.encontrado ? '<label class="campo">Tu apellido<input id="c-apellido-conf" autocomplete="family-name"><small style="font-weight:500">Para cuidar tu cuenta: el mismo que diste en la estación.</small></label>'
-        : '<div class="dos"><label class="campo">Nombre<input id="c-nombre" autocomplete="given-name"></label><label class="campo">Apellido<input id="c-apellido" autocomplete="family-name"></label></div>') +
+    else if (S.paso === 'datos') cuerpo = t2('Este DNI ya es del Club') +
+      '<p class="texto-cuenta">Confirmá tu apellido y sumá tu mail para entrar desde el celu.</p><div class="form">' +
+      '<label class="campo">Tu apellido<input id="c-apellido-conf" autocomplete="family-name"><small style="font-weight:500">Para cuidar tu cuenta: el mismo que diste en la estación.</small></label>' +
       '<label class="campo">DNI<input value="' + esc(d.dni) + '" readonly></label><label class="campo">Mail<input id="c-mail" type="email" autocomplete="email" placeholder="tu@mail.com"></label>' +
-      '<label class="campo">Cumpleaños<input id="c-cumple" type="date"></label>' +
-      // Su WhatsApp (Gonzalo, 28/11): opcional, queda para todos sus pedidos.
-      '<label class="campo">Tu WhatsApp<input id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="261 555-1234" maxlength="20"><small style="font-weight:500">Opcional. Para avisarte cuando tu pedido esté listo.</small></label>' +
-      '<label class="tilde"><input id="c-promos" type="checkbox"><span>Quiero recibir novedades y promos por mail<small>Es opcional. Te das de baja cuando quieras.</small></span></label>' +
-      '<button class="cta" data-a="c-datos"' + espera + '>' + (S.enviando ? 'Mandando…' : 'Mandame el código') + '</button><button class="ver-mas" style="margin-top:0" data-a="c-volver">Usar otro DNI</button></div>';
+      '<label class="campo cumple-cuenta">🎁 Tu cumple: ¡para hacerte un regalo!<input id="c-cumple" type="date"></label>' +
+      '<label class="campo">Tu WhatsApp (opcional)<input id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="261 555-1234" maxlength="20"><small style="font-weight:500">Para avisarte cuando tu pedido esté listo.</small></label>' +
+      '<label class="tilde"><input id="c-promos" type="checkbox"><span>Quiero recibir novedades y promos por mail<small>Te das de baja cuando quieras.</small></span></label>' +
+      '<button class="cta" data-a="c-datos"' + espera + '>' + (S.enviando ? 'Mandando…' : 'Mandame el código') + '</button><button class="ver-mas" style="margin-top:0" data-a="c-volver">Volver</button></div>';
     else cuerpo = t2('Revisá tu mail') + '<p class="texto-cuenta">Te mandamos un código de 6 números a <b>' + esc(d.mail || 'tu mail') + '</b>. Vence en 15 minutos. Si no lo ves, mirá en «Spam» o «Promociones».</p>' +
       '<div class="form"><label class="campo">Código<input id="c-codigo" class="codigo" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label><button class="cta naranja" data-a="c-codigo"' + espera + '>' + (S.enviando ? 'Entrando…' : 'Entrar') + '</button>' +
       '<button class="ver-mas" style="margin-top:0" data-a="c-volver">Usar otro DNI</button></div>' +
       (d.encontrado === undefined ? '<p class="f-chico">¿Ese no es tu mail? Pedí que lo corrijan en la estación.</p>' : '');
-    return '<div class="fondo" data-a="cerrar-cuenta"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="Mi WiiGo"><div class="hoja-cab"><span></span><button class="redondo" data-a="cerrar-cuenta" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div><div class="hoja-cuerpo">' + cuerpo + '</div></section>';
+    return '<div class="fondo" data-a="cerrar-cuenta"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="Mi WiiGo"><div class="hoja-cab">' + (!S.usuario && S.paso !== 'elegir' ? '<button class="redondo" data-a="c-ir" data-p="elegir" aria-label="Volver">' + ic('atras', 20) + '</button>' : '<span></span>') + '<button class="redondo" data-a="cerrar-cuenta" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div><div class="hoja-cuerpo">' + cuerpo + '</div></section>';
   }
   function fechaCorta(iso) { return new Date(iso).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/Argentina/Buenos_Aires' }); }
   // Estrellas en texto: ★★★★☆
@@ -1846,14 +1860,38 @@
       (d.prod || []).forEach(function (x) { if (POR_ID[x.id]) refrescar(x.id); });
       aviso(n ? 'Sumamos ' + n + (n === 1 ? ' producto' : ' productos') + ' a tu pedido' : 'Ya tenés todo en tu pedido');
     },
-    cuenta: function () { S.cuenta = true; S.pedido = false; S.ficha = null; S.menu = false; if (!S.usuario && S.paso !== 'codigo') { S.paso = 'dni'; } pintarCapas(); var i = document.getElementById('c-dni'); if (i) i.focus(); },
+    cuenta: function () { S.cuenta = true; S.pedido = false; S.ficha = null; S.menu = false; if (!S.usuario && S.paso !== 'codigo') { S.paso = 'elegir'; } pintarCapas(); },
     'cerrar-cuenta': function () { S.cuenta = false; S.opinar = null; pintarCapas(); },
-    'c-volver': function () { S.paso = 'dni'; S.datos = {}; pintarCapas(); },
+    'c-volver': function () { S.paso = 'elegir'; S.datos = {}; pintarCapas(); },
+    // «Ya soy cliente» / «Crear cuenta» (16/12): cambia de camino y lleva el DNI si ya lo escribió.
+    'c-ir': function (d) {
+      var dniYa = (document.getElementById('c-dni') || document.getElementById('c-dni-n') || {}).value;
+      S.datos = { dni: (dniYa || S.datos.dni || '').replace(/\D/g, '') }; S.paso = d.p; pintarCapas();
+      var i = document.getElementById(d.p === 'dni' ? 'c-dni' : 'c-dni-n'); if (i && !i.value) i.focus();
+    },
+    'c-nueva': function () {
+      var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
+      var dni = v('c-dni-n').replace(/\D/g, '');
+      if (dni.length < 7) return aviso('Escribí tu DNI, sin puntos');
+      if (!v('c-nombre') || !v('c-apellido')) return aviso('Completá tu nombre y apellido');
+      if (!/^\S+@\S+\.\S+$/.test(v('c-mail'))) return aviso('Revisá el mail');
+      var digTel = v('c-tel').replace(/\D/g, '');
+      if (v('c-tel') && (digTel.length < 10 || digTel.length > 13)) return aviso('Revisá tu WhatsApp: con la característica, por ejemplo 261 555-1234');
+      S.datos = { dni: dni, encontrado: false };
+      // Si el DNI ya era del Club sin mail, el apellido que escribió sirve de confirmación; si ya tenía mail, el código va a ese.
+      pasoCuenta({ accion: 'datos', dni: dni, nombre: v('c-nombre'), apellido: v('c-apellido'), apellidoConf: v('c-apellido'), email: v('c-mail'), cumple: v('c-cumple'), tel: v('c-tel'), promos: document.getElementById('c-promos').checked },
+        function (r) { S.datos.mail = r.mail; S.paso = 'codigo'; });
+    },
     'c-dni': function () {
       var dni = (document.getElementById('c-dni').value || '').replace(/\D/g, '');
       if (dni.length < 7) return aviso('Escribí tu DNI, sin puntos');
       S.datos = { dni: dni };
-      pasoCuenta({ accion: 'dni', dni: dni }, function (r) { if (r.paso === 'codigo') { S.datos.mail = r.mail; S.paso = 'codigo'; } else { S.datos.encontrado = !!r.encontrado; S.paso = 'datos'; } });
+      pasoCuenta({ accion: 'dni', dni: dni }, function (r) {
+        if (r.paso === 'codigo') { S.datos.mail = r.mail; S.paso = 'codigo'; }
+        else if (r.encontrado) { S.datos.encontrado = true; S.paso = 'datos'; }
+        // Dijo «ya soy cliente» pero ese DNI no está: lo pasamos a crear la cuenta con el DNI ya puesto.
+        else { S.paso = 'nueva'; setTimeout(function () { aviso('No encontramos ese DNI: creá tu cuenta, es rapidísimo'); var i = document.getElementById('c-nombre'); if (i) i.focus(); }, 50); }
+      });
     },
     'c-datos': function () {
       var v = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; }, d = S.datos;
@@ -1872,7 +1910,7 @@
       pasoCuenta({ accion: 'codigo', dni: S.datos.dni, codigo: codigo }, function (r) {
         // Pasó por «Creá tu cuenta» (no solo entró de nuevo): es el momento de contarle cómo funciona el Club (16/11).
         var recien = S.datos.encontrado !== undefined;
-        S.usuario = r.usuario; S.paso = 'dni'; S.datos = {}; cargarPedidos();
+        S.usuario = r.usuario; S.paso = 'elegir'; S.datos = {}; cargarPedidos();
         S.bienvenida = recien;
         S.regalo = r.regalo || 0; // puntos de regalo por cuenta nueva (9/12)
         var conRegalo = S.regalo ? ' Te regalamos ' + S.regalo + ' puntos 🎁' : '';
