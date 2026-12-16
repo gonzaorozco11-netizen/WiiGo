@@ -13,6 +13,26 @@ create table if not exists sellos_revision (
 );
 alter table sellos_revision enable row level security;
 
+-- Vencimientos de lo envasado (16/12): en la misma revisión se cargan las fechas que hay
+-- en la góndola, cada una con cuántas unidades. Se reemplazan enteras cada vez que se
+-- revisa o se controla. Lo fraccionado no va acá: sale de las tandas de Fraccionar.
+create table if not exists vencimientos_lotes (
+  id_lote uuid primary key default gen_random_uuid(),
+  id_producto uuid not null references productos(id_producto) on delete cascade,
+  vence date not null,
+  solo_mes boolean not null default false,
+  cantidad integer not null check (cantidad > 0),
+  cargado_por text,
+  cargado_en timestamptz not null default now()
+);
+create index if not exists vencimientos_lotes_producto on vencimientos_lotes(id_producto);
+alter table vencimientos_lotes enable row level security;
+
+-- Cuándo se miraron las fechas de cada producto por última vez (y si no trae fecha).
+alter table sellos_revision add column if not exists fechas_en timestamptz;
+alter table sellos_revision add column if not exists sin_fecha boolean not null default false;
+alter table sellos_revision add column if not exists stock_al_revisar integer;
+
 -- Los sellos nuevos. En la pantalla asesora aparecen recién cuando algún producto los tiene.
 insert into filtros_producto (nombre, nombre_en, nombre_pt, orden, estado)
 select v.nombre, v.en, v.pt, v.orden, 'ACTIVO'

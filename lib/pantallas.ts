@@ -24,7 +24,7 @@ export const PANTALLAS_DISPONIBLES: PantallaDisponible[] = [
   { clave: "catalogo-asesor", label: "Catálogo asesor", grupo: "Catálogo" },
   // El equipo revisa cada paquete y toca sus sellos (Sin TACC, Vegano…): llena
   // las preferencias de la pantalla asesora (Gonzalo, 16/12).
-  { clave: "sellos", label: "Sellos de los productos", grupo: "Catálogo" },
+  { clave: "sellos", label: "Revisar productos (sellos y vencimientos)", grupo: "Catálogo" },
   // Estudiar los productos (lo aprobado) y, aparte, revisar/aprobar lo que
   // escribe la IA (eso es del Dueño, se puede delegar).
   { clave: "aprender", label: "Aprender (estudiar los productos)", grupo: "Catálogo" },
@@ -52,6 +52,8 @@ export const PANTALLAS_DISPONIBLES: PantallaDisponible[] = [
   // El conteo del turno: cada operativo cuenta sus productos sin ver el
   // número y firma. Es del equipo del local (Operaciones).
   { clave: "conteo", label: "Contar stock en el turno", grupo: "Stock" },
+  // Lo vencido y lo que vence en 1, 2 y 3 meses, para decidir ofertas (Gonzalo, 16/12).
+  { clave: "vencimientos", label: "Por vencer", grupo: "Stock" },
   // Pasar el granel de Alifrut (en kilos, en el depósito) a bolsitas: suma a la
   // góndola y deja los stickers para imprimir. Del equipo del local.
   { clave: "fraccionar", label: "Fraccionar (granel → bolsitas)", grupo: "Stock" },

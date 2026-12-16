@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { guardarSellos } from "@/app/(app)/sellos/actions";
-import { OCTOGONOS, esSinTacc, iconoSello, type ProductoSellos } from "@/lib/sellos";
+import { OCTOGONOS, esSinTacc, iconoSello, pendiente, type ProductoSellos } from "@/lib/sellos";
 
 // Sellos de los productos (Gonzalo, 16/12, maqueta aprobada): uno por uno, el que
 // falta revisar; se tocan los sellos del paquete y «Guardar y siguiente».
@@ -11,10 +11,21 @@ type Sello = { id: string; nombre: string };
 const norm = (t: string) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const lindo = (t: string) => t.charAt(0) + t.slice(1).toLowerCase().replace(/\s+/g, " ");
 
-export default function SellosApp({ productos, sellos, faltaSql }: { productos: ProductoSellos[]; sellos: Sello[]; faltaSql: boolean }) {
+// Una fecha de la góndola: mes y año siempre, el día si figura en el paquete.
+type FilaFecha = { mes: number; anio: number; dia: number | null; cantidad: number };
+const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+const finDeMes = (anio: number, mes: number) => new Date(Date.UTC(anio, mes, 0)).toISOString().slice(0, 10);
+const aFila = (l: { vence: string; soloMes: boolean; cantidad: number }): FilaFecha => {
+  const [a, m, d] = l.vence.split("-").map(Number);
+  return { anio: a, mes: m, dia: l.soloMes ? null : d, cantidad: l.cantidad };
+};
+const aLote = (f: FilaFecha) =>
+  f.dia ? { vence: `${f.anio}-${String(f.mes).padStart(2, "0")}-${String(f.dia).padStart(2, "0")}`, soloMes: false, cantidad: f.cantidad } : { vence: finDeMes(f.anio, f.mes), soloMes: true, cantidad: f.cantidad };
+
+export default function SellosApp({ productos, sellos, faltaSql, abrir }: { productos: ProductoSellos[]; sellos: Sello[]; faltaSql: boolean; abrir: string | null }) {
   const [lista, setLista] = useState(productos);
   const [salteados, setSalteados] = useState<string[]>([]);
-  const [elegidoId, setElegidoId] = useState<string | null>(null);
+  const [elegidoId, setElegidoId] = useState<string | null>(abrir);
   const [q, setQ] = useState("");
   const [hoy, setHoy] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -23,17 +34,29 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
   const [confirmar, setConfirmar] = useState(false);
   const [loVi, setLoVi] = useState(false);
 
-  const faltan = lista.filter((p) => !p.revisado);
+  const faltan = lista.filter(pendiente);
   // El que toca: el elegido en el buscador, o el primero que falta (los salteados al final).
   const actual = useMemo(() => {
     if (elegidoId) return lista.find((p) => p.id === elegidoId) ?? null;
-    const pend = lista.filter((p) => !p.revisado);
+    const pend = lista.filter(pendiente);
     return pend.find((p) => !salteados.includes(p.id)) ?? pend.find((p) => p.id === salteados[0]) ?? null;
   }, [lista, elegidoId, salteados]);
 
   const [marcados, setMarcados] = useState<{ id: string | null; sellos: string[]; octo: string[] }>({ id: null, sellos: [], octo: [] });
   // Al cambiar de producto, arranca con lo que ya tenía cargado.
   const sel = marcados.id === actual?.id ? marcados : { id: actual?.id ?? null, sellos: actual?.sellos ?? [], octo: actual?.octogonos ?? [] };
+
+  // Las fechas del producto actual (arranca con las que ya tenía, o una fila vacía si hay stock).
+  const hoyFila = (): FilaFecha => ({ mes: new Date().getMonth() + 1, anio: new Date().getFullYear(), dia: null, cantidad: Math.max(1, actual?.hay ?? 1) });
+  const [fechasDe, setFechasDe] = useState<{ id: string | null; filas: FilaFecha[]; sinFecha: boolean }>({ id: null, filas: [], sinFecha: false });
+  const fe =
+    fechasDe.id === actual?.id
+      ? fechasDe
+      : { id: actual?.id ?? null, filas: actual?.lotes.length ? actual.lotes.map(aFila) : actual && actual.hay > 0 && !actual.sinFecha ? [hoyFila()] : [], sinFecha: !!actual?.sinFecha };
+  const cambiarFila = (i: number, cambio: Partial<FilaFecha>) => setFechasDe({ ...fe, filas: fe.filas.map((f, k) => (k === i ? { ...f, ...cambio } : f)) });
+  const conFecha = fe.filas.reduce((a, f) => a + f.cantidad, 0);
+  const pideFechas = !!actual && (actual.hay > 0 || fe.filas.length > 0);
+  const anioHoy = new Date().getFullYear();
 
   const encontrados = q.trim().length >= 2 ? lista.filter((p) => norm(p.nombre + " " + p.marca).includes(norm(q.trim()))).slice(0, 8) : [];
 
@@ -46,13 +69,25 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
     if (!actual) return;
     setError(null);
     const s = sinSellos ? [] : sel.sellos, o = sinSellos ? [] : sel.octo;
+    if (pideFechas && !fe.sinFecha && fe.filas.length === 0) {
+      setConfirmar(false);
+      return setError("Cargá la fecha de vencimiento o tocá «No trae fecha».");
+    }
+    const lotes = fe.sinFecha ? [] : fe.filas.filter((f) => f.cantidad > 0).map(aLote);
+    const eraPendiente = pendiente(actual);
     empezar(async () => {
-      const r = await guardarSellos(actual.id, s, o, sinSellos);
+      const r = await guardarSellos(actual.id, s, o, sinSellos, pideFechas ? { lotes, sinFecha: fe.sinFecha } : null);
       setConfirmar(false);
       setLoVi(false);
       if (r.error) return setError(r.error);
-      setLista((l) => l.map((p) => (p.id === actual.id ? { ...p, sellos: s, octogonos: o, revisado: true, revisadoPor: r.revisadoPor ?? null } : p)));
-      if (!actual.revisado) setHoy((n) => n + 1);
+      setLista((l) =>
+        l.map((p) =>
+          p.id === actual.id
+            ? { ...p, sellos: s, octogonos: o, revisado: true, revisadoPor: r.revisadoPor ?? null, lotes: pideFechas ? lotes : p.lotes, necesitaFechas: false, sinFecha: pideFechas ? fe.sinFecha : p.sinFecha }
+            : p
+        )
+      );
+      if (eraPendiente) setHoy((n) => n + 1);
       setSalteados((x) => x.filter((id) => id !== actual.id));
       setElegidoId(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -73,7 +108,8 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
   return (
     <div className="max-w-xl mx-auto flex flex-col gap-4 pb-10">
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-extrabold">Sellos de los productos</h1>
+        <h1 className="text-2xl font-extrabold">Revisar productos</h1>
+        <p className="text-sm text-neutral-600">Sellos y fechas de vencimiento de lo que viene cerrado de fábrica.</p>
         <p className="text-sm text-neutral-600">
           Faltan <b>{faltan.length}</b> de {lista.length}
           {hoy > 0 && <> · hoy revisaste <b>{hoy}</b></>}
@@ -132,7 +168,9 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
                 {actual.fraccionado && " · fraccionado en el local"}
                 {actual.hay <= 0 && " · sin stock"}
               </span>
-              {actual.revisado && <span className="text-xs text-[#4c6b3c] font-semibold">Ya revisado{actual.revisadoPor ? ` por ${actual.revisadoPor}` : ""}: podés corregirlo</span>}
+              {actual.revisado && actual.necesitaFechas && <span className="text-xs text-amber-700 font-semibold">Entró mercadería nueva: cargá las fechas que hay ahora</span>}
+              {actual.revisado && !actual.necesitaFechas && <span className="text-xs text-[#4c6b3c] font-semibold">Ya revisado{actual.revisadoPor ? ` por ${actual.revisadoPor}` : ""}: podés corregirlo</span>}
+              {actual.hay > 0 && <span className="text-xs text-neutral-500">Hay {actual.hay} según el sistema</span>}
             </div>
           </div>
 
@@ -187,6 +225,64 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
             </>
           )}
 
+          {pideFechas && (
+            <div className="flex flex-col gap-3 rounded-2xl border-2 border-neutral-900 bg-white p-4">
+              <p className="font-bold">
+                📅 ¿Cuándo vencen? <span className="font-normal text-neutral-500">Mirá todos los de la góndola</span>
+              </p>
+              {!fe.sinFecha &&
+                fe.filas.map((f, i) => (
+                  <div key={i} className="flex flex-wrap items-end gap-2 rounded-xl bg-[#faf7f0] p-2.5">
+                    <label className="flex flex-col text-xs font-bold text-neutral-600">
+                      Día <span className="font-normal">(si figura)</span>
+                      <select value={f.dia ?? ""} onChange={(e) => cambiarFila(i, { dia: e.target.value ? Number(e.target.value) : null })} className="mt-1 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-base font-semibold text-neutral-900">
+                        <option value="">—</option>
+                        {Array.from({ length: 31 }, (_, k) => k + 1).map((d) => <option key={d} value={d}>{d}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex flex-col text-xs font-bold text-neutral-600">
+                      Mes
+                      <select value={f.mes} onChange={(e) => cambiarFila(i, { mes: Number(e.target.value) })} className="mt-1 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-base font-semibold text-neutral-900">
+                        {MESES.map((m, k) => <option key={m} value={k + 1}>{m}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex flex-col text-xs font-bold text-neutral-600">
+                      Año
+                      <select value={f.anio} onChange={(e) => cambiarFila(i, { anio: Number(e.target.value) })} className="mt-1 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-base font-semibold text-neutral-900">
+                        {Array.from({ length: 8 }, (_, k) => anioHoy - 1 + k).map((a) => <option key={a} value={a}>{a}</option>)}
+                      </select>
+                    </label>
+                    <span className="ml-auto flex items-center gap-2">
+                      <button type="button" aria-label="Uno menos" onClick={() => cambiarFila(i, { cantidad: Math.max(1, f.cantidad - 1) })} className="h-10 w-10 rounded-full border border-neutral-300 bg-white text-xl">−</button>
+                      <b className="w-8 text-center text-lg tabular-nums">{f.cantidad}</b>
+                      <button type="button" aria-label="Uno más" onClick={() => cambiarFila(i, { cantidad: f.cantidad + 1 })} className="h-10 w-10 rounded-full border border-neutral-300 bg-white text-xl">+</button>
+                      <button type="button" aria-label="Sacar esta fecha" onClick={() => setFechasDe({ ...fe, filas: fe.filas.filter((_, k) => k !== i) })} className="px-2 text-lg text-neutral-500">✕</button>
+                    </span>
+                  </div>
+                ))}
+              {!fe.sinFecha && (
+                <button type="button" onClick={() => setFechasDe({ ...fe, filas: [...fe.filas, { ...hoyFila(), cantidad: 1 }] })} className="rounded-xl border-2 border-neutral-900 py-2.5 font-bold">
+                  + Otra fecha
+                </button>
+              )}
+              {!fe.sinFecha && fe.filas.length > 0 && (
+                <p className={`text-sm font-bold ${conFecha === actual.hay ? "text-[#4c6b3c]" : "text-amber-700"}`}>
+                  {conFecha === actual.hay
+                    ? `✓ ${conFecha} de ${actual.hay} unidades con fecha`
+                    : `Pusiste ${conFecha} y el sistema dice que hay ${actual.hay}: fijate si hay otro escondido o si falta alguno.`}
+                </p>
+              )}
+              <button
+                type="button"
+                aria-pressed={fe.sinFecha}
+                onClick={() => setFechasDe({ ...fe, sinFecha: !fe.sinFecha, filas: !fe.sinFecha ? [] : [hoyFila()] })}
+                className={`rounded-xl border-2 py-2.5 font-bold ${fe.sinFecha ? "border-[#4c6b3c] bg-[#eef0e8] text-[#2f4724]" : "border-neutral-200"}`}
+              >
+                {fe.sinFecha ? "✓ No trae fecha de vencimiento" : "No trae fecha de vencimiento"}
+              </button>
+            </div>
+          )}
+
           {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
           <div className="grid gap-2 pt-1">
@@ -202,7 +298,7 @@ export default function SellosApp({ productos, sellos, faltaSql }: { productos: 
             <button type="button" disabled={guardando || faltaSql} onClick={() => guardar(true)} className="rounded-2xl border-2 border-neutral-900 bg-white py-3.5 text-base font-bold disabled:opacity-50">
               No tiene ningún sello
             </button>
-            {!actual.revisado && (
+            {pendiente(actual) && (
               <button type="button" onClick={saltear} className="py-2 text-sm font-semibold text-neutral-500">
                 No lo encuentro, saltear
               </button>

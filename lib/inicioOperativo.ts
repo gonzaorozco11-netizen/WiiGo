@@ -1,7 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fechaHoraArgentina, minutosDeHora } from "@/lib/horarios";
 import { POR_TURNO, adentroEnLocal, personaDeUsuario } from "@/lib/conteoStock";
-import { SELLOS_POR_TURNO, sellosDelTurno } from "@/lib/sellos";
+import { SELLOS_POR_TURNO } from "@/lib/sellos";
+import { sellosDelTurno } from "@/lib/sellosTurno";
+import { estadoVencimientos, grupoDe } from "@/lib/vencimientos";
 import { localDeSesion } from "@/lib/fraccionado";
 import { contarCartelesUrgentes } from "@/lib/tareasEtiqueta";
 import { cartelesNuevosPendientes, stickersPorPegar } from "@/lib/entradas";
@@ -419,18 +421,50 @@ export async function armarInicioOperativo(
   // y vuelve el turno siguiente; si entra un producto nuevo, vuelve a aparecer.
   if (puede("sellos") && adentro && entradaHoy) {
     const s = await sellosDelTurno(supabase, sesion.nombre, entradaHoy.fecha_hora).catch(() => null);
+    // Se vendió algo que tenía fechas distintas: que miren cuáles quedaron (16/12). No tiene tope por turno.
+    if (s && s.controlar > 0) {
+      agregar({
+        clave: "controlar-fechas",
+        titulo: `Controlar fechas: ${s.controlar} ${s.controlar === 1 ? "producto" : "productos"}`,
+        detalle: "Se vendieron y tenían fechas distintas. Tocá y mirá cuáles quedaron.",
+        href: "/sellos/fechas",
+        icono: "📅",
+        badge: s.controlar,
+        badgeTono: "ambar",
+        deshabilitado: false,
+      });
+    }
     if (s && s.faltan > 0 && s.hechos < SELLOS_POR_TURNO) {
       const tocan = Math.min(SELLOS_POR_TURNO, s.hechos + s.faltan);
       agregar({
         clave: "sellos",
-        titulo: s.faltan < SELLOS_POR_TURNO && s.hechos === 0 ? `Sellos: ${s.faltan} ${s.faltan === 1 ? "producto nuevo" : "productos"} para revisar` : `Sellos: revisá ${tocan} productos en este turno`,
-        detalle: `Llevás ${s.hechos} de ${tocan} · se hace en el salón, frente a la góndola`,
+        titulo: s.faltan < SELLOS_POR_TURNO && s.hechos === 0 ? `Revisar productos: ${s.faltan} ${s.faltan === 1 ? "producto" : "productos"}` : `Revisar productos: ${tocan} en este turno`,
+        detalle: `Sellos y vencimientos · llevás ${s.hechos} de ${tocan} · en el salón, frente a la góndola`,
         href: "/sellos",
         icono: "🏷️",
         badge: tocan - s.hechos,
         badgeTono: "ambar",
         deshabilitado: false,
       });
+    }
+  }
+  // Por vencer (16/12): lo vencido y lo que vence este mes, para quien decide ofertas.
+  if (puede("vencimientos")) {
+    const venc = await estadoVencimientos(supabase).catch(() => null);
+    if (venc) {
+      const vencidos = venc.filter((p) => grupoDe(p) === "VENCIDO").length;
+      const mes = venc.filter((p) => grupoDe(p) === "MES").length;
+      if (vencidos + mes > 0)
+        agregar({
+          clave: "por-vencer",
+          titulo: vencidos ? `⚠️ ${vencidos} ${vencidos === 1 ? "producto vencido" : "productos vencidos"} en la góndola` : `⚠️ ${mes} ${mes === 1 ? "producto vence" : "productos vencen"} este mes`,
+          detalle: vencidos && mes ? `Y ${mes} más vencen este mes` : "Mirá cuáles y decidí ofertas",
+          href: "/vencimientos",
+          icono: "📅",
+          badge: vencidos + mes,
+          alerta: vencidos > 0,
+          deshabilitado: false,
+        });
     }
   }
   // El conteo de stock del turno, con cuántos le faltan contar.

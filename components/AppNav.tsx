@@ -76,7 +76,7 @@ const GROUPS: NavGroup[] = [
       { href: "/objetivos", label: "Objetivos del asesor" },
       { href: "/catalogo-asesor", label: "Catálogo asesor" },
       // Los sellos de cada paquete (Sin TACC, Vegano…), del equipo del local.
-      { href: "/sellos", label: "Sellos de los productos" },
+      { href: "/sellos", label: "Revisar productos" },
       // Estudiar los productos. Revisar lo que escribe la IA se abre desde
       // adentro de Aprender (un solo ítem: con dos, Gonzalo veía «2 Aprender»).
       { href: "/aprender", label: "Aprender", tambien: "aprender-revisar" },
@@ -98,6 +98,8 @@ const GROUPS: NavGroup[] = [
       { href: "/conteo", label: "Contar stock" },
       // El granel de Alifrut pasa a bolsitas.
       { href: "/fraccionar", label: "Fraccionar" },
+      // Lo vencido y lo que vence en 1, 2 y 3 meses (16/12).
+      { href: "/vencimientos", label: "Por vencer" },
       { href: "/inventario", label: "Inventario", tambien: "conteo" },
       { href: "/stock/conteos", label: "Conteos y diferencias" },
       // Cuánto tiene que haber, no cuánto hay. Al lado de Stock porque se

@@ -10,7 +10,9 @@ export async function guardarSellos(
   idProducto: string,
   sellos: string[],
   octogonos: string[],
-  sinSellos: boolean
+  sinSellos: boolean,
+  // Vencimientos (16/12): las fechas de la góndola. null = no se tocaron (producto sin stock).
+  fechas: { lotes: { vence: string; soloMes: boolean; cantidad: number }[]; sinFecha: boolean } | null = null
 ): Promise<{ error?: string; ok?: true; revisadoPor?: string }> {
   const sesion = await obtenerSesionConPantallas();
   if (!sesion || !puedeVerPantalla(sesion, "sellos")) return { error: "No tenés habilitada la pantalla Sellos." };
@@ -27,9 +29,20 @@ export async function guardarSellos(
   const elegidos = sinSellos ? [] : [...new Set(sellos)].filter((id) => activos.has(id) && !(prod.id_granel && esSinTacc(activos.get(id)!)));
   const octo = sinSellos ? [] : [...new Set(octogonos)].filter((o) => (OCTOGONOS as readonly string[]).includes(o));
 
+  const lotes = fechas && !fechas.sinFecha ? limpiarLotes(fechas.lotes) : [];
+  if (fechas && !fechas.sinFecha && lotes === null) return { error: "Revisá las fechas: alguna no es válida." };
+  const ahora = new Date().toISOString();
+
   // Primero la revisión: si todavía no se corrió sql/sellos-productos.sql, no se toca nada.
   const { error: errRev } = await supabase.from("sellos_revision").upsert(
-    { id_producto: idProducto, octogonos: octo, sin_sellos: sinSellos, revisado_por: sesion.nombre, revisado_en: new Date().toISOString() },
+    {
+      id_producto: idProducto,
+      octogonos: octo,
+      sin_sellos: sinSellos,
+      revisado_por: sesion.nombre,
+      revisado_en: ahora,
+      ...(fechas ? { fechas_en: ahora, sin_fecha: fechas.sinFecha, stock_al_revisar: (lotes ?? []).reduce((a, l) => a + l.cantidad, 0) } : {}),
+    },
     { onConflict: "id_producto" }
   );
   if (errRev) {
@@ -50,5 +63,48 @@ export async function guardarSellos(
     const { error } = await supabase.from("producto_filtros").insert(poner.map((id_filtro) => ({ id_producto: idProducto, id_filtro })));
     if (error) return { error: "No se pudo guardar. Probá de nuevo." };
   }
+  if (fechas) {
+    const err = await reemplazarLotes(supabase, idProducto, lotes ?? [], sesion.nombre, ahora);
+    if (err) return { error: err };
+  }
   return { ok: true, revisadoPor: sesion.nombre };
+}
+
+type LoteIn = { vence: string; soloMes: boolean; cantidad: number };
+
+/** Fechas válidas (AAAA-MM-DD, entre 2020 y 2045) y cantidades de 1 a 999; las repetidas se suman. */
+function limpiarLotes(lotes: LoteIn[]): LoteIn[] | null {
+  const por = new Map<string, LoteIn>();
+  for (const l of lotes ?? []) {
+    const n = Math.round(Number(l.cantidad));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(l.vence)) || l.vence < "2020-01-01" || l.vence > "2045-12-31" || !Number.isFinite(n) || n < 1 || n > 999) return null;
+    const k = `${l.vence}|${l.soloMes ? 1 : 0}`;
+    const ya = por.get(k);
+    por.set(k, { vence: l.vence, soloMes: !!l.soloMes, cantidad: (ya?.cantidad ?? 0) + n });
+  }
+  return [...por.values()];
+}
+
+async function reemplazarLotes(supabase: ReturnType<typeof getSupabaseServerClient>, idProducto: string, lotes: LoteIn[], quien: string, ahora: string) {
+  const { error: e1 } = await supabase.from("vencimientos_lotes").delete().eq("id_producto", idProducto);
+  if (e1) return "No se pudieron guardar las fechas. Probá de nuevo.";
+  if (!lotes.length) return null;
+  const { error: e2 } = await supabase
+    .from("vencimientos_lotes")
+    .insert(lotes.map((l) => ({ id_producto: idProducto, vence: l.vence, solo_mes: l.soloMes, cantidad: l.cantidad, cargado_por: quien, cargado_en: ahora })));
+  return e2 ? "No se pudieron guardar las fechas. Probá de nuevo." : null;
+}
+
+/** «Controlar fechas» (16/12): después de una venta, las fechas que quedaron en la góndola. */
+export async function guardarControlFechas(idProducto: string, lotes: LoteIn[]): Promise<{ error?: string; ok?: true }> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !puedeVerPantalla(sesion, "sellos")) return { error: "No tenés habilitada la pantalla Revisar productos." };
+  const limpios = limpiarLotes(lotes);
+  if (limpios === null) return { error: "Revisá las cantidades." };
+  const supabase = getSupabaseServerClient();
+  const ahora = new Date().toISOString();
+  const err = await reemplazarLotes(supabase, idProducto, limpios, sesion.nombre, ahora);
+  if (err) return { error: err };
+  await supabase.from("sellos_revision").update({ fechas_en: ahora, stock_al_revisar: limpios.reduce((a, l) => a + l.cantidad, 0) }).eq("id_producto", idProducto);
+  return { ok: true };
 }

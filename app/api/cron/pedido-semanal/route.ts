@@ -2,6 +2,7 @@
 // (12:00 UTC, ver vercel.json) y le avisa a Gonzalo por mail para que lo autorice.
 // Ver lib/pedidoSemanal.ts.
 import { armarPedidoSemanal } from "@/lib/pedidoSemanal";
+import { mandarResumenVencimientos } from "@/lib/vencimientosMail";
 
 export const maxDuration = 120;
 
@@ -12,5 +13,8 @@ export async function GET(req: Request) {
   }
   const resultado = await armarPedidoSemanal();
   console.log("Cron pedido semanal:", resultado);
-  return new Response(JSON.stringify({ ok: true, ...resultado }), { headers: { "content-type": "application/json" } });
+  // Los lunes también va el mail de lo que está por vencer (16/12). Si falla, el pedido igual quedó.
+  const vencimientos = await mandarResumenVencimientos().catch((e) => ({ enviado: false, motivo: String(e) }));
+  console.log("Cron vencimientos:", vencimientos);
+  return new Response(JSON.stringify({ ok: true, ...resultado, vencimientos }), { headers: { "content-type": "application/json" } });
 }

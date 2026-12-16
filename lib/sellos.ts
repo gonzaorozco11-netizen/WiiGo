@@ -35,22 +35,6 @@ export function iconoSello(nombre: string) {
 /** Cuántos productos revisa cada operativo por turno (Gonzalo, 16/12). */
 export const SELLOS_POR_TURNO = 15;
 
-/**
- * Para el Inicio: cuántos revisó esta persona desde que fichó y cuántos envasados
- * faltan en total. Solo lo cerrado de fábrica: lo que fraccionamos no lleva sellos.
- * Si todavía no se corrió sql/sellos-productos.sql, devuelve null (no se muestra).
- */
-export async function sellosDelTurno(supabase: import("@supabase/supabase-js").SupabaseClient, nombre: string, desde: string | null) {
-  const { data: revs, error } = await supabase.from("sellos_revision").select("id_producto, revisado_por, revisado_en").limit(5000);
-  if (error) return null;
-  const { data: prods } = await supabase.from("productos").select("id_producto").eq("estado", "ACTIVO").is("id_granel", null).limit(5000);
-  const revisados = new Set((revs ?? []).map((r) => r.id_producto as string));
-  const faltan = (prods ?? []).filter((p) => !revisados.has(p.id_producto as string)).length;
-  const desdeMs = desde ? new Date(desde).getTime() : NaN;
-  const hechos = Number.isFinite(desdeMs) ? (revs ?? []).filter((r) => r.revisado_por === nombre && new Date(r.revisado_en as string).getTime() >= desdeMs).length : 0;
-  return { hechos, faltan };
-}
-
 export type ProductoSellos = {
   id: string;
   nombre: string;
@@ -62,4 +46,11 @@ export type ProductoSellos = {
   octogonos: string[];
   revisado: boolean;
   revisadoPor: string | null;
+  /** Vencimientos (16/12): las fechas cargadas, si hay que volver a mirarlas y si no trae fecha. */
+  lotes: { vence: string; soloMes: boolean; cantidad: number }[];
+  necesitaFechas: boolean;
+  sinFecha: boolean;
 };
+
+/** Pendiente de revisar: le faltan los sellos o las fechas (nunca se miraron, o entró mercadería nueva). */
+export const pendiente = (p: Pick<ProductoSellos, "revisado" | "necesitaFechas">) => !p.revisado || p.necesitaFechas;
