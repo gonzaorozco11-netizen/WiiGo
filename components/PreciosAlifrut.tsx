@@ -208,10 +208,9 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
   const [elegidos, setElegidos] = useState<Set<string>>(() => new Set(pendientes.map((x) => x.granel.id)));
   const [pasando, setPasando] = useState(false);
   const [resultado, setResultado] = useState<{ texto: string; mal?: boolean } | null>(null);
-  // Si baja el costo, el precio se queda (Gonzalo, 17/12). Marcado siempre.
-  const [noBajar, setNoBajar] = useState(true);
+  // Si baja el costo, el precio se queda (Gonzalo, 17/12); producto por producto se puede «Bajarlo a».
+  const noBajar = true;
   const [bajarIgual, setBajarIgual] = useState<Set<string>>(() => new Set());
-  const hayBajas = pendientes.some((x) => x.afectados.some((a) => a.antes && a.despues != null && a.despues < a.antes));
 
   async function aplicar() {
     setPasando(true);
@@ -239,85 +238,104 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
     );
   }
 
-  return (
-    <Modal titulo="Cambios de Alifrut" bajada="Tildá lo que querés actualizar. Se cambia el costo, se recalcula el precio de cada tamaño y pasa a la venta." onCerrar={() => onCerrar(Boolean(resultado && !resultado.mal))}>
-      {pendientes.map((x) => (
-        <div className="pr-m-cambio" key={x.granel.id}>
-          <label className="tit">
-            <input
-              type="checkbox"
-              id={`pr-cambio-${x.granel.id}`}
-              checked={elegidos.has(x.granel.id)}
-              disabled={Boolean(resultado)}
-              onChange={(e) =>
-                setElegidos((s) => {
-                  const n = new Set(s);
-                  if (e.target.checked) n.add(x.granel.id);
-                  else n.delete(x.granel.id);
-                  return n;
-                })
-              }
-            />
-            <b>{x.item.nombre}</b>
-            <span className="n pr-tenue">
-              {pesos(x.granel.costo, 2)} → {pesos(x.nuevo.costo, 2)}
+  // Más fácil de leer (Gonzalo, 17/12: «es medio confuso»): separados en «subieron» y «bajaron»,
+  // con palabras en vez de flechas sueltas: qué te cobra Alifrut y qué precio queda en la góndola.
+  const subieron = pendientes.filter((x) => x.nuevo.costo > x.granel.costo);
+  const bajaron = pendientes.filter((x) => x.nuevo.costo <= x.granel.costo);
+  const pctTexto = (nuevo: number, viejo: number) => `${Math.abs(Math.round(((nuevo - viejo) / viejo) * 1000) / 10).toLocaleString("es-AR")} %`;
+  const tilde = (id: string, set: typeof setElegidos, on: boolean) =>
+    set((s) => {
+      const n = new Set(s);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  const gris = { color: "#6b7280", fontSize: 13 } as const;
+
+  const tarjeta = (x: Pendiente) => {
+    const sube = x.nuevo.costo > x.granel.costo;
+    const nombres = x.afectados.length ? x.afectados : null;
+    return (
+      <div key={x.granel.id} style={{ padding: "12px 20px", borderTop: "1px solid #eee", display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <input
+          type="checkbox"
+          id={`pr-cambio-${x.granel.id}`}
+          checked={elegidos.has(x.granel.id)}
+          disabled={Boolean(resultado)}
+          onChange={(e) => tilde(x.granel.id, setElegidos, e.target.checked)}
+          style={{ marginTop: 4, width: 18, height: 18 }}
+          aria-label={`Actualizar ${x.item.nombre}`}
+        />
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
+          {/* Lo que vendés (si no lo usa ningún producto, el nombre de Alifrut). */}
+          <b style={{ fontSize: 16 }}>{nombres ? nombres.map((a) => a.p.nombre).join(" · ") : x.item.nombre}</b>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 14 }}>
+            <span style={gris}>Alifrut te lo cobra</span>
+            <span>
+              {pesos(x.granel.costo)} → <b>{pesos(x.nuevo.costo)}</b>
             </span>
-            <span className={`pr-delta ${x.nuevo.costo > x.granel.costo ? "sube" : "baja"}`}>{pctCambio(x.nuevo.costo, x.granel.costo)}</span>
-          </label>
-          <div className="afecta">
-            {x.afectados.length === 0 && <span className="pr-tenue">Todavía no lo usa ningún producto.</span>}
-            {x.afectados.map((a) => (
-              <div key={a.p.id}>
-                <span>{a.p.nombre}</span>
-                {a.antes && noBajar && a.despues != null && a.despues < a.antes ? (
-                  <span className="n" style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
-                    {bajarIgual.has(a.p.id) ? (
-                      <span>
-                        {pesos(a.antes)} → {pesos(a.despues)}
-                      </span>
-                    ) : (
-                      <span>
-                        Se queda en {pesos(a.antes)}
-                        {(a.antes - a.despues) / a.antes >= 0.1 && <b style={{ color: "#b45309" }}> · bajaría {Math.round(((a.antes - a.despues) / a.antes) * 100)} %, mirá la competencia</b>}
-                      </span>
-                    )}
-                    <label style={{ display: "inline-flex", gap: 4, alignItems: "center", fontWeight: 600 }}>
-                      <input
-                        type="checkbox"
-                        checked={bajarIgual.has(a.p.id)}
-                        disabled={Boolean(resultado)}
-                        onChange={(e) =>
-                          setBajarIgual((s) => {
-                            const n = new Set(s);
-                            if (e.target.checked) n.add(a.p.id);
-                            else n.delete(a.p.id);
-                            return n;
-                          })
-                        }
-                      />
-                      Bajarlo igual a {pesos(a.despues)}
-                    </label>
-                  </span>
-                ) : a.antes ? (
-                  <span className="n">
-                    {pesos(a.antes)} → {pesos(a.despues)}
-                  </span>
+            <span className={`pr-delta ${sube ? "sube" : "baja"}`}>
+              {sube ? "subió" : "bajó"} {pctTexto(x.nuevo.costo, x.granel.costo)}
+            </span>
+          </div>
+          {!nombres && <span style={gris}>Todavía no lo vendés: solo se guarda el costo.</span>}
+          {x.afectados.map((a) => {
+            const baja = Boolean(a.antes && a.despues != null && a.despues < a.antes);
+            const queda = baja && noBajar && !bajarIgual.has(a.p.id);
+            const muchaBaja = baja && a.antes && a.despues != null && (a.antes - a.despues) / a.antes >= 0.1;
+            return (
+              <div key={a.p.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 14 }}>
+                <span style={gris}>{x.afectados.length > 1 ? `Góndola · ${a.p.nombre}` : "Precio en góndola"}</span>
+                {!a.antes ? (
+                  <span className="pr-sinprecio">Sin precio todavía: no se pasa solo</span>
+                ) : queda ? (
+                  <>
+                    <b>Se queda en {pesos(a.antes)}</b>
+                    <span style={gris}>(no lo bajamos: ganás un poco más)</span>
+                  </>
                 ) : (
-                  <span className="pr-sinprecio">Sin precio: no se pasa solo</span>
+                  <span>
+                    {pesos(a.antes)} → <b>{pesos(a.despues)}</b>
+                  </span>
+                )}
+                {baja && noBajar && !resultado && (
+                  <button
+                    type="button"
+                    className="pr-btn"
+                    style={{ padding: "3px 10px", fontSize: 13 }}
+                    onClick={() => tilde(a.p.id, setBajarIgual, !bajarIgual.has(a.p.id))}
+                  >
+                    {bajarIgual.has(a.p.id) ? `Dejarlo en ${pesos(a.antes)}` : `Bajarlo a ${pesos(a.despues)}`}
+                  </button>
+                )}
+                {queda && muchaBaja && (
+                  <span style={{ color: "#b45309", fontWeight: 600, fontSize: 13, flexBasis: "100%" }}>
+                    Ojo: con el costo nuevo podría estar {Math.round(((a.antes! - a.despues!) / a.antes!) * 100)} % más barato. Mirá la competencia.
+                  </span>
                 )}
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
-      ))}
-      {hayBajas && (
-        <label className="pr-nota" style={{ margin: "12px 20px 0", display: "flex", gap: 8, alignItems: "flex-start" }}>
-          <input type="checkbox" checked={noBajar} disabled={Boolean(resultado)} onChange={(e) => setNoBajar(e.target.checked)} style={{ marginTop: 3 }} />
-          <span>
-            <b>Los que bajan: actualizar el costo y dejar el precio de hoy.</b> Ganás un poco más ahora y, si Alifrut vuelve a subir, ese colchón absorbe la suba antes de tocar la góndola.
-          </span>
-        </label>
-      )}
+      </div>
+    );
+  };
+
+  const seccion = (titulo: string, lista: Pendiente[], nota: string) =>
+    lista.length > 0 && (
+      <section>
+        <h3 style={{ margin: 0, padding: "14px 20px 4px", fontSize: 15, fontWeight: 800 }}>
+          {titulo} ({lista.length})
+        </h3>
+        <p style={{ ...gris, margin: 0, padding: "0 20px 8px" }}>{nota}</p>
+        {lista.map(tarjeta)}
+      </section>
+    );
+
+  return (
+    <Modal titulo="Cambios de Alifrut" bajada="Alifrut cambió lo que te cobra. Lo tildado se actualiza: el costo y el precio de góndola." onCerrar={() => onCerrar(Boolean(resultado && !resultado.mal))}>
+      {seccion("Subieron", subieron, "El precio de góndola sube para mantener tu ganancia.")}
+      {seccion("Bajaron", bajaron, "El precio de góndola se queda igual y ganás un poco más. Si querés bajarlo, tocá «Bajarlo a».")}
       {resultado && <p className={`pr-nota ${resultado.mal ? "mal" : "ok"}`} style={{ margin: "12px 20px 0" }}>{resultado.texto}</p>}
       <footer className="pr-m-pie">
         <button type="button" className="pr-btn" onClick={() => onCerrar(Boolean(resultado && !resultado.mal))}>
