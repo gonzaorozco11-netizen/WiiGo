@@ -2034,14 +2034,14 @@ export default function AsesorApp({
                       <h2 className={`${titular.className} font-extrabold text-[20px] xl:text-[23px] tracking-[-.01em] text-[#1f261c]`}>{t("nuestrasMarcas")}</h2>
                       <span className="text-[13px] font-semibold text-[#857f6f] ml-3">{contarProductos(productos.length, idioma)}</span>
                     </div>
-                    {/* Los logos se reparten el ancho que hay y, si no entran,
-                        bajan a otro renglón: en una fila fija de 96 px cada uno
-                        empujaban la pantalla de costado (Joog, 2026-11-11). */}
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(80px,1fr))] gap-y-3 pb-1">
+                    {/* Todas las marcas en UNA fila (Gonzalo, 17/12: con Doña Juana Fruppi bajaba a
+                        otro renglón y en la Joog la pantalla quedaba para bajar). Cada una se lleva
+                        una parte igual del ancho y el logo se achica para entrar, hasta 66/76 px. */}
+                    <div className="grid gap-x-1 pb-1" style={{ gridTemplateColumns: `repeat(${marcasOrdenadas.length}, minmax(0, 1fr))` }}>
                       {marcasOrdenadas.map((m) => (
-                        <button key={m.id_marca} onClick={() => irAMarca(m.id_marca)} className="grid justify-items-center min-w-0 px-0.5">
+                        <button key={m.id_marca} onClick={() => irAMarca(m.id_marca)} className="grid content-start justify-items-center min-w-0">
                           <span
-                            className="w-[66px] h-[66px] xl:w-[76px] xl:h-[76px] rounded-full overflow-hidden grid place-items-center bg-white"
+                            className="w-[calc(100%-8px)] max-w-[66px] xl:max-w-[76px] aspect-square rounded-full overflow-hidden grid place-items-center bg-white"
                             style={{ boxShadow: "0 0 0 3px #fffaf2, 0 0 0 4.5px #e8dfcd" }}
                           >
                             {m.logo ? (
@@ -2051,7 +2051,10 @@ export default function AsesorApp({
                               <span className={`${titular.className} font-extrabold text-[22px] text-[#6d8058]`}>{m.nombre.charAt(0).toUpperCase()}</span>
                             )}
                           </span>
-                          <span className="mt-1.5 text-[12.5px] xl:text-[13.5px] font-bold text-[#4d5545] leading-tight text-center">{m.nombre}</span>
+                          {/* «WiiGo» solo, como en la web: abajo ya dice «Dietética» y así no ocupa dos renglones. */}
+                          <span className="mt-1.5 text-[12px] xl:text-[13.5px] font-bold text-[#4d5545] leading-tight text-center whitespace-nowrap">
+                            {RUBRO_MARCA[m.nombre] && m.nombre === "WiiGo Dietética" ? "WiiGo" : m.nombre}
+                          </span>
                           {RUBRO_MARCA[m.nombre] && (
                             <span className="text-[11px] xl:text-[12px] font-semibold text-[#8a917f] leading-tight text-center">{RUBRO_MARCA[m.nombre][idioma]}</span>
                           )}
