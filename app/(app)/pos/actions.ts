@@ -7,6 +7,7 @@ import { friendlyDbError } from "@/lib/errors";
 import { insertarRenglonesVenta } from "@/lib/costoAlVender";
 import { SESSION_COOKIE, readSessionToken } from "@/lib/session";
 import { turnoAbiertoDeLocal } from "@/app/(app)/turnos/actions";
+import { obtenerSesionConPantallas } from "@/lib/roles";
 import { facturarAlAcreditarse, montoQuePideDni } from "@/lib/arca/config";
 import {
   calcularBeneficioReferido,
@@ -306,7 +307,11 @@ export async function venderPos(
   // Saldo a favor (28/11): `usar` descuenta el vuelto guardado de otras compras;
   // `guardarVuelto` deja esa parte del vuelto en su cuenta (solo en efectivo).
   // `vueltoEmpleado` (4/12): la parte que el cajero le da de su plata (lib/vueltoEmpleado.ts).
-  saldo?: { usar?: boolean; guardarVuelto?: number; dejaVuelto?: number; vueltoEmpleado?: number; redondeo?: number }
+  saldo?: { usar?: boolean; guardarVuelto?: number; dejaVuelto?: number; vueltoEmpleado?: number; redondeo?: number },
+  // Cobrando un pedido de la tienda online (17/12): si la caja del local está
+  // cerrada, el Dueño lo cobra igual («la caja es de los operativos»). La venta
+  // va por canal ONLINE, sin turno, y el efectivo entra a la Caja Administración.
+  esPedidoOnline?: boolean
 ): Promise<{ error: string | null; venta?: ResultadoVenta; pedido?: ResultadoPedidoMp }> {
   if (items.length === 0) return { error: "El carrito está vacío" };
   const esPosnet = medioPago === "POSNET";
@@ -321,6 +326,14 @@ export async function venderPos(
   try {
     const supabase = getSupabaseServerClient();
     const usuario = await usuarioActual();
+
+    // El Dueño cobra un pedido online con la caja del local cerrada.
+    let sinCajaDueno = false;
+    if (esPedidoOnline && !(await turnoAbiertoDeLocal(supabase, idLocal))) {
+      const s = await obtenerSesionConPantallas();
+      sinCajaDueno = s?.rol === "admin";
+    }
+    const canalVenta = sinCajaDueno ? "ONLINE" : "POS";
 
     // Igual que en el totem: un DNI que no está registrado no se da de alta
     // solo acá — el personal lo tiene que cargar a mano en Clientes con sus
@@ -472,7 +485,8 @@ export async function venderPos(
     // del webhook se rechaza (confirmarCobro la exige) y la venta queda
     // PENDIENTE_PAGO para siempre con la plata ya cobrada, sin que nadie se
     // entere solo. Mejor no generar el QR si no hay turno.
-    if (total > 0) {
+    // Canal ONLINE (Dueño sin caja): confirmarCobro no pide turno, el webhook tampoco.
+    if (total > 0 && !sinCajaDueno) {
       const idTurno = await turnoAbiertoDeLocal(supabase, idLocal);
       if (!idTurno) {
         return { error: "No hay un turno de caja abierto en este local — abrilo en Turnos antes de generar el QR." };
@@ -486,7 +500,7 @@ export async function venderPos(
     const { data: venta, error: errorVenta } = await supabase
       .from("ventas")
       .insert({
-        canal: "POS",
+        canal: canalVenta,
         id_cliente: idCliente,
         id_local: idLocal,
         subtotal,
@@ -629,15 +643,15 @@ export async function venderPos(
     vueltoEmpleado = v.monto;
   }
 
-  const idTurno = await turnoAbiertoDeLocal(supabase, idLocal);
-  if (!idTurno) return { error: "No hay un turno de caja abierto en este local — abrilo en Turnos antes de vender." };
+  const idTurno = sinCajaDueno ? null : await turnoAbiertoDeLocal(supabase, idLocal);
+  if (!idTurno && !sinCajaDueno) return { error: "No hay un turno de caja abierto en este local — abrilo en Turnos antes de vender." };
 
   // La venta se crea primero: pagos.id_venta no admite null, así que no
   // se puede insertar el pago hasta tener el id de la venta.
   const { data: venta, error: errorVenta } = await supabase
     .from("ventas")
     .insert({
-      canal: "POS",
+      canal: canalVenta,
       id_cliente: idCliente,
       id_local: idLocal,
       subtotal,
@@ -710,6 +724,18 @@ export async function venderPos(
   if (errorPago) return { error: friendlyDbError(errorPago) };
 
   await supabase.from("ventas").update({ id_pago: pago.id_pago }).eq("id_venta", venta.id_venta);
+
+  // Dueño sin caja: el efectivo que se quedó lo tiene él, va a la Caja Administración.
+  if (sinCajaDueno && !esPosnet) {
+    const quedo = total - redondeo + vueltoGuardado + vueltoDejado + vueltoEmpleado;
+    const { error: errorCaja } = await supabase.from("movimientos_caja_admin").insert({
+      tipo: "DEPOSITO_MANUAL",
+      monto: quedo,
+      descripcion: `Pedido online cobrado en efectivo por el Dueño sin abrir la caja (venta #${String(venta.numero).padStart(4, "0")})`,
+      usuario,
+    });
+    if (errorCaja) console.error("No se pudo anotar en la Caja Administración:", errorCaja.message);
+  }
 
   // El saldo a favor: lo que usó se le descuenta y el vuelto guardado se le suma.
   let avisoSaldo: string | undefined;

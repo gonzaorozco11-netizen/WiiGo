@@ -662,7 +662,9 @@ export default function PosApp({
           : undefined,
       // Con un pedido no se vuelven a aplicar los combos: sus precios ya vienen del pedido.
       Boolean(pedidoActivo),
-      { usar: usarSaldo && saldoDisponible > 0, guardarVuelto: vueltoAGuardar, dejaVuelto: vueltoDejado, vueltoEmpleado: vueltoDeMiPlata, redondeo }
+      { usar: usarSaldo && saldoDisponible > 0, guardarVuelto: vueltoAGuardar, dejaVuelto: vueltoDejado, vueltoEmpleado: vueltoDeMiPlata, redondeo },
+      // Pedido de la tienda online: el Dueño lo puede cobrar sin la caja del local abierta (17/12).
+      Boolean(pedidoActivo?.online)
     )
       .then((r) => {
         if (r.error) setError(r.error);
