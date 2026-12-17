@@ -428,13 +428,9 @@ export default function AppNav({
             )}
           </Link>
         )}
-        {/* Solo el Dueño: los seis encargados con IA ven todos los números. */}
-        {esAdmin && (
-          <Link href="/junta" className={`mt-0.5 ${claseLink(activo?.item.href === "/junta")}`}>
-            <Icono nombre="equipo" className={activo?.item.href === "/junta" ? "text-accent" : "text-neutral-500"} />
-            Junta
-          </Link>
-        )}
+        {/* Junta (los seis encargados con IA): sacada del menú el 18/12 a pedido de
+            Gonzalo («de momento»). La pantalla /junta sigue andando; para volver,
+            reponer este link y el cron junta-reportes en vercel.json. */}
 
         <div className="h-px bg-neutral-200 mx-2.5 my-2.5" />
 
