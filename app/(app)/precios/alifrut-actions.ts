@@ -256,7 +256,10 @@ export async function desvincularProducto(idProducto: string): Promise<{ error: 
  * "Actualizar": pasa el costo nuevo de Alifrut a lo que usa WiiGo, recalcula
  * todos los tamaños y los pasa a la venta (precio, historial y carteles).
  */
-export async function aplicarCambiosAlifrut(idsGranel: string[]): Promise<{ error: string | null; costos?: number; precios?: number; esperan?: number }> {
+export async function aplicarCambiosAlifrut(
+  idsGranel: string[],
+  opciones?: { noBajar?: boolean; bajarIgual?: string[] }
+): Promise<{ error: string | null; costos?: number; precios?: number; esperan?: number; mantenidos?: number }> {
   const sesion = await sesionDePrecios();
   if (!sesion) return { error: "No tenés permiso para Precios." };
   if (!Array.isArray(idsGranel) || !idsGranel.length) return { error: "No elegiste ningún cambio." };
@@ -292,12 +295,14 @@ export async function aplicarCambiosAlifrut(idsGranel: string[]): Promise<{ erro
   let precios = 0;
   // Los que ya tenían precio: la caja cobra el nuevo recién cuando ponen el cartel.
   let esperan = 0;
+  let mantenidos = 0;
   if (productos.length) {
-    const r = await pasarALaVenta(productos);
+    const r = await pasarALaVenta(productos, opciones);
     if (r.error) return { error: `Los costos se actualizaron, pero no se pudieron pasar los precios: ${r.error}`, costos };
     precios = r.cambiados ?? 0;
     esperan = r.esperan ?? 0;
+    mantenidos = r.mantenidos ?? 0;
   }
   revalidatePath("/precios");
-  return { error: null, costos, precios, esperan };
+  return { error: null, costos, precios, esperan, mantenidos };
 }

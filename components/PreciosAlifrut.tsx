@@ -208,15 +208,20 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
   const [elegidos, setElegidos] = useState<Set<string>>(() => new Set(pendientes.map((x) => x.granel.id)));
   const [pasando, setPasando] = useState(false);
   const [resultado, setResultado] = useState<{ texto: string; mal?: boolean } | null>(null);
+  // Si baja el costo, el precio se queda (Gonzalo, 17/12). Marcado siempre.
+  const [noBajar, setNoBajar] = useState(true);
+  const [bajarIgual, setBajarIgual] = useState<Set<string>>(() => new Set());
+  const hayBajas = pendientes.some((x) => x.afectados.some((a) => a.antes && a.despues != null && a.despues < a.antes));
 
   async function aplicar() {
     setPasando(true);
-    const r = await aplicarCambiosAlifrut([...elegidos]).catch(() => ({ error: "No se pudo actualizar. Revisá la conexión.", costos: 0, precios: 0, esperan: 0 }));
+    const r = await aplicarCambiosAlifrut([...elegidos], { noBajar, bajarIgual: [...bajarIgual] }).catch(() => ({ error: "No se pudo actualizar. Revisá la conexión.", costos: 0, precios: 0, esperan: 0, mantenidos: 0 }));
     setPasando(false);
     // Lo que ya estaba a la venta no cambia en la caja hasta que ponen el cartel
     // nuevo (antes decía «precio nuevo en la caja» y no era así, 2026-11-06).
     const n = r.precios ?? 0;
     const esperan = r.esperan ?? 0;
+    const mantenidos = r.mantenidos ?? 0;
     const ya = n - esperan;
     setResultado(
       r.error
@@ -228,7 +233,8 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
               (ya > 0 ? ` ${ya === 1 ? "1 ya se cobra" : `${ya} ya se cobran`} en la caja.` : "") +
               (esperan > 0
                 ? ` ${esperan === 1 ? "El otro" : `Los otros ${esperan}`}: la caja sigue cobrando el precio de antes hasta que el operativo ponga el cartel nuevo y toque «Lo puse» en Mis Tareas.`
-                : ""),
+                : "") +
+              (mantenidos > 0 ? ` ${mantenidos === 1 ? "1 bajaba y quedó" : `${mantenidos} bajaban y quedaron`} con el precio de hoy.` : ""),
           }
     );
   }
@@ -263,7 +269,36 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
             {x.afectados.map((a) => (
               <div key={a.p.id}>
                 <span>{a.p.nombre}</span>
-                {a.antes ? (
+                {a.antes && noBajar && a.despues != null && a.despues < a.antes ? (
+                  <span className="n" style={{ display: "inline-flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                    {bajarIgual.has(a.p.id) ? (
+                      <span>
+                        {pesos(a.antes)} → {pesos(a.despues)}
+                      </span>
+                    ) : (
+                      <span>
+                        Se queda en {pesos(a.antes)}
+                        {(a.antes - a.despues) / a.antes >= 0.1 && <b style={{ color: "#b45309" }}> · bajaría {Math.round(((a.antes - a.despues) / a.antes) * 100)} %, mirá la competencia</b>}
+                      </span>
+                    )}
+                    <label style={{ display: "inline-flex", gap: 4, alignItems: "center", fontWeight: 600 }}>
+                      <input
+                        type="checkbox"
+                        checked={bajarIgual.has(a.p.id)}
+                        disabled={Boolean(resultado)}
+                        onChange={(e) =>
+                          setBajarIgual((s) => {
+                            const n = new Set(s);
+                            if (e.target.checked) n.add(a.p.id);
+                            else n.delete(a.p.id);
+                            return n;
+                          })
+                        }
+                      />
+                      Bajarlo igual a {pesos(a.despues)}
+                    </label>
+                  </span>
+                ) : a.antes ? (
                   <span className="n">
                     {pesos(a.antes)} → {pesos(a.despues)}
                   </span>
@@ -275,6 +310,14 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
           </div>
         </div>
       ))}
+      {hayBajas && (
+        <label className="pr-nota" style={{ margin: "12px 20px 0", display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <input type="checkbox" checked={noBajar} disabled={Boolean(resultado)} onChange={(e) => setNoBajar(e.target.checked)} style={{ marginTop: 3 }} />
+          <span>
+            <b>Los que bajan: actualizar el costo y dejar el precio de hoy.</b> Ganás un poco más ahora y, si Alifrut vuelve a subir, ese colchón absorbe la suba antes de tocar la góndola.
+          </span>
+        </label>
+      )}
       {resultado && <p className={`pr-nota ${resultado.mal ? "mal" : "ok"}`} style={{ margin: "12px 20px 0" }}>{resultado.texto}</p>}
       <footer className="pr-m-pie">
         <button type="button" className="pr-btn" onClick={() => onCerrar(Boolean(resultado && !resultado.mal))}>

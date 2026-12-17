@@ -389,7 +389,12 @@ export async function traerGastosYVentas(): Promise<Resultado & { gastos?: numbe
  * que dice la góndola (Gonzalo, 2026-10-29). Un producto sin precio todavía
  * no tiene cartel que contradiga: ese entra al toque.
  */
-export async function pasarALaVenta(ids: string[]): Promise<Resultado & { cambiados?: number; esperan?: number }> {
+export async function pasarALaVenta(
+  ids: string[],
+  // Cuando baja el costo de Alifrut, el precio se queda donde está (Gonzalo, 17/12):
+  // el margen extra amortigua la próxima suba. `bajarIgual` = los que elige bajar.
+  opciones?: { noBajar?: boolean; bajarIgual?: string[] }
+): Promise<Resultado & { cambiados?: number; esperan?: number; mantenidos?: number }> {
   const sesion = await sesionDePrecios();
   if (!sesion) return { error: "No tenés permiso para Precios." };
   if (!Array.isArray(ids) || ids.length === 0) return { error: "No elegiste ningún producto." };
@@ -408,10 +413,16 @@ export async function pasarALaVenta(ids: string[]): Promise<Resultado & { cambia
   const vence = proximaVigencia(await obtenerPolitica(supabase)).toISOString();
   let cambiados = 0;
   let esperan = 0;
+  let mantenidos = 0;
+  const bajarIgual = new Set(opciones?.bajarIgual ?? []);
 
   for (const p of datos.productos.filter((x) => ids.includes(x.id))) {
     const r = calcularPrecio(p, datos.config, granel, envases);
     if (!r.ok) continue;
+    if (opciones?.noBajar && p.precioHoy && r.publico < p.precioHoy && !bajarIgual.has(p.id)) {
+      mantenidos++;
+      continue;
+    }
     // Lo que cobra hoy la caja (y dice el cartel puesto).
     const cajaLista = p.cartel ? p.cartel.cajaLista : p.precioHoy;
     const cajaEfectivo = p.cartel ? p.cartel.cajaEfectivo : p.efectivoHoy;
@@ -472,5 +483,5 @@ export async function pasarALaVenta(ids: string[]): Promise<Resultado & { cambia
   revalidatePath("/precios");
   revalidatePath("/productos");
   revalidatePath("/carteles");
-  return { error: null, cambiados, esperan };
+  return { error: null, cambiados, esperan, mantenidos };
 }
