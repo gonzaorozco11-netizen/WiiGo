@@ -26,7 +26,7 @@ export async function avisosCajaYLlamados(supabase: SupabaseClient): Promise<{ u
     supabase.from("locales").select("id_local, nombre").eq("estado", "ACTIVO"),
     supabase.from("turnos").select("*").eq("estado", "ABIERTO"),
     supabase.from("horarios_trabajo").select("nombre, hora_entrada, hora_salida, dias_semana").eq("estado", "ACTIVO"),
-    supabase.from("turnos").select("id_turno", { count: "exact", head: true }).eq("estado", "CERRADO").not("recaudacion", "is", null).is("recuento", null),
+    supabase.from("turnos").select("efectivo_esperado, efectivo_contado").eq("estado", "CERRADO").not("recaudacion", "is", null).is("recuento", null),
     supabase.from("sanciones").select("id_persona, tipo, se_nego, firmado_en, creado_en, estado").eq("periodo", periodo).eq("estado", "VIGENTE"),
     supabase.from("aprender_fichas").select("id_ficha", { count: "exact", head: true }).not("borrador", "is", null),
     // Carteles de precio que el operativo no pudo poner antes de irse (sql/carteles-precio-al-poner.sql).
@@ -108,15 +108,17 @@ export async function avisosCajaYLlamados(supabase: SupabaseClient): Promise<{ u
     });
   }
 
-  // Sobres de recaudación sin contar.
-  const sobres = sinContar.error ? 0 : sinContar.count ?? 0;
+  // Arqueos sin controlar (el sobre de recaudación sin contar), 17/12.
+  const filasSinContar = sinContar.error ? [] : sinContar.data ?? [];
+  const sobres = filasSinContar.length;
   if (sobres > 0) {
+    const noCuadraron = filasSinContar.filter((t) => Math.round(Number(t.efectivo_contado ?? 0) - Number(t.efectivo_esperado ?? 0)) !== 0).length;
     seguimiento.push({
       color: "azul",
-      titulo: `${sobres} ${sobres === 1 ? "sobre de recaudación" : "sobres de recaudación"} sin contar`,
-      detalle: "Contalos y anotá cuánto había en Operaciones → Turnos",
+      titulo: `${sobres} ${sobres === 1 ? "arqueo para controlar" : "arqueos para controlar"}`,
+      detalle: noCuadraron ? `${noCuadraron} no ${noCuadraron === 1 ? "cuadró" : "cuadraron"} · Tesorería → Arqueos` : "Todos cuadraron · Tesorería → Arqueos",
       valor: String(sobres),
-      href: "/turnos",
+      href: "/turnos/arqueos",
     });
   }
 

@@ -161,3 +161,13 @@ body {
     animation: none !important;
   }
 }
+
+/* Lo vendido en el Inicio del Dueño, tapado hasta tocar el 👁 (OjoMontos, 17/12). */
+.monto-privado {
+  filter: blur(10px);
+  user-select: none;
+}
+html[data-montos="ver"] .monto-privado {
+  filter: none;
+  user-select: auto;
+}

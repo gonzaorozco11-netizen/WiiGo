@@ -485,6 +485,43 @@ export async function confirmarRecuento(idTurno: string, monto: number): Promise
   return { error: null };
 }
 
+export type VentaEfectivoArqueo = { numero: number; fecha: string; total: number; cobrado: number | null; redondeo: number; anulada: boolean };
+
+/**
+ * Arqueos (17/12): por qué la caja debería tener lo que debería tener, renglón
+ * por renglón, y las ventas en efectivo del turno. Solo administración.
+ */
+export async function detalleArqueo(idTurno: string): Promise<
+  | { error: string }
+  | { error: null; montoInicial: number; firma: string | null; resumen: Awaited<ReturnType<typeof resumenTurno>>; ventas: VentaEfectivoArqueo[] }
+> {
+  if (!(await puedeAdministrarCaja())) return { error: "Solo administración ve el detalle de los arqueos." };
+  try {
+    const supabase = getSupabaseServerClient();
+    const [{ data: turno }, resumen, { data: ventas }] = await Promise.all([
+      supabase.from("turnos").select("monto_inicial_efectivo, firma_cierre").eq("id_turno", idTurno).maybeSingle(),
+      resumenTurno(supabase, idTurno),
+      supabase.from("ventas").select("*").eq("id_turno", idTurno).eq("medio_pago", "EFECTIVO").in("estado", ["PAGADA", "ANULADA"]).order("fecha", { ascending: true }),
+    ]);
+    return {
+      error: null,
+      montoInicial: Number(turno?.monto_inicial_efectivo ?? 0),
+      firma: (turno?.firma_cierre as string | null) ?? null,
+      resumen,
+      ventas: (ventas ?? []).map((v) => ({
+        numero: (v.numero as number) ?? 0,
+        fecha: v.fecha as string,
+        total: Number(v.total ?? 0),
+        cobrado: v.total_cobrado == null ? null : Number(v.total_cobrado),
+        redondeo: Number(v.redondeo_efectivo ?? 0) || 0,
+        anulada: v.estado === "ANULADA",
+      })),
+    };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No se pudo armar el detalle" };
+  }
+}
+
 /** Link temporal (10 minutos) para ver la foto de un arqueo. */
 export async function urlFotoArqueo(path: string): Promise<string | null> {
   if (!(await puedeAdministrarCaja())) return null;

@@ -164,6 +164,8 @@ const GROUPS: NavGroup[] = [
     label: "Tesorería",
     icono: "tesoreria",
     items: [
+      // Controlar los arqueos de cada caja (17/12): solo administración.
+      { href: "/turnos/arqueos", label: "Arqueos", permiso: "cajaAdmin" },
       { href: "/gastos-ingresos", label: "Gastos e Ingresos" },
       { href: "/tesoreria", label: "Caja Administración", permiso: "cajaAdmin" },
     ],
