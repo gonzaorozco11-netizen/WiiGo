@@ -220,6 +220,9 @@
   // Nuevos: los 20 que entraron último (con stock), no todo lo del mes.
   // 21/11: 15 días (con 30 entraba casi todo el catálogo, que se cargó a fines de octubre).
   var NUEVOS = PROD.filter(function (p) { return p.s > 0 && p.dias <= 15; }).sort(function (a, b) { return a.dias - b.dias; }).slice(0, 20);
+  // «¡Volvió!» (Gonzalo, 17/12): estaba agotado y entró mercadería en los últimos 7 días (lo marca el catálogo, `vol`).
+  function volvio(p) { return p.s > 0 && !!p.vol; }
+  var VOLVIERON = PROD.filter(volvio).sort(function (a, b) { return a.vol < b.vol ? 1 : a.vol > b.vol ? -1 : 0; }).slice(0, 20);
   // Ofertas: lo que hoy tiene descuento y hay stock (el descuento viene del catálogo, `dto`).
   var OFERTAS = PROD.filter(function (p) { return p.s > 0 && Number(p.dto) > 0; }).sort(function (a, b) { return Number(b.dto) - Number(a.dto); });
   function ordenar(l) { return l.slice().sort(function (a, b) { return (b.s > 0) - (a.s > 0) || (b.img ? 1 : 0) - (a.img ? 1 : 0) || a.t.localeCompare(b.t, 'es'); }); }
@@ -425,7 +428,7 @@
     return '<div class="t-sabores">' + p.v.map(function (x) { return '<button data-a="sabor" data-id="' + p.id + '" data-x="' + esc(x.n) + '" aria-pressed="' + (v === x.n) + '"' + (x.s <= 0 ? ' disabled' : '') + '>' + esc(x.n) + '</button>'; }).join('') + '</div>';
   }
   function tarjeta(p) {
-    var etq = p.s <= 0 ? '<span class="t-etq sin">Sin stock</span>' : p.s <= 2 ? '<span class="t-etq poco">Últimas ' + p.s + '</span>' : '';
+    var etq = p.s <= 0 ? '<span class="t-etq sin">Sin stock</span>' : volvio(p) ? '<span class="t-etq volvio">¡Volvió!</span>' : p.s <= 2 ? '<span class="t-etq poco">Últimas ' + p.s + '</span>' : '';
     return '<article class="tarjeta"><div class="t-arriba"><span class="t-rubro">' + esc(p.sc) + '</span>' + etq +
       '<button class="t-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p) + '</button>' +
       '<span class="t-marca">' + esc(p.mf || p.m) + '</span><button class="t-ver" data-a="ficha" data-id="' + p.id + '" aria-label="Ver detalle">' + ic('ojo', 18) + '</button></div>' +
@@ -465,6 +468,7 @@
     var sin = p.s <= 0, nm = partirNombre(p);
     return '<article class="item' + (sin ? ' sin' : '') + '">' + botonFav(p) + '<button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 128) + '</button>' +
       '<button class="it-tx" data-a="ficha" data-id="' + p.id + '">' +
+      (volvio(p) ? '<span class="it-volvio">¡Volvió!</span>' : '') +
       '<span class="it-nom">' + esc(nm.nom) + '</span><span class="it-mar">' + esc(nm.mar) + '</span>' +
       // Las estrellas de los clientes (18/11), si tiene opiniones.
       (p.rc ? '<span class="it-est">' + estrellas(p.r) + ' ' + coma(p.r) + ' <small>(' + p.rc + ')</small></span>' : '') +
@@ -594,6 +598,12 @@
         '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + plata(p.p) + '</b></button></article>';
     }).join('') + '</div>' +
       (OFERTAS.length ? '<button class="ver-mas" data-a="ofertas">🏷️ Ofertas (' + OFERTAS.length + ')</button>' : '') + '</section>' +
+      // «¡Volvieron!» (Gonzalo, 17/12): entre «Lo más elegido» y «Productos nuevos», las mismas tarjetas.
+      (VOLVIERON.length ? '<section class="rubro-sec" id="s-volvieron"><h2 class="seccion">¡Volvieron! 🙌</h2><p class="rub-cant">Se habían agotado y ya los tenemos de nuevo</p><div class="elegidos">' +
+        VOLVIERON.map(function (p) {
+          return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<span class="eleg-nuevo eleg-volvio">¡Volvió!</span><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
+            '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + plata(p.p) + '</b></button></article>';
+        }).join('') + '</div></section>' : '') +
       // «Productos nuevos» (Gonzalo, 21/11): lo último que se sumó al sistema, con stock, el más nuevo primero.
       // Mismas tarjetas que «Lo más elegido»; «Ver todos» abre la lista completa.
       (NUEVOS.length ? '<section class="rubro-sec" id="s-nuevos"><div class="sec-cab"><h2 class="seccion">✨ Productos nuevos</h2>' +

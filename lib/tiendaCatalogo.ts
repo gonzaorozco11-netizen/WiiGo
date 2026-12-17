@@ -114,6 +114,44 @@ async function compradosJuntos(supabase: SupabaseClient, productoDeVariante: Map
   return salida;
 }
 
+/** Días que dura el «¡Volvió!» en la tienda (Gonzalo, 17/12). */
+const DIAS_VOLVIO = 7;
+const TIPOS_ENTRADA = ["RECEPCION", "COMPRA_PROVEEDOR", "FRACCIONADO"];
+
+/**
+ * Las variantes que estaban en 0 y les entró mercadería en los últimos 7 días, con la
+ * fecha (AAAA-MM-DD) de esa entrada. El stock de antes se saca para atrás: el de hoy
+ * menos todo lo que se movió desde esa entrada (incluida).
+ */
+async function volvieron(supabase: SupabaseClient, stockHoy: Map<string, number>) {
+  const desde = new Date(Date.now() - DIAS_VOLVIO * 86400000).toISOString();
+  const movs: { id_variante: string; tipo: string; cantidad: number; fecha: string }[] = [];
+  for (let d = 0; d < 20000; d += 1000) {
+    const { data, error } = await supabase.from("movimientos_stock").select("id_variante, tipo, cantidad, fecha").gte("fecha", desde).order("fecha").range(d, d + 999);
+    if (error) throw error;
+    movs.push(...((data ?? []) as typeof movs));
+    if (!data || data.length < 1000) break;
+  }
+  const porVariante = new Map<string, typeof movs>();
+  for (const m of movs) porVariante.set(m.id_variante, [...(porVariante.get(m.id_variante) ?? []), m]);
+  const salida = new Map<string, string>();
+  for (const [id, lista] of porVariante) {
+    const hoy = stockHoy.get(id) ?? 0;
+    if (hoy <= 0) continue;
+    // De la más nueva a la más vieja: «después» = lo movido desde esta entrada en adelante.
+    let despues = 0;
+    for (let i = lista.length - 1; i >= 0; i--) {
+      const m = lista[i];
+      despues += Number(m.cantidad) || 0;
+      if (TIPOS_ENTRADA.includes(m.tipo) && Number(m.cantidad) > 0 && hoy - despues <= 0) {
+        salida.set(id, new Date(new Date(m.fecha).getTime() - 3 * 3600000).toISOString().slice(0, 10));
+        break;
+      }
+    }
+  }
+  return salida;
+}
+
 export async function armarCatalogoTienda(supabase: SupabaseClient) {
   // La estación de la tienda. Hoy hay un solo local; cuando haya más, cada pedido
   // va a elegir el suyo y esto va a mandar el stock de cada uno.
@@ -164,6 +202,7 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
 
   const productoDeVariante = new Map<string, string>();
   for (const [idProd, vs] of variantesDe) for (const v of vs) productoDeVariante.set(v.id_variante, idProd);
+  const volvio = await volvieron(supabase, stockVariante).catch(() => new Map<string, string>());
   const juntos = await compradosJuntos(supabase, productoDeVariante).catch(() => new Map<string, string[]>());
 
   const productos: { m: string; [campo: string]: unknown }[] = [];
@@ -189,6 +228,8 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
       s: variantes.reduce((a, v) => a + (stockVariante.get(v.id_variante) ?? 0), 0),
       img: p.imagen || null,
       alta: p.fecha_alta,
+      // «¡Volvió!» (17/12): estaba en 0 y entró mercadería en los últimos 7 días (la fecha más nueva).
+      vol: variantes.map((v) => volvio.get(v.id_variante) ?? "").sort().pop() || null,
       // Puesto en los más vendidos del último mes (1 = el que más), solo los primeros; null si no está.
       top: puestoVentas.get(p.id_producto) ?? null,
       // Lo que más se compra junto con este (cartel de recomendados antes de pagar, 20/11).
