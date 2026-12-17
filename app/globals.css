@@ -162,12 +162,13 @@ body {
   }
 }
 
-/* Lo vendido en el Inicio del Dueño, tapado hasta tocar el 👁 (OjoMontos, 17/12). */
-.monto-privado {
-  filter: blur(10px);
-  user-select: none;
+/* Lo vendido en el Inicio del Dueño: «$ ***» hasta tocar el ojo, como Mercado Pago (OjoMontos, 17/12). */
+.monto-ver {
+  display: none;
 }
-html[data-montos="ver"] .monto-privado {
-  filter: none;
-  user-select: auto;
+html[data-montos="ver"] .monto-ver {
+  display: inline;
+}
+html[data-montos="ver"] .monto-tapado {
+  display: none;
 }

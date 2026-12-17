@@ -4,7 +4,7 @@ import type { KpiTablero } from "@/lib/tablero";
 import type { EquipoHoy } from "@/lib/equipoHoy";
 import type { VentasDelDia } from "@/lib/ventasDelDia";
 import VentasDeHoy from "@/components/VentasDeHoy";
-import OjoMontos from "@/components/OjoMontos";
+import OjoMontos, { Monto } from "@/components/OjoMontos";
 
 // El negocio de un vistazo en el inicio del Dueño. Misma lectura que el
 // portal de cada marca, pero del local entero: el mes con su proyección, los
@@ -102,17 +102,19 @@ export default function InicioDueno({
       {/* ---------- El mes ---------- */}
       <section className={`${tarjeta} p-5 grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] items-end`}>
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <p className={eyebrow}>Vendido en {datos.mesNombre}</p>
+          <p className={eyebrow}>Vendido en {datos.mesNombre}</p>
+          <div className="flex items-center gap-2 mt-2 mb-3">
+            <p className="tipo-titulo text-4xl md:text-[44px] font-bold tabular-nums leading-none text-neutral-900">
+              <Monto texto={pesos(datos.vendidoMes)} />
+            </p>
             <OjoMontos />
           </div>
-          <p className="monto-privado tipo-titulo text-4xl md:text-[44px] font-bold tabular-nums leading-none mt-2 mb-3 text-neutral-900">
-            {pesos(datos.vendidoMes)}
-          </p>
           {datos.proyeccion !== null ? (
             <p className="text-sm text-neutral-500">
               Al ritmo actual cerrás el mes en{" "}
-              <b className="monto-privado inline-block text-neutral-900 tabular-nums">{pesos(datos.proyeccion)}</b>
+              <b className="text-neutral-900 tabular-nums">
+                <Monto texto={pesos(datos.proyeccion)} />
+              </b>
             </p>
           ) : (
             <p className="text-sm text-neutral-500">La proyección del mes aparece a partir del día 5.</p>
@@ -433,7 +435,9 @@ function VentasPorTurno({ datos }: { datos: Datos }) {
   const caja = (titulo: string, vendido: number, pie: string, enCurso?: boolean) => (
     <div className="rounded-lg bg-neutral-50 px-3 py-2">
       <p className="text-[12px] font-bold text-neutral-500">{titulo}</p>
-      <p className="monto-privado text-lg font-bold tabular-nums text-neutral-900">{pesos(vendido)}</p>
+      <p className="text-lg font-bold tabular-nums text-neutral-900">
+        <Monto texto={pesos(vendido)} />
+      </p>
       <p className="text-[11.5px] text-neutral-400">
         {pie}
         {enCurso && <span className="ml-1 rounded-full bg-emerald-50 text-emerald-700 px-1.5 font-bold">ahora</span>}
@@ -462,8 +466,14 @@ function VentasPorTurno({ datos }: { datos: Datos }) {
         </>
       )}
       <p className="text-[12px] text-neutral-500 mt-1.5">
-        En {datos.mesNombre}: local <b className="monto-privado inline-block text-neutral-900 tabular-nums">{pesos(datos.mesLocal)}</b> ({pctMes(datos.mesLocal)} %) · tienda online{" "}
-        <b className="monto-privado inline-block text-neutral-900 tabular-nums">{pesos(datos.mesOnline)}</b> ({pctMes(datos.mesOnline)} %)
+        En {datos.mesNombre}: local{" "}
+        <b className="text-neutral-900 tabular-nums">
+          <Monto texto={pesos(datos.mesLocal)} />
+        </b>{" "}
+        ({pctMes(datos.mesLocal)} %) · tienda online{" "}
+        <b className="text-neutral-900 tabular-nums">
+          <Monto texto={pesos(datos.mesOnline)} />
+        </b> ({pctMes(datos.mesOnline)} %)
       </p>
     </div>
   );
@@ -498,11 +508,11 @@ function Kpi({
     <>
       <p className={eyebrow}>{etiqueta}</p>
       <p
-        className={`${privado ? "monto-privado " : ""}text-xl font-bold mt-0.5 tabular-nums ${
+        className={`text-xl font-bold mt-0.5 tabular-nums ${
           tono === "rojo" ? "text-red-600" : tono === "verde" ? "text-emerald-700" : "text-neutral-900"
         }`}
       >
-        {valor}
+        {privado ? <Monto texto={valor} /> : valor}
       </p>
       <p className="text-[11.5px] text-neutral-400">{pie}</p>
     </>
