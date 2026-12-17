@@ -464,7 +464,7 @@ function NuevoPago({
         </label>
         <label className="block">
           <span className={etiqueta}>{cual === "PAGO" ? "A quién" : "De quién"}</span>
-          <input className={campo} value={aQuien} onChange={(e) => setAQuien(e.target.value)} placeholder={cual === "PAGO" ? "Alifrut" : "Marca o persona"} />
+          <input className={campo} value={aQuien} onChange={(e) => setAQuien(e.target.value)} placeholder={cual === "PAGO" ? "Proveedor, contador, AFIP…" : "Marca o persona"} />
         </label>
         <label className="block">
           <span className={etiqueta}>Monto {n > 1 ? "de cada uno" : ""}</span>
@@ -509,7 +509,7 @@ function NuevoPago({
             valor={esGasto}
             onCambio={setEsGasto}
             opciones={[
-              { v: "NO", t: "No, es mercadería", d: "pago a un proveedor (Alifrut…)" },
+              { v: "NO", t: "No, es mercadería", d: "lo que se compra para vender" },
               { v: "SI", t: "Sí, es un gasto", d: "al pagarlo queda en Gastos" },
             ]}
           />
