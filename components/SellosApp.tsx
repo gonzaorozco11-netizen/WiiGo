@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { guardarSellos } from "@/app/(app)/sellos/actions";
 import { OCTOGONOS, esSinTacc, iconoSello, pendiente, type ProductoSellos } from "@/lib/sellos";
 
@@ -27,6 +27,9 @@ const aLote = (f: FilaFecha) => ({
   cantidad: f.cantidad,
   idVariante: f.idVariante,
 });
+
+const CLAVE_BORRADOR = "wiigo-sellos-borrador";
+type Borrador = { id: string; sellos: string[]; octo: string[]; filas: FilaFecha[]; sinFecha: boolean; otro: string; cuando: number };
 
 export default function SellosApp({ productos, sellos, faltaSql, abrir }: { productos: ProductoSellos[]; sellos: Sello[]; faltaSql: boolean; abrir: string | null }) {
   const [lista, setLista] = useState(productos);
@@ -103,6 +106,49 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
   const pideFechas = !!actual && (actual.hay > 0 || fe.filas.length > 0);
   const anioHoy = new Date().getFullYear();
 
+  // Lo que va haciendo queda guardado en la tablet (Gonzalo, 17/12): si está contando 50
+  // alfajores, va por el 27 y entra un cliente, al volver sigue el MISMO producto con lo que
+  // ya había cargado. Se borra al guardar o al saltearlo; dura 12 horas.
+  const [retomado, setRetomado] = useState(false);
+  const cargoBorrador = useRef(false);
+  useEffect(() => {
+    if (cargoBorrador.current) return;
+    cargoBorrador.current = true;
+    if (abrir) return;
+    try {
+      const b = JSON.parse(localStorage.getItem(CLAVE_BORRADOR) ?? "null") as Borrador | null;
+      if (!b || Date.now() - b.cuando > 12 * 3600000) return localStorage.removeItem(CLAVE_BORRADOR);
+      if (!productos.some((p) => p.id === b.id)) return;
+      setElegidoId(b.id);
+      setMarcados({ id: b.id, sellos: b.sellos, octo: b.octo });
+      setFechasDe({ id: b.id, filas: b.filas, sinFecha: b.sinFecha });
+      if (b.otro) setOtro({ id: b.id, abierto: true, texto: b.otro });
+      setRetomado(true);
+    } catch {
+      /* sin borrador */
+    }
+  }, [abrir, productos]);
+  useEffect(() => {
+    if (!cargoBorrador.current || !actual) return;
+    // Solo cuando ya tocó algo de este producto (sellos o fechas).
+    if (marcados.id !== actual.id && fechasDe.id !== actual.id) return;
+    const b: Borrador = { id: actual.id, sellos: sel.sellos, octo: sel.octo, filas: fe.filas, sinFecha: fe.sinFecha, otro: otro.id === actual.id ? otro.texto : "", cuando: Date.now() };
+    try {
+      localStorage.setItem(CLAVE_BORRADOR, JSON.stringify(b));
+    } catch {
+      /* tablet sin lugar: sigue igual */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [marcados, fechasDe, otro, actual?.id]);
+  const borrarBorrador = () => {
+    try {
+      localStorage.removeItem(CLAVE_BORRADOR);
+    } catch {
+      /* nada */
+    }
+    setRetomado(false);
+  };
+
   const encontrados = q.trim().length >= 2 ? lista.filter((p) => norm(p.nombre + " " + p.marca).includes(norm(q.trim()))).slice(0, 8) : [];
 
   function tocar(tipo: "sellos" | "octo", valor: string) {
@@ -149,6 +195,7 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
         )
       );
       if (eraPendiente) setHoy((n) => n + 1);
+      borrarBorrador();
       setSalteados((x) => x.filter((id) => id !== actual.id));
       setElegidoId(null);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -157,6 +204,7 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
 
   function saltear() {
     if (!actual) return;
+    borrarBorrador();
     setSalteados((x) => [...x.filter((id) => id !== actual.id), actual.id]);
     setElegidoId(null);
   }
@@ -171,6 +219,11 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-extrabold">Revisar productos</h1>
         <p className="text-sm text-neutral-600">Sellos y fechas de vencimiento de lo que viene cerrado de fábrica.</p>
+        {retomado && actual && (
+          <p className="text-sm font-semibold rounded-xl bg-[#eef0e8] text-[#2f4724] px-3 py-2" role="status">
+            Seguís donde lo dejaste: {actual.nombre}, con lo que ya habías contado.
+          </p>
+        )}
         <p className="text-sm text-neutral-600">
           Faltan <b>{faltan.length}</b> de {lista.length}
           {hoy > 0 && <> · hoy revisaste <b>{hoy}</b></>}

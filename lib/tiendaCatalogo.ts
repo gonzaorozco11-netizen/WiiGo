@@ -134,7 +134,7 @@ async function volvieron(supabase: SupabaseClient, stockHoy: Map<string, number>
   }
   const porVariante = new Map<string, typeof movs>();
   for (const m of movs) porVariante.set(m.id_variante, [...(porVariante.get(m.id_variante) ?? []), m]);
-  const salida = new Map<string, string>();
+  const entradaDe = new Map<string, string>();
   for (const [id, lista] of porVariante) {
     const hoy = stockHoy.get(id) ?? 0;
     if (hoy <= 0) continue;
@@ -144,10 +144,26 @@ async function volvieron(supabase: SupabaseClient, stockHoy: Map<string, number>
       const m = lista[i];
       despues += Number(m.cantidad) || 0;
       if (TIPOS_ENTRADA.includes(m.tipo) && Number(m.cantidad) > 0 && hoy - despues <= 0) {
-        salida.set(id, new Date(new Date(m.fecha).getTime() - 3 * 3600000).toISOString().slice(0, 10));
+        entradaDe.set(id, m.fecha);
         break;
       }
     }
+  }
+  // «Volvió» es solo lo que ya se había vendido antes (Gonzalo, 17/12: Doña Juana salía como
+  // «volvieron a entrar» y eran productos nuevos). Sin ninguna venta antes de esa entrada,
+  // es la primera vez que llega: no es «volvió».
+  const ids = [...entradaDe.keys()];
+  const vendidoAntes = new Set<string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const parte = ids.slice(i, i + 200);
+    const hasta = parte.map((id) => entradaDe.get(id)!).sort().pop()!;
+    const { data, error } = await supabase.from("movimientos_stock").select("id_variante, fecha").in("id_variante", parte).eq("tipo", "VENTA").lt("fecha", hasta);
+    if (error) throw error;
+    for (const v of data ?? []) if (v.fecha < entradaDe.get(v.id_variante as string)!) vendidoAntes.add(v.id_variante as string);
+  }
+  const salida = new Map<string, string>();
+  for (const [id, fecha] of entradaDe) {
+    if (vendidoAntes.has(id)) salida.set(id, new Date(new Date(fecha).getTime() - 3 * 3600000).toISOString().slice(0, 10));
   }
   return salida;
 }
