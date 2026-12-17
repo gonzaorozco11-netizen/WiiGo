@@ -823,7 +823,7 @@ function TarjetaResultado({
         )}
       </div>
       <div className="px-3 pt-2.5 pb-3 [@media(max-height:820px)]:pt-2 [@media(max-height:820px)]:pb-2.5 flex flex-col gap-1">
-        <p className="text-[13.5px] lg:text-[15px] [@media(max-height:820px)]:text-[14px] font-bold leading-tight line-clamp-2 text-[#1f261c]">{nombre}</p>
+        <p className="text-[13.5px] lg:text-[15px] [@media(max-height:820px)]:text-[14px] font-bold leading-tight line-clamp-2 min-h-[2.5em] text-[#1f261c]">{nombre}</p>
         {etiqueta && !compacta && (
           <span
             className="self-start text-[10px] font-extrabold px-2 py-0.5 rounded-full"
@@ -846,12 +846,14 @@ function DiscoMarca({
   cantidad,
   activo,
   onClick,
+  rubro,
 }: {
   nombre: string;
   logo: string | null;
   cantidad: number;
   activo: boolean;
   onClick: () => void;
+  rubro?: string;
 }) {
   return (
     <button onClick={onClick} className="flex flex-col items-center gap-1.5 [@media(max-height:820px)]:gap-1 shrink-0 w-[86px] md:w-[116px] [@media(max-height:820px)]:w-[96px]">
@@ -881,6 +883,7 @@ function DiscoMarca({
       >
         {nombre}
       </span>
+      {rubro && <span className="-mt-1 text-[10px] md:text-[11.5px] font-semibold leading-tight text-center text-[#8a917f]">{rubro}</span>}
       <span className="text-[10px] md:text-[11px] font-semibold tabular-nums text-[#a3aa95]">{cantidad}</span>
     </button>
   );
@@ -2370,6 +2373,7 @@ export default function AsesorApp({
                   <DiscoMarca
                     key={m.id_marca}
                     nombre={m.nombre}
+                    rubro={RUBRO_MARCA[m.nombre]?.[idioma]}
                     logo={m.logo}
                     cantidad={conteoProductosPorMarca[m.id_marca] ?? 0}
                     activo={marcaId === m.id_marca}
@@ -2901,6 +2905,7 @@ export default function AsesorApp({
                       <DiscoMarca
                         key={m.id_marca}
                         nombre={m.nombre}
+                        rubro={RUBRO_MARCA[m.nombre]?.[idioma]}
                         logo={m.logo}
                         cantidad={conteoPorMarca[m.id_marca] ?? 0}
                         activo={marcaResultado === m.id_marca}
