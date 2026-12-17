@@ -8,7 +8,7 @@ import InicioDueno from "@/components/InicioDueno";
 // queda solo el resumen con el link. Tener la misma lista en dos pantallas
 // termina siempre igual: alguien mira la que quedó vieja.
 
-export default function TableroInicio({ tablero, dueno }: { tablero: Tablero; dueno?: React.ReactNode }) {
+export default function TableroInicio({ tablero, dueno, atajos }: { tablero: Tablero; dueno?: React.ReactNode; atajos?: React.ReactNode }) {
   const { urgentes, seguimiento, kpis } = tablero;
   if (tablero.operativo) return <InicioLocal tablero={tablero} />;
 
@@ -25,6 +25,8 @@ export default function TableroInicio({ tablero, dueno }: { tablero: Tablero; du
         <h1 className="text-xl font-semibold text-neutral-900 mt-1">Buen día, {tablero.nombre}</h1>
         <p className="text-sm text-neutral-500 mt-0.5">{tablero.dueno ? "Así viene el día y el mes." : "Así viene el día."}</p>
       </div>
+
+      {atajos}
 
       <Link
         href="/mis-tareas"
@@ -79,7 +81,8 @@ export default function TableroInicio({ tablero, dueno }: { tablero: Tablero; du
 
       {/* Arqueos para controlar, a la vista en el inicio (Gonzalo, 17/12). */}
       {(() => {
-        const arqueos = seguimiento.find((s) => s.href === "/turnos/arqueos");
+        // Con Mis atajos, los arqueos ya están ahí (con su número).
+        const arqueos = atajos ? undefined : seguimiento.find((s) => s.href === "/turnos/arqueos");
         return arqueos ? (
           <Link href="/turnos/arqueos" className="flex items-center gap-3 border border-neutral-200 rounded-xl px-4 py-3.5 mb-5 bg-white hover:border-accent">
             <span className="text-lg shrink-0" aria-hidden="true">
@@ -94,6 +97,8 @@ export default function TableroInicio({ tablero, dueno }: { tablero: Tablero; du
         ) : null;
       })()}
 
+      {/* «¿Cómo venimos?» de Mis atajos baja hasta acá. */}
+      <div id="como-venimos" className="scroll-mt-4" />
       {dueno ? (
         dueno
       ) : tablero.dueno ? (

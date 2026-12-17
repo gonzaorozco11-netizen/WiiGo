@@ -12,6 +12,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { registrarMovimientoComercial, type TipoCargoComercial } from "@/lib/cuentaComercialMarca";
 import { abonoDelPeriodo, avisarCanon } from "@/lib/abonoMarcas";
 import { fechaHoraArgentina } from "@/lib/horarios";
+import { avisarAgenda } from "@/lib/agendaMail";
 
 function redondear2(valor: number) {
   return Math.round(valor * 100) / 100;
@@ -79,7 +80,9 @@ export async function GET(req: Request) {
 
   // Los mails del canon: el 1.º («ya se puede pagar») y el día antes de que venza.
   const mails = await avisarCanon(supabase, hoyISO);
+  // Echeq y pagos con fecha (17/12): mail al Dueño si algo vence hoy, en 3 días o quedó atrasado.
+  const agenda = await avisarAgenda(supabase, hoyISO);
 
-  console.log("Cron cargos recurrentes:", { generados, errores, mails });
-  return responder({ ok: true, generados, errores, mails });
+  console.log("Cron cargos recurrentes:", { generados, errores, mails, agenda });
+  return responder({ ok: true, generados, errores, mails, agenda });
 }

@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { armarDueno, armarTablero, armarVentasHoyDueno } from "@/lib/tablero";
-import type { KpiTablero } from "@/lib/tablero";
+import type { ItemTablero, KpiTablero } from "@/lib/tablero";
+import { armarDatosAtajos, type DatoAtajo } from "@/lib/atajosDatos";
+import { fechaHoraArgentina } from "@/lib/horarios";
+import AtajosInicio from "@/components/AtajosInicio";
 import { obtenerSesionConPantallas } from "@/lib/roles";
 import TableroInicio from "@/components/TableroInicio";
 import InicioDueno from "@/components/InicioDueno";
@@ -31,6 +34,8 @@ export default async function HomePage() {
   // Promesas lanzadas ya; cada parte las espera cuando le toca mostrarse.
   const pDueno = esAdmin ? armarDueno() : null;
   const pVentas = esAdmin ? armarVentasHoyDueno() : null;
+  // Mis atajos (17/12): también arrancan ya, en paralelo con lo demás.
+  const pAtajos = esAdmin ? armarDatosAtajos(sesion.idUsuario) : null;
 
   const tablero = await armarTablero({ sinDueno: true });
   // Sin sesión válida no hay tablero que armar: al login, como siempre.
@@ -40,6 +45,13 @@ export default async function HomePage() {
   return (
     <TableroInicio
       tablero={tablero}
+      atajos={
+        pAtajos ? (
+          <Suspense fallback={<Cargando alto={230} />}>
+            <Atajos pAtajos={pAtajos} items={[...tablero.urgentes, ...tablero.seguimiento]} />
+          </Suspense>
+        ) : null
+      }
       dueno={
         pDueno && pVentas ? (
           <Suspense fallback={<Cargando alto={520} />}>
@@ -76,6 +88,27 @@ async function DuenoInicio({
       }
     />
   );
+}
+
+// Los atajos toman el dato del momento de lo que ya calculó el tablero (arqueos,
+// pedido a Alifrut, recepción…) y el resto de armarDatosAtajos.
+const DEL_TABLERO: Record<string, string> = {
+  arqueos: "/turnos/arqueos",
+  pedir: "/compras/pedir",
+  recepcion: "/compras/recepcion",
+  ventas: "/ventas",
+};
+
+async function Atajos({ pAtajos, items }: { pAtajos: ReturnType<typeof armarDatosAtajos>; items: ItemTablero[] }) {
+  const a = await pAtajos;
+  const datos: Record<string, DatoAtajo> = { ...a.datos };
+  for (const [clave, href] of Object.entries(DEL_TABLERO)) {
+    const it = items.find((i) => i.href.split(/[?#]/)[0] === href);
+    if (!it) continue;
+    const n = parseInt(it.valor.replace(/\D/g, ""), 10);
+    datos[clave] = { badge: Number.isFinite(n) && n > 0 ? n : null, detalle: it.detalle || it.titulo, urgente: it.color === "rojo" };
+  }
+  return <AtajosInicio claves={a.claves} datos={datos} proximos={a.proximos} hoy={fechaHoraArgentina().fecha} />;
 }
 
 async function VentasHoy({ pVentas }: { pVentas: ReturnType<typeof armarVentasHoyDueno> }) {

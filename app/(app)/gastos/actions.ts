@@ -264,7 +264,7 @@ export async function listarSubcategorias() {
 // lance desde una Server Action (queda solo un "digest" genérico en el
 // navegador) — por eso esta función nunca throwea para errores
 // esperables: devuelve { error } como dato y el componente lo muestra tal cual.
-export async function crearGasto(formData: FormData): Promise<{ error: string | null }> {
+export async function crearGasto(formData: FormData): Promise<{ error: string | null; idGasto?: string }> {
   try {
     const supabase = getSupabaseServerClient();
     const sesion = await sesionActual();
@@ -381,7 +381,7 @@ export async function crearGasto(formData: FormData): Promise<{ error: string | 
 
     revalidatePath("/gastos-ingresos");
     revalidatePath("/turnos");
-    return { error: null };
+    return { error: null, idGasto: gasto.id_gasto as string };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "No se pudo guardar el gasto" };
   }
