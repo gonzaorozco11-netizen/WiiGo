@@ -212,6 +212,16 @@ const titular = bricolage;
 // (Objetivo, Resultado, Marcas, etc.) queda pendiente de traducir después.
 type Idioma = "es" | "en" | "pt";
 
+// El rubro abajo del nombre de cada marca, igual que en la tienda web (Gonzalo, 17/12).
+const RUBRO_MARCA: Record<string, Record<Idioma, string>> = {
+  "WiiGo Dietética": { es: "Dietética", en: "Health food", pt: "Natural" },
+  Animalfit: { es: "Suplementos", en: "Supplements", pt: "Suplementos" },
+  Alta: { es: "Viandas", en: "Meals", pt: "Refeições" },
+  Crislo: { es: "Cosmética", en: "Cosmetics", pt: "Cosméticos" },
+  Fruppi: { es: "Snacks", en: "Snacks", pt: "Snacks" },
+  "Doña Juana": { es: "Regionales", en: "Regional", pt: "Regionais" },
+};
+
 // Elige el texto en el idioma actual — si no se cargó traducción para ese
 // campo, muestra el original en español en vez de dejarlo vacío. A nivel de
 // módulo (no dentro de AsesorApp) porque también la usa ProductoDetalleModal,
@@ -2039,6 +2049,9 @@ export default function AsesorApp({
                             )}
                           </span>
                           <span className="mt-1.5 text-[12.5px] xl:text-[13.5px] font-bold text-[#4d5545] leading-tight text-center">{m.nombre}</span>
+                          {RUBRO_MARCA[m.nombre] && (
+                            <span className="text-[11px] xl:text-[12px] font-semibold text-[#8a917f] leading-tight text-center">{RUBRO_MARCA[m.nombre][idioma]}</span>
+                          )}
                         </button>
                       ))}
                     </div>
