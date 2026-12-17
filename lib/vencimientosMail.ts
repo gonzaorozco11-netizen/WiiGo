@@ -2,7 +2,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { enviarMail, plantilla } from "@/lib/mail";
 import { baseUrlPublica } from "@/lib/urlPublica";
 import { leerMailsResumen, PARAMETRO_MAILS_RESUMEN } from "@/lib/resumenTurno";
-import { estadoVencimientos, grupoDe, textoFecha } from "@/lib/vencimientos";
+import { estadoVencimientos, grupoDe, textoLote } from "@/lib/vencimientos";
 
 /**
  * Los lunes (con el pedido semanal, 16/12): mail con lo vencido y lo que vence este mes
@@ -24,7 +24,7 @@ export async function mandarResumenVencimientos(): Promise<{ enviado: boolean; m
   const lista = (titulo: string, ps: typeof venc) =>
     ps.length
       ? `<p style="margin:14px 0 4px"><b>${titulo}</b></p><ul style="margin:0;padding-left:18px">` +
-        ps.map((p) => `<li>${esc(p.nombre)} · ${esc(p.marca)} — ${textoFecha(p.lotes[0])}</li>`).join("") +
+        ps.map((p) => `<li>${esc(p.nombre)} · ${esc(p.marca)} — ${esc(textoLote(p.lotes[0]))}</li>`).join("") +
         "</ul>"
       : "";
   const base = baseUrlPublica();

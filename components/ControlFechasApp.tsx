@@ -6,8 +6,9 @@ import { guardarControlFechas } from "@/app/(app)/sellos/actions";
 
 // Controlar fechas (Gonzalo, 16/12; maqueta pantalla 8): había fechas distintas y se
 // vendió; el operativo pone cuántas quedaron de cada fecha.
-type Lote = { vence: string; soloMes: boolean; cantidad: number };
-type Prod = { id: string; nombre: string; marca: string; imagen: string | null; hay: number; cargados: Lote[] };
+// 18/12: en lo que tiene sabores, cada fecha dice de qué sabor es y se cuenta sabor por sabor.
+type Lote = { vence: string; soloMes: boolean; cantidad: number; idVariante?: string | null; sabor?: string };
+type Prod = { id: string; nombre: string; marca: string; imagen: string | null; hay: number; cargados: Lote[]; sabores: { id: string; hay: number }[] | null };
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const texto = (l: Lote) => {
@@ -32,11 +33,13 @@ export default function ControlFechasApp({ productos }: { productos: Prod[] }) {
     );
 
   // Arranca con lo que el sistema supone (lo más viejo sigue ahí) y el operativo corrige.
+  // Con sabores, la cuenta es sabor por sabor (los cargados ya vienen del más viejo al más nuevo).
   const inicial = (() => {
-    let falta = p.hay;
+    const falta = new Map<string, number>(p.sabores ? p.sabores.map((s) => [s.id, s.hay]) : [["", p.hay]]);
     return p.cargados.map((l) => {
-      const n = Math.min(l.cantidad, Math.max(0, falta));
-      falta -= n;
+      const k = p.sabores ? l.idVariante ?? "" : "";
+      const n = Math.min(l.cantidad, Math.max(0, falta.get(k) ?? 0));
+      falta.set(k, (falta.get(k) ?? 0) - n);
       return n;
     });
   })();
@@ -81,6 +84,7 @@ export default function ControlFechasApp({ productos }: { productos: Prod[] }) {
           <div key={l.vence + k} className={`flex items-center gap-3 rounded-2xl border-2 bg-white px-4 py-3 ${valores[k] > 0 ? "border-[#4c6b3c]" : "border-neutral-200"}`}>
             <span className="text-xl">📅</span>
             <span className="flex-1">
+              {l.sabor && <span className="block text-sm font-bold text-neutral-700">{l.sabor}</span>}
               <b className="text-lg tabular-nums">{texto(l)}</b>
               <span className="block text-xs text-neutral-500">había {l.cantidad}</span>
             </span>

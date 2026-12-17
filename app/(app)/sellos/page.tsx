@@ -62,6 +62,7 @@ export default async function SellosPage({ searchParams }: { searchParams: Promi
         lotes: p.cargados,
         necesitaFechas: p.necesitaFechas,
         sinFecha: p.sinFecha,
+        sabores: p.sabores,
       };
     });
   // Primero lo que está en la góndola (se puede agarrar el paquete), por marca y nombre.

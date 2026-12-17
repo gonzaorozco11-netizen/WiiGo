@@ -20,7 +20,7 @@ export default async function ControlFechasPage() {
   const foto = new Map((fotos ?? []).map((f) => [f.id_producto as string, (f.imagen as string | null) ?? null]));
   return (
     <ControlFechasApp
-      productos={lista.map((p) => ({ id: p.id, nombre: p.nombre, marca: p.marca, imagen: foto.get(p.id) ?? null, hay: p.hay, cargados: p.cargados }))}
+      productos={lista.map((p) => ({ id: p.id, nombre: p.nombre, marca: p.marca, imagen: foto.get(p.id) ?? null, hay: p.hay, cargados: p.cargados, sabores: p.sabores }))}
     />
   );
 }

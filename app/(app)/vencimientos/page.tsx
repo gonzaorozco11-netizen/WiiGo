@@ -65,12 +65,15 @@ export default async function VencimientosPage() {
             {lista.map((p) => {
               const l = p.lotes[0];
               const deEsa = p.lotes.filter((x) => x.vence === l.vence).reduce((a, x) => a + x.cantidad, 0);
+              // Con sabores (18/12): cuáles vencen en esa fecha.
+              const saboresEsa = [...new Set(p.lotes.filter((x) => x.vence === l.vence && x.sabor).map((x) => x.sabor))].join(", ");
               const d = diasHasta(l.vence);
               const propio = /wiigo/i.test(p.marca);
               return (
                 <div key={p.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-neutral-100 pt-2 text-[15px] tabular-nums sm:grid-cols-[1fr_auto_auto_auto]">
                   <span>
                     {p.nombre}
+                    {saboresEsa && <b className="block text-sm">{saboresEsa}</b>}
                     <small className="block text-xs text-neutral-500">
                       {p.marca}
                       {p.fraccionado ? " · fraccionado" : ""}

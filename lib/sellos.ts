@@ -47,9 +47,11 @@ export type ProductoSellos = {
   revisado: boolean;
   revisadoPor: string | null;
   /** Vencimientos (16/12): las fechas cargadas, si hay que volver a mirarlas y si no trae fecha. */
-  lotes: { vence: string; soloMes: boolean; cantidad: number }[];
+  lotes: { vence: string; soloMes: boolean; cantidad: number; idVariante?: string | null }[];
   necesitaFechas: boolean;
   sinFecha: boolean;
+  /** Con más de un sabor (18/12): las fechas se cargan sabor por sabor. */
+  sabores: { id: string; nombre: string; hay: number }[] | null;
 };
 
 /** Pendiente de revisar: le faltan los sellos o las fechas (nunca se miraron, o entró mercadería nueva). */
