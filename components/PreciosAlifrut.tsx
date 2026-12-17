@@ -270,7 +270,7 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
           {/* Lo que vendés (si no lo usa ningún producto, el nombre de Alifrut). */}
           <b style={{ fontSize: 16 }}>{nombres ? nombres.map((a) => a.p.nombre).join(" · ") : x.item.nombre}</b>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 14 }}>
-            <span style={gris}>Alifrut te lo cobra</span>
+            <span style={gris}>Costo</span>
             <span>
               {pesos(x.granel.costo)} → <b>{pesos(x.nuevo.costo)}</b>
             </span>
@@ -278,21 +278,18 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
               {sube ? "subió" : "bajó"} {pctTexto(x.nuevo.costo, x.granel.costo)}
             </span>
           </div>
-          {!nombres && <span style={gris}>Todavía no lo vendés: solo se guarda el costo.</span>}
+          {!nombres && <span style={gris}>No lo vendés</span>}
           {x.afectados.map((a) => {
             const baja = Boolean(a.antes && a.despues != null && a.despues < a.antes);
             const queda = baja && noBajar && !bajarIgual.has(a.p.id);
             const muchaBaja = baja && a.antes && a.despues != null && (a.antes - a.despues) / a.antes >= 0.1;
             return (
               <div key={a.p.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 14 }}>
-                <span style={gris}>{x.afectados.length > 1 ? `Góndola · ${a.p.nombre}` : "Precio en góndola"}</span>
+                <span style={gris}>{x.afectados.length > 1 ? `Góndola · ${a.p.nombre}` : "Góndola"}</span>
                 {!a.antes ? (
                   <span className="pr-sinprecio">Sin precio todavía: no se pasa solo</span>
                 ) : queda ? (
-                  <>
-                    <b>Se queda en {pesos(a.antes)}</b>
-                    <span style={gris}>(no lo bajamos: ganás un poco más)</span>
-                  </>
+                  <b>Se queda en {pesos(a.antes)}</b>
                 ) : (
                   <span>
                     {pesos(a.antes)} → <b>{pesos(a.despues)}</b>
@@ -310,7 +307,7 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
                 )}
                 {queda && muchaBaja && (
                   <span style={{ color: "#b45309", fontWeight: 600, fontSize: 13, flexBasis: "100%" }}>
-                    Ojo: con el costo nuevo podría estar {Math.round(((a.antes! - a.despues!) / a.antes!) * 100)} % más barato. Mirá la competencia.
+                    Mirá la competencia
                   </span>
                 )}
               </div>
@@ -321,21 +318,20 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
     );
   };
 
-  const seccion = (titulo: string, lista: Pendiente[], nota: string) =>
+  const seccion = (titulo: string, lista: Pendiente[]) =>
     lista.length > 0 && (
       <section>
-        <h3 style={{ margin: 0, padding: "14px 20px 4px", fontSize: 15, fontWeight: 800 }}>
+        <h3 style={{ margin: 0, padding: "14px 20px 8px", fontSize: 15, fontWeight: 800 }}>
           {titulo} ({lista.length})
         </h3>
-        <p style={{ ...gris, margin: 0, padding: "0 20px 8px" }}>{nota}</p>
         {lista.map(tarjeta)}
       </section>
     );
 
   return (
-    <Modal titulo="Cambios de Alifrut" bajada="Alifrut cambió lo que te cobra. Lo tildado se actualiza: el costo y el precio de góndola." onCerrar={() => onCerrar(Boolean(resultado && !resultado.mal))}>
-      {seccion("Subieron", subieron, "El precio de góndola sube para mantener tu ganancia.")}
-      {seccion("Bajaron", bajaron, "El precio de góndola se queda igual y ganás un poco más. Si querés bajarlo, tocá «Bajarlo a».")}
+    <Modal titulo="Cambios de Alifrut" bajada="Se actualiza lo tildado." onCerrar={() => onCerrar(Boolean(resultado && !resultado.mal))}>
+      {seccion("Subieron", subieron)}
+      {seccion("Bajaron", bajaron)}
       {resultado && <p className={`pr-nota ${resultado.mal ? "mal" : "ok"}`} style={{ margin: "12px 20px 0" }}>{resultado.texto}</p>}
       <footer className="pr-m-pie">
         <button type="button" className="pr-btn" onClick={() => onCerrar(Boolean(resultado && !resultado.mal))}>
