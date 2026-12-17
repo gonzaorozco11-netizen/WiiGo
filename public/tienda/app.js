@@ -213,8 +213,8 @@
   // Cómo se lee la marca propia: «WiiGo Dietética» (Gonzalo, 16/11; el dato sigue siendo «WiiGo»).
   function nombreMarca(n) { return n === 'WiiGo' ? 'WiiGo Dietética' : n; }
   // El orden de las marcas y su rubro chiquito abajo del nombre (Gonzalo, 16/11). Una marca nueva va al final.
-  var ORDEN_MARCAS = ['WiiGo', 'Animalfit', 'Alta', 'Crislo', 'Fruppi'];
-  var RUBRO_MARCA = { WiiGo: 'Dietética', Animalfit: 'Suplementos', Alta: 'Viandas', Crislo: 'Cosmética', Fruppi: 'Snacks' };
+  var ORDEN_MARCAS = ['WiiGo', 'Animalfit', 'Alta', 'Crislo', 'Fruppi', 'Doña Juana'];
+  var RUBRO_MARCA = { WiiGo: 'Dietética', Animalfit: 'Suplementos', Alta: 'Viandas', Crislo: 'Cosmética', Fruppi: 'Snacks', 'Doña Juana': 'Regionales' };
   var lugarMarca = function (n) { var i = ORDEN_MARCAS.indexOf(n); return i < 0 ? 99 : i; };
   var MARCAS = D.marcas.slice().sort(function (a, b) { return lugarMarca(a.n) - lugarMarca(b.n) || (b.cant || 0) - (a.cant || 0); }), MARCA = {}; MARCAS.forEach(function (m) { MARCA[m.n] = m; });
   // Nuevos: los 20 que entraron último (con stock), no todo lo del mes.
