@@ -56,6 +56,8 @@ export type Tablero = {
   equipo: EquipoHoy | null;
   /** El inicio del local (botón grande + accesos rápidos). Para el equipo, no para el Dueño. */
   operativo: InicioOperativo | null;
+  /** Es el Dueño: su tablero del negocio se arma aparte con armarDueno (rapidez, 17/12). */
+  esAdmin: boolean;
   nombre: string;
   fecha: string;
   urgentes: ItemTablero[];
@@ -76,11 +78,34 @@ type Contador = { count: number | null };
 const CERO: Contador = { count: 0 };
 
 /**
+ * Lo pesado del Inicio del Dueño (el mes, el equipo y las ventas de hoy), para
+ * armarlo aparte y que la pantalla aparezca antes (17/12: «necesito que sea ágil»).
+ */
+export async function armarDueno(): Promise<{ dueno: InicioDueno | null; equipo: EquipoHoy | null; error: string | null }> {
+  const supabase = getSupabaseServerClient();
+  try {
+    const [dueno, equipo] = await Promise.all([armarInicioDueno(supabase), equipoDeHoy(supabase).catch(() => null)]);
+    return { dueno, equipo, error: null };
+  } catch (e) {
+    return { dueno: null, equipo: null, error: e instanceof Error ? e.message : "No se pudieron calcular las ventas." };
+  }
+}
+
+/** «Ventas de hoy» con sus descuentos: lo más lento del Inicio, va último y aparte. */
+export async function armarVentasHoyDueno(): Promise<VentasDelDia | null> {
+  return ventasDelDia(getSupabaseServerClient()).catch((e) => {
+    console.error("Ventas de hoy:", e);
+    return null;
+  });
+}
+
+/**
  * `soloPendientes` (Mis tareas, 29/11: «se demora mucho en ir a mis tareas»): solo las
  * listas de pendientes, sin el número del Dueño ni el inicio del local, que esa
  * pantalla no muestra y eran lo más pesado (las ventas del día, el equipo…).
+ * `sinDueno` (17/12): el Inicio arma lo del Dueño aparte (armarDueno), en streaming.
  */
-export async function armarTablero(opciones: { soloPendientes?: boolean } = {}): Promise<Tablero | null> {
+export async function armarTablero(opciones: { soloPendientes?: boolean; sinDueno?: boolean } = {}): Promise<Tablero | null> {
   const sesion = await obtenerSesionConPantallas();
   if (!sesion) return null;
 
@@ -139,7 +164,7 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
     ? contar(supabase.from("diferencias_stock").select("id_diferencia", { count: "exact", head: true }).neq("estado", "RESUELTA"))
     : Promise.resolve(0);
   // El negocio entero, solo para el Dueño (lo más pesado: arranca primero que nada).
-  const pDueno = esAdmin && conInicio
+  const pDueno = esAdmin && conInicio && !opciones.sinDueno
     ? Promise.all([
         armarInicioDueno(supabase),
         equipoDeHoy(supabase).catch(() => null),
@@ -625,7 +650,7 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
   let errorDueno: string | null = null;
   let equipo: EquipoHoy | null = null;
   let ventasDelDiaDueno: VentasDelDia | null = null;
-  if (esAdmin && conInicio) {
+  if (esAdmin && conInicio && !opciones.sinDueno) {
     const d = await pDueno;
     if (d.r) [dueno, equipo, ventasDelDiaDueno] = d.r;
     errorDueno = d.error;
@@ -651,6 +676,7 @@ export async function armarTablero(opciones: { soloPendientes?: boolean } = {}):
     ventasHoy: ventasDelDiaDueno,
     equipo,
     operativo,
+    esAdmin,
     nombre: sesion.nombre,
     fecha: new Date(`${hoyISO}T12:00:00-03:00`).toLocaleDateString("es-AR", {
       weekday: "long",

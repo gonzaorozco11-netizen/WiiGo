@@ -116,7 +116,7 @@ export async function avisosCajaYLlamados(supabase: SupabaseClient): Promise<{ u
     seguimiento.push({
       color: "azul",
       titulo: `${sobres} ${sobres === 1 ? "arqueo para controlar" : "arqueos para controlar"}`,
-      detalle: noCuadraron ? `${noCuadraron} no ${noCuadraron === 1 ? "cuadró" : "cuadraron"} · Tesorería → Arqueos` : "Todos cuadraron · Tesorería → Arqueos",
+      detalle: noCuadraron ? `${noCuadraron} no ${noCuadraron === 1 ? "cuadró" : "cuadraron"}` : "Todos cuadraron",
       valor: String(sobres),
       href: "/turnos/arqueos",
     });

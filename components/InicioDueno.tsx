@@ -86,11 +86,14 @@ export default function InicioDueno({
   turno,
   equipo,
   ventasHoy,
+  ventasSlot,
 }: {
   datos: Datos;
   turno: KpiTablero | undefined;
   equipo: EquipoHoy | null;
   ventasHoy?: VentasDelDia | null;
+  /** «Ventas de hoy» llegando aparte, en streaming (rapidez, 17/12). */
+  ventasSlot?: React.ReactNode;
 }) {
   const colorDe = new Map(datos.marcas.map((m, i) => [m.idMarca, COLORES[i % COLORES.length]]));
   const variacionMes =
@@ -153,7 +156,7 @@ export default function InicioDueno({
           valor={pesos(datos.hoy.vendido)}
           privado
           pie={`${datos.hoy.tickets} ${datos.hoy.tickets === 1 ? "ticket" : "tickets"} · ver cada venta ↓`}
-          href={ventasHoy ? "#ventas-de-hoy" : undefined}
+          href={ventasHoy || ventasSlot ? "#ventas-de-hoy" : undefined}
         />
         <Kpi etiqueta="Ticket promedio" valor={datos.ticketsMes ? pesos(datos.ticketPromedio) : "—"} pie={`en ${datos.mesNombre}`} />
         <Kpi etiqueta="Unidades" valor={datos.unidadesMes.toLocaleString("es-AR")} pie={`vendidas en ${datos.mesNombre}`} />
@@ -372,7 +375,7 @@ export default function InicioDueno({
       </section>
 
       {/* ---------- Ventas de hoy, cada una con sus descuentos (18/11) ---------- */}
-      {ventasHoy && <VentasDeHoy datos={ventasHoy} />}
+      {ventasSlot ?? (ventasHoy && <VentasDeHoy datos={ventasHoy} />)}
     </div>
   );
 }

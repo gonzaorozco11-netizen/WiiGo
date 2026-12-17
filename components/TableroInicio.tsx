@@ -8,7 +8,7 @@ import InicioDueno from "@/components/InicioDueno";
 // queda solo el resumen con el link. Tener la misma lista en dos pantallas
 // termina siempre igual: alguien mira la que quedó vieja.
 
-export default function TableroInicio({ tablero }: { tablero: Tablero }) {
+export default function TableroInicio({ tablero, dueno }: { tablero: Tablero; dueno?: React.ReactNode }) {
   const { urgentes, seguimiento, kpis } = tablero;
   if (tablero.operativo) return <InicioLocal tablero={tablero} />;
 
@@ -77,7 +77,26 @@ export default function TableroInicio({ tablero }: { tablero: Tablero }) {
         )}
       </Link>
 
-      {tablero.dueno ? (
+      {/* Arqueos para controlar, a la vista en el inicio (Gonzalo, 17/12). */}
+      {(() => {
+        const arqueos = seguimiento.find((s) => s.href === "/turnos/arqueos");
+        return arqueos ? (
+          <Link href="/turnos/arqueos" className="flex items-center gap-3 border border-neutral-200 rounded-xl px-4 py-3.5 mb-5 bg-white hover:border-accent">
+            <span className="text-lg shrink-0" aria-hidden="true">
+              🧾
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-semibold text-neutral-900">{arqueos.titulo}</span>
+              <span className="block text-xs text-neutral-500">{arqueos.detalle}</span>
+            </span>
+            <span className="text-xs font-bold text-white rounded-lg px-2.5 py-1.5 shrink-0 bg-accent">Controlar</span>
+          </Link>
+        ) : null;
+      })()}
+
+      {dueno ? (
+        dueno
+      ) : tablero.dueno ? (
         <InicioDueno datos={tablero.dueno} turno={kpis.find((k) => k.etiqueta === "Turno de caja")} equipo={tablero.equipo} ventasHoy={tablero.ventasHoy} />
       ) : tablero.errorDueno ? (
         <p className="text-sm text-red-600 bg-white border border-red-200 rounded-xl p-4">
@@ -85,7 +104,7 @@ export default function TableroInicio({ tablero }: { tablero: Tablero }) {
         </p>
       ) : null}
 
-      {!tablero.dueno && kpis.length > 0 && (
+      {!tablero.dueno && !dueno && kpis.length > 0 && (
         <div className="mb-5">
           <p className="text-xs font-bold uppercase tracking-wider text-neutral-400 mb-2">Números</p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
