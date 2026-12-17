@@ -152,6 +152,7 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
   }
 
   let totalEfectivo = 0;
+  let totalRedondeo = 0;
   let totalRecibidoEfectivo = 0;
   // El vuelto que quedó en la cuenta del cliente (lib/saldoFavor.ts): entró al
   // cajón y se quedó ahí, pero no es venta: es plata de clientes (28/11).
@@ -172,7 +173,10 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
     // El contador sí es de ventas: una anulada no se vendió.
     if (v.estado === "PAGADA") cantidadVentas++;
     if (v.medio_pago === "EFECTIVO") {
-      totalEfectivo += v.total ?? 0;
+      // Redondeo (17/12): faltaron unos pesos que puso WiiGo; al cajón entró el total menos eso.
+      const red = Number(v.redondeo_efectivo ?? 0) || 0;
+      totalRedondeo += red;
+      totalEfectivo += (v.total ?? 0) - red;
       totalRecibidoEfectivo += v.total_cobrado ?? v.total ?? 0;
       totalVueltoGuardado += Number(v.vuelto_guardado ?? 0) || 0;
       totalVueltoDejado += Number(v.vuelto_dejado ?? 0) || 0;
@@ -256,6 +260,7 @@ async function resumenTurno(supabase: SupabaseClient, idTurno: string) {
     totalVueltoDejado,
     totalVueltoEmpleado,
     vueltosEmpleado,
+    totalRedondeo,
     totalGastosEfectivo,
     totalPagosProveedorEfectivo,
     totalDevolucionesEfectivo,

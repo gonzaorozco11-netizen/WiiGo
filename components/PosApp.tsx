@@ -20,6 +20,7 @@ import {
 import { cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
 import { dispararAvisosDeVenta } from "@/lib/dispararAvisos";
 import { sugerirVuelto, TOPE_VUELTO_GUARDADO } from "@/lib/saldoFavor";
+import { REDONDEO_MAXIMO } from "@/lib/redondeo";
 import { marcarPedidoEntregado } from "@/app/(app)/pedidos/actions";
 import { entregarOnlineDesdeCaja } from "@/app/(app)/pedidos-online/actions";
 import SumarClienteClub from "@/components/SumarClienteClub";
@@ -197,6 +198,7 @@ export default function PosApp({
   const [dni, setDni] = useState(pedido?.dni ?? "");
   const [codigoProfesional, setCodigoProfesional] = useState(pedido?.codigo ?? "");
   const [montoRecibido, setMontoRecibido] = useState("");
+  const [redondear, setRedondear] = useState(false);
   // A nombre de quién va la factura. Arranca siempre en consumidor final, que
   // es lo que corresponde a la gran mayoría de las ventas: si el cliente no
   // pide nada, es un toque y sigue.
@@ -494,6 +496,10 @@ export default function PosApp({
   const totalFinal = Math.max(totalAntesDeSaldo - saldoPreview, 0);
   const montoNum = Number(montoRecibido.replace(/[^\d.-]/g, "")) || 0;
   const vueltoPrevio = montoNum - totalFinal;
+  // Redondeo (Gonzalo, 17/12): le entregaron un poco menos (hasta $50) → lo pone WiiGo.
+  const faltaParaTotal = Math.round(totalFinal - montoNum);
+  const puedeRedondear = medioPago === "EFECTIVO" && montoNum > 0 && faltaParaTotal > 0 && faltaParaTotal <= REDONDEO_MAXIMO;
+  const redondeo = puedeRedondear && redondear ? faltaParaTotal : 0;
   // Sin cambio: cuánto del vuelto va a su cuenta. Nunca solo: lo elige el cajero con el «sí» del cliente.
   const sugerenciaVuelto = sugerirVuelto(vueltoPrevio);
   const otroEfectivoNum = Math.round(Number(otroEfectivo.replace(/[^\d]/g, "")) || 0);
@@ -571,6 +577,7 @@ export default function PosApp({
     setDni("");
     setCodigoProfesional("");
     setMontoRecibido("");
+    setRedondear(false);
     setMedioPago("EFECTIVO");
     setTarjetaPosnet(null);
     setCuponPosnet("");
@@ -655,7 +662,7 @@ export default function PosApp({
           : undefined,
       // Con un pedido no se vuelven a aplicar los combos: sus precios ya vienen del pedido.
       Boolean(pedidoActivo),
-      { usar: usarSaldo && saldoDisponible > 0, guardarVuelto: vueltoAGuardar, dejaVuelto: vueltoDejado, vueltoEmpleado: vueltoDeMiPlata }
+      { usar: usarSaldo && saldoDisponible > 0, guardarVuelto: vueltoAGuardar, dejaVuelto: vueltoDejado, vueltoEmpleado: vueltoDeMiPlata, redondeo }
     )
       .then((r) => {
         if (r.error) setError(r.error);
@@ -1501,10 +1508,21 @@ export default function PosApp({
             </div>
             <div className="flex justify-between items-center text-sm">
               <label className="text-neutral-500">Vuelto</label>
-              <span className={`font-bold ${vueltoPrevio < 0 ? "text-red-600" : "text-emerald-600"}`}>
+              <span className={`font-bold ${vueltoPrevio < 0 && !redondeo ? "text-red-600" : "text-emerald-600"}`}>
                 ${formatearMonto(Math.max(vueltoPrevio, 0))}
               </span>
             </div>
+            {/* Redondeo (17/12): faltan $50 o menos → se cierra igual y lo pone WiiGo. */}
+            {puedeRedondear && (
+              <button
+                type="button"
+                onClick={() => setRedondear((r) => !r)}
+                className={`mt-3 w-full rounded-xl border-2 px-3 py-2.5 text-left text-sm ${redondeo ? "border-emerald-600 bg-emerald-50" : "border-dashed border-emerald-600 bg-white"}`}
+              >
+                <b className="block text-emerald-800">{redondeo ? `✓ Redondeo: $${formatearMonto(faltaParaTotal)}` : `Faltan $${formatearMonto(faltaParaTotal)} · Redondeo`}</b>
+                <span className="text-xs text-neutral-600">{redondeo ? "Los pone WiiGo. Tocá de nuevo para sacarlo." : "Tocá para cerrar la venta así: la diferencia la pone WiiGo."}</span>
+              </button>
+            )}
             {/* Sin cambio (28/11): lo suelto del vuelto queda en su cuenta. Solo con su «sí» y su DNI. */}
             {vueltoPrevio > 0 && (
               <div className="mt-3 border-t border-dashed border-neutral-200 pt-3">
@@ -1688,7 +1706,7 @@ export default function PosApp({
           enviando ||
           itemsCarrito.length === 0 ||
           (marcasCanje.size > 0 && pinCanje.length < 4) ||
-          (!esMercadoPago && !esPosnet && !esTransferencia && montoNum < totalFinal) ||
+          (!esMercadoPago && !esPosnet && !esTransferencia && montoNum + redondeo < totalFinal) ||
           (esPosnet && !posnetConectado && !tarjetaPosnet) ||
           (posnetConectado && !posnetElegido) ||
           (esTransferencia && !vioLaPlata) ||

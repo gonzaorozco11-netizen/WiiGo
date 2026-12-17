@@ -22,6 +22,7 @@ import { vinculoActivo, permisoCompras, cambiarPermisoCompras } from "@/lib/paci
 import { buscarProfesionalPorDni, verificarPinProfesional, calcularDescuentoCanje, registrarCanje, esProfesionalActivo } from "@/lib/canjesProfesionales";
 import { calcularCanjePuntos, aplicarCanjePuntos, calcularPuntosGanados, type LineaPuntos } from "@/lib/puntosWiigo";
 import { aplicarUsoSaldo, moverSaldo, saldoDe, validarVueltoAGuardar } from "@/lib/saldoFavor";
+import { REDONDEO_MAXIMO } from "@/lib/redondeo";
 import { quienCobra, validarVueltoEmpleado, faltaSqlVueltoEmpleado, AVISO_FALTA_SQL_VUELTO_EMPLEADO } from "@/lib/vueltoEmpleado";
 import { crearOrdenQrMp } from "@/lib/mercadopago";
 import { confirmarCobro, cancelarPedido } from "@/app/(app)/cobros-efectivo/actions";
@@ -305,7 +306,7 @@ export async function venderPos(
   // Saldo a favor (28/11): `usar` descuenta el vuelto guardado de otras compras;
   // `guardarVuelto` deja esa parte del vuelto en su cuenta (solo en efectivo).
   // `vueltoEmpleado` (4/12): la parte que el cajero le da de su plata (lib/vueltoEmpleado.ts).
-  saldo?: { usar?: boolean; guardarVuelto?: number; dejaVuelto?: number; vueltoEmpleado?: number }
+  saldo?: { usar?: boolean; guardarVuelto?: number; dejaVuelto?: number; vueltoEmpleado?: number; redondeo?: number }
 ): Promise<{ error: string | null; venta?: ResultadoVenta; pedido?: ResultadoPedidoMp }> {
   if (items.length === 0) return { error: "El carrito está vacío" };
   const esPosnet = medioPago === "POSNET";
@@ -598,8 +599,12 @@ export async function venderPos(
 
   // Con el posnet se cobra el total justo: no hay vuelto.
   const montoFinal = esPosnet ? total : montoRecibido;
-  if (montoFinal < total) return { error: "El monto recibido es menor al total de la venta" };
-  const vuelto = montoFinal - total;
+  // Redondeo (17/12): en efectivo, si faltan $50 o menos, lo pone WiiGo. La venta queda por el total.
+  const redondeo = !esPosnet ? Math.round(Number(saldo?.redondeo) || 0) : 0;
+  if (redondeo < 0 || redondeo > REDONDEO_MAXIMO) return { error: `El redondeo es de hasta $${REDONDEO_MAXIMO}.` };
+  if (redondeo > 0 && montoFinal + redondeo !== total) return { error: "El redondeo no coincide con lo que falta: revisá lo que te entregó." };
+  if (montoFinal + redondeo < total) return { error: "El monto recibido es menor al total de la venta" };
+  const vuelto = montoFinal + redondeo - total;
 
   // Sin cambio (28/11): parte del vuelto (o todo) queda en su cuenta, con su «sí».
   let vueltoGuardado = 0;
@@ -653,9 +658,11 @@ export async function venderPos(
       ...(vueltoEmpleado > 0
         ? { vuelto_empleado: vueltoEmpleado, vuelto_empleado_id_usuario: cajero.idUsuario, vuelto_empleado_nombre: cajero.nombre ?? usuario }
         : {}),
+      ...(redondeo > 0 ? { redondeo_efectivo: redondeo } : {}),
     })
     .select("id_venta, numero")
     .single();
+  if (errorVenta && /redondeo_efectivo/.test(errorVenta.message)) return { error: "Falta preparar la base para el redondeo (sql/redondeo-efectivo.sql). Por ahora cobrá sin redondeo." };
   if (errorVenta) return { error: faltaSqlVueltoEmpleado(errorVenta.message) ? AVISO_FALTA_SQL_VUELTO_EMPLEADO : friendlyDbError(errorVenta) };
 
   // El efectivo no tiene comisión ni conciliación externa: neto = bruto, y
@@ -670,7 +677,7 @@ export async function venderPos(
     fecha_acreditacion: new Date().toISOString(),
     estado: "ACREDITADO",
     estado_conciliacion: "CONCILIADO",
-    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado - vueltoEmpleado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}${vueltoEmpleado > 0 ? ` + $${vueltoEmpleado} de la plata de ${cajero.nombre ?? usuario ?? "el cajero"}` : ""}`,
+    observaciones: `Venta mostrador · ${usuario ?? "personal"} · Pagó con $${montoFinal}${redondeo > 0 ? ` · Redondeo $${redondeo} (lo pone WiiGo)` : ""} · Vuelto $${vuelto - vueltoGuardado - vueltoDejado - vueltoEmpleado}${vueltoGuardado > 0 ? ` + $${vueltoGuardado} a su cuenta` : ""}${vueltoDejado > 0 ? ` + $${vueltoDejado} que dejó` : ""}${vueltoEmpleado > 0 ? ` + $${vueltoEmpleado} de la plata de ${cajero.nombre ?? usuario ?? "el cajero"}` : ""}`,
   };
   if (esPosnet && posnetManual) {
     const posnet = posnetManual;

@@ -183,6 +183,13 @@ export default function ArqueoCaja({
               <b>+{pesos(resumen.totalVueltoEmpleado)}</b>
             </div>
           )}
+          {/* Redondeo (17/12): ya está descontado de «Ventas en efectivo»; acá solo se muestra. */}
+          {(resumen.totalRedondeo ?? 0) > 0 && (
+            <div className={`${fila} text-neutral-400`}>
+              <span>Redondeos a favor del cliente (los pone WiiGo, ya descontados)</span>
+              <span>{pesos(resumen.totalRedondeo)}</span>
+            </div>
+          )}
           <div className={`${fila} text-neutral-400`}>
             <span>Mercado Pago (no entra a la caja)</span>
             <span>{pesos(resumen.totalMercadoPago)}</span>
