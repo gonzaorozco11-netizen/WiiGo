@@ -469,6 +469,73 @@ export async function entregarPedidoOnline(idPedido: string, yaDevolvi: boolean)
 }
 
 /**
+ * El Dueño entrega y cobra en efectivo SIN abrir la caja del local (Gonzalo, 17/12:
+ * «la caja es de los operativos»). Se arma la venta al precio de efectivo, como en la
+ * caja, y la plata entra directo a la Caja Administración. Solo el Dueño.
+ */
+export async function cobrarEfectivoDueno(idPedido: string): Promise<{ error: string | null; idVenta?: string }> {
+  const s = await obtenerSesionConPantallas();
+  if (!s || s.rol !== "admin") return { error: "Solo el Dueño puede cobrar sin abrir la caja." };
+  const supabase = getSupabaseServerClient();
+  const { fila } = await traer(supabase, idPedido);
+  if (!fila || fila.estado !== "LISTO") return { error: "Ese pedido no está listo para entregar." };
+  if (fila.pago !== "AL_RETIRAR") return { error: "Este pedido ya estaba pago: entregalo con «Entregar»." };
+  if (!fila.id_local) return { error: "El pedido no tiene local." };
+
+  const lineas = renglones(itemsDe(fila), "efectivo");
+  const total = lineas.reduce((t, l) => t + l.subtotal, 0);
+  const { data: venta, error: errorVenta } = await supabase
+    .from("ventas")
+    .insert({
+      canal: "ONLINE",
+      id_cliente: fila.id_cliente,
+      id_local: fila.id_local,
+      subtotal: total,
+      descuento: 0,
+      descuento_puntos: 0,
+      puntos_canjeados: 0,
+      total,
+      estado: "PENDIENTE_PAGO",
+      medio_pago: "EFECTIVO",
+      usuario: s.nombre,
+      terminal: "ONLINE",
+      factura_doc_tipo: 96,
+      factura_doc_nro: fila.dni,
+    })
+    .select("id_venta, numero")
+    .single();
+  if (errorVenta) return { error: friendlyDbError(errorVenta) };
+  const { error: errorDetalle } = await insertarRenglonesVenta(
+    supabase,
+    lineas.map((l) => ({ id_venta: venta.id_venta as string, id_variante: l.idVariante, id_marca: l.idMarca, cantidad: l.cantidad, precio_unitario: l.unitario, subtotal: l.subtotal }))
+  );
+  if (errorDetalle) {
+    await cancelarPedido(venta.id_venta as string, "No se pudo armar la venta del pedido online").catch(() => null);
+    return { error: friendlyDbError(errorDetalle) };
+  }
+  // Canal ONLINE: confirmarCobro no pide turno abierto.
+  const cobro = await confirmarCobro(venta.id_venta as string, total, undefined, s.nombre);
+  if (cobro.error) {
+    await cancelarPedido(venta.id_venta as string, "No se pudo confirmar el cobro del pedido online").catch(() => null);
+    return { error: cobro.error };
+  }
+  // La plata la tiene el Dueño: entra a la Caja Administración.
+  const { error: errorCaja } = await supabase.from("movimientos_caja_admin").insert({
+    tipo: "DEPOSITO_MANUAL",
+    monto: total,
+    descripcion: `Pedido online ${fila.codigo} · ${fila.nombre ?? ""} · cobrado en efectivo por el Dueño (venta #${String(venta.numero).padStart(4, "0")})`,
+    usuario: s.nombre,
+  });
+  if (errorCaja) console.error("No se pudo anotar en la Caja Administración:", errorCaja.message);
+
+  await supabase.from("pedidos_online").update({ estado: "ENTREGADO", entregado_at: new Date().toISOString(), id_venta: venta.id_venta }).eq("id_pedido", idPedido);
+  await avisarCliente(supabase, idPedido, "ENTREGADO");
+  refrescar();
+  revalidatePath("/ventas");
+  return { error: null, idVenta: venta.id_venta as string };
+}
+
+/**
  * Lo llama la caja (POS) cuando cobró un pedido que se pagaba al retirar: la
  * venta pasa a canal ONLINE (así se sabe cuáles son de la tienda) y el pedido
  * queda entregado.

@@ -13,6 +13,7 @@ import {
   marcarListoOnline,
   verificarPalabraOnline,
   autorizarSinPalabra,
+  cobrarEfectivoDueno,
   historialPedidosOnline,
   guardarWhatsAppPedido,
   type FilaHistorial,
@@ -507,6 +508,31 @@ export default function PedidosOnlineApp({
                 </div>
               </div>
               <p className="text-sm text-neutral-500">Se cobra en la caja: el pedido entra con los productos y el DNI ya puestos.</p>
+              {/* Delivery del Dueño (17/12): lo entregó y cobró él, sin abrir la caja del local. */}
+              {esDueno && (
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={async () => {
+                    setOcupado(true);
+                    try {
+                      const r = await cobrarEfectivoDueno(abierto.idPedido);
+                      if (r.error) setAviso(r.error);
+                      else {
+                        setModal(null);
+                        setAviso(`Listo: ${abierto.codigo} entregado y cobrado (${pesos(abierto.totalEfectivo)} a la Caja Administración).`);
+                        router.refresh();
+                      }
+                    } finally {
+                      setOcupado(false);
+                    }
+                  }}
+                  className="w-full rounded-xl border-[1.5px] border-amber-300 bg-amber-50 px-3 py-2.5 text-left text-sm disabled:opacity-45"
+                >
+                  <b className="block text-amber-900">🛵 Delivery: lo entregué yo y cobré {pesos(abierto.totalEfectivo)} en efectivo</b>
+                  <span className="text-xs text-neutral-600">Sin abrir la caja del local: la plata va a la Caja Administración.</span>
+                </button>
+              )}
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setModal(null)} className="rounded-xl border-[1.5px] border-neutral-200 bg-white px-4 py-2.5 font-extrabold">
                   Volver
