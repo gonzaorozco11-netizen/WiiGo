@@ -469,11 +469,13 @@ export async function entregarPedidoOnline(idPedido: string, yaDevolvi: boolean)
 }
 
 /**
- * El Dueño entrega y cobra en efectivo SIN abrir la caja del local (Gonzalo, 17/12:
- * «la caja es de los operativos»). Se arma la venta al precio de efectivo, como en la
- * caja, y la plata entra directo a la Caja Administración. Solo el Dueño.
+ * El Dueño entrega SIN abrir la caja del local (Gonzalo, 17/12: «la caja es de
+ * los operativos»), y dice cómo le pagaron:
+ * - EFECTIVO: precio de efectivo; la plata entra a la Caja Administración.
+ * - TRANSFERENCIA: transferencia o QR a precio de lista; no pasa por ninguna caja.
+ * Solo el Dueño.
  */
-export async function cobrarEfectivoDueno(idPedido: string): Promise<{ error: string | null; idVenta?: string }> {
+export async function entregarSinCajaDueno(idPedido: string, medio: "EFECTIVO" | "TRANSFERENCIA"): Promise<{ error: string | null; idVenta?: string }> {
   const s = await obtenerSesionConPantallas();
   if (!s || s.rol !== "admin") return { error: "Solo el Dueño puede cobrar sin abrir la caja." };
   const supabase = getSupabaseServerClient();
@@ -482,7 +484,8 @@ export async function cobrarEfectivoDueno(idPedido: string): Promise<{ error: st
   if (fila.pago !== "AL_RETIRAR") return { error: "Este pedido ya estaba pago: entregalo con «Entregar»." };
   if (!fila.id_local) return { error: "El pedido no tiene local." };
 
-  const lineas = renglones(itemsDe(fila), "efectivo");
+  const efectivo = medio === "EFECTIVO";
+  const lineas = renglones(itemsDe(fila), efectivo ? "efectivo" : "lista");
   const total = lineas.reduce((t, l) => t + l.subtotal, 0);
   const { data: venta, error: errorVenta } = await supabase
     .from("ventas")
@@ -496,7 +499,7 @@ export async function cobrarEfectivoDueno(idPedido: string): Promise<{ error: st
       puntos_canjeados: 0,
       total,
       estado: "PENDIENTE_PAGO",
-      medio_pago: "EFECTIVO",
+      medio_pago: efectivo ? "EFECTIVO" : "MERCADO_PAGO",
       usuario: s.nombre,
       terminal: "ONLINE",
       factura_doc_tipo: 96,
@@ -514,19 +517,21 @@ export async function cobrarEfectivoDueno(idPedido: string): Promise<{ error: st
     return { error: friendlyDbError(errorDetalle) };
   }
   // Canal ONLINE: confirmarCobro no pide turno abierto.
-  const cobro = await confirmarCobro(venta.id_venta as string, total, undefined, s.nombre);
+  const cobro = await confirmarCobro(venta.id_venta as string, total, efectivo ? undefined : "TRANSFERENCIA", s.nombre);
   if (cobro.error) {
     await cancelarPedido(venta.id_venta as string, "No se pudo confirmar el cobro del pedido online").catch(() => null);
     return { error: cobro.error };
   }
-  // La plata la tiene el Dueño: entra a la Caja Administración.
-  const { error: errorCaja } = await supabase.from("movimientos_caja_admin").insert({
-    tipo: "DEPOSITO_MANUAL",
-    monto: total,
-    descripcion: `Pedido online ${fila.codigo} · ${fila.nombre ?? ""} · cobrado en efectivo por el Dueño (venta #${String(venta.numero).padStart(4, "0")})`,
-    usuario: s.nombre,
-  });
-  if (errorCaja) console.error("No se pudo anotar en la Caja Administración:", errorCaja.message);
+  // En efectivo la plata la tiene el Dueño: entra a la Caja Administración.
+  if (efectivo) {
+    const { error: errorCaja } = await supabase.from("movimientos_caja_admin").insert({
+      tipo: "DEPOSITO_MANUAL",
+      monto: total,
+      descripcion: `Pedido online ${fila.codigo} · ${fila.nombre ?? ""} · cobrado en efectivo por el Dueño (venta #${String(venta.numero).padStart(4, "0")})`,
+      usuario: s.nombre,
+    });
+    if (errorCaja) console.error("No se pudo anotar en la Caja Administración:", errorCaja.message);
+  }
 
   await supabase.from("pedidos_online").update({ estado: "ENTREGADO", entregado_at: new Date().toISOString(), id_venta: venta.id_venta }).eq("id_pedido", idPedido);
   await avisarCliente(supabase, idPedido, "ENTREGADO");

@@ -13,7 +13,7 @@ import {
   marcarListoOnline,
   verificarPalabraOnline,
   autorizarSinPalabra,
-  cobrarEfectivoDueno,
+  entregarSinCajaDueno,
   historialPedidosOnline,
   guardarWhatsAppPedido,
   type FilaHistorial,
@@ -508,30 +508,31 @@ export default function PedidosOnlineApp({
                 </div>
               </div>
               <p className="text-sm text-neutral-500">Se cobra en la caja: el pedido entra con los productos y el DNI ya puestos.</p>
-              {/* Delivery del Dueño (17/12): lo entregó y cobró él, sin abrir la caja del local. */}
+              {/* El Dueño entrega sin abrir la caja del local (17/12): elige cómo le pagaron y confirma. */}
               {esDueno && (
-                <button
-                  type="button"
-                  disabled={ocupado}
-                  onClick={async () => {
+                <EntregarSinCaja
+                  efectivo={abierto.totalEfectivo}
+                  lista={abierto.totalLista}
+                  ocupado={ocupado}
+                  onConfirmar={async (medio) => {
                     setOcupado(true);
                     try {
-                      const r = await cobrarEfectivoDueno(abierto.idPedido);
+                      const r = await entregarSinCajaDueno(abierto.idPedido, medio);
                       if (r.error) setAviso(r.error);
                       else {
                         setModal(null);
-                        setAviso(`Listo: ${abierto.codigo} entregado y cobrado (${pesos(abierto.totalEfectivo)} a la Caja Administración).`);
+                        setAviso(
+                          medio === "EFECTIVO"
+                            ? `Listo: ${abierto.codigo} entregado (${pesos(abierto.totalEfectivo)} en efectivo a la Caja Administración).`
+                            : `Listo: ${abierto.codigo} entregado (${pesos(abierto.totalLista)} por transferencia o QR).`
+                        );
                         router.refresh();
                       }
                     } finally {
                       setOcupado(false);
                     }
                   }}
-                  className="w-full rounded-xl border-[1.5px] border-amber-300 bg-amber-50 px-3 py-2.5 text-left text-sm disabled:opacity-45"
-                >
-                  <b className="block text-amber-900">🛵 Delivery: lo entregué yo y cobré {pesos(abierto.totalEfectivo)} en efectivo</b>
-                  <span className="text-xs text-neutral-600">Sin abrir la caja del local: la plata va a la Caja Administración.</span>
-                </button>
+                />
               )}
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setModal(null)} className="rounded-xl border-[1.5px] border-neutral-200 bg-white px-4 py-2.5 font-extrabold">
@@ -1084,6 +1085,68 @@ function Ventana({
             Cancelar pedido
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * El Dueño entrega sin abrir la caja del local (17/12). Tres pasos a propósito
+ * —abrir, elegir cómo pagó, confirmar— para que un toque sin querer no cierre nada.
+ */
+function EntregarSinCaja({
+  efectivo,
+  lista,
+  ocupado,
+  onConfirmar,
+}: {
+  efectivo: number;
+  lista: number;
+  ocupado: boolean;
+  onConfirmar: (medio: "EFECTIVO" | "TRANSFERENCIA") => void;
+}) {
+  const [paso, setPaso] = useState<null | "elegir" | "EFECTIVO" | "TRANSFERENCIA">(null);
+  const pesosAr = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
+  if (paso === null)
+    return (
+      <button type="button" onClick={() => setPaso("elegir")} className="w-full rounded-xl border-[1.5px] border-neutral-200 bg-white px-3 py-2.5 text-left text-sm">
+        <b className="block">Entregar sin abrir la caja</b>
+        <span className="text-xs text-neutral-500">Si lo entregaste vos. Te pregunta cómo te pagó.</span>
+      </button>
+    );
+  if (paso === "elegir")
+    return (
+      <div className="rounded-xl border-[1.5px] border-neutral-300 bg-white p-3 space-y-2">
+        <b className="block text-sm">¿Cómo te pagó?</b>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setPaso("EFECTIVO")} className="rounded-xl border border-neutral-200 px-3 py-2 text-sm font-semibold">
+            Efectivo · {pesosAr(efectivo)}
+          </button>
+          <button type="button" onClick={() => setPaso("TRANSFERENCIA")} className="rounded-xl border border-neutral-200 px-3 py-2 text-sm font-semibold">
+            Transferencia o QR · {pesosAr(lista)}
+          </button>
+        </div>
+        <button type="button" onClick={() => setPaso(null)} className="text-xs text-neutral-500 underline">
+          Cancelar
+        </button>
+      </div>
+    );
+  const esEfectivo = paso === "EFECTIVO";
+  return (
+    <div className="rounded-xl border-[1.5px] border-amber-300 bg-amber-50 p-3 space-y-2">
+      <b className="block text-sm text-amber-900">
+        ¿Confirmás? Lo entregaste y te pagó {pesosAr(esEfectivo ? efectivo : lista)} {esEfectivo ? "en efectivo" : "por transferencia o QR"}.
+      </b>
+      <span className="block text-xs text-neutral-600">
+        {esEfectivo ? "La plata se anota en la Caja Administración." : "No pasa por ninguna caja."} Queda la venta y el pedido como entregado.
+      </span>
+      <div className="flex gap-2">
+        <button type="button" disabled={ocupado} onClick={() => onConfirmar(paso)} className="rounded-xl bg-neutral-900 px-4 py-2 text-sm font-extrabold text-white disabled:opacity-45">
+          {ocupado ? "Guardando..." : "Sí, confirmar"}
+        </button>
+        <button type="button" onClick={() => setPaso("elegir")} className="rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm font-semibold">
+          Volver
+        </button>
       </div>
     </div>
   );
