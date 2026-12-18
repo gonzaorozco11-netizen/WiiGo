@@ -20,7 +20,8 @@ export default async function PortalSituacionPage() {
   const p = canon.principal;
 
   return (
-    <div>
+    // Mismo ancho y márgenes que los demás módulos del portal (18/12: se veía pegada al borde).
+    <main className="portal-lienzo">
       <div className="modulo-cab">
         <h1 className="situ-titulo">Mi situación</h1>
         <p className="desc">
@@ -127,6 +128,6 @@ export default async function PortalSituacionPage() {
           </p>
         </section>
       </div>
-    </div>
+    </main>
   );
 }

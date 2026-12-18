@@ -1086,7 +1086,12 @@ export default function PortalTablero({
             <h2>Tus pagos a WiiGo</h2>
             <p className="desc">Tu canon mensual y otros cargos · se pagan aparte de la liquidación</p>
           </div>
-          {pagos.pagos.length === 0 ? (
+          {/* El canon y lo ya pagado se ven en Mi situación (Gonzalo, 18/12): acá solo el puntero. */}
+          <p className="vacio">
+            {pagos.total > 0 ? `Tenés $${pesos(pagos.total)} para pagar. ` : "Estás al día. "}
+            El detalle está en <a href="/portal/situacion" style={{ textDecoration: "underline" }}>Mi situación</a>.
+          </p>
+          {false && (pagos.pagos.length === 0 ? (
             <p className="vacio">No tenés pagos pendientes.</p>
           ) : (
             <>
@@ -1113,7 +1118,7 @@ export default function PortalTablero({
                 <span className="v mono">${pesos(pagos.total)}</span>
               </div>
             </>
-          )}
+          ))}
         </section>
       </div>
 

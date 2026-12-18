@@ -24,14 +24,11 @@ export const SIN_SUBCATEGORIA = "Sin subcategoría";
  */
 export const CLAVE_MARCAS_SIN_COSTO = "MARCAS_SIN_COSTO";
 
-export async function marcaNoInformaCosto(supabase: SupabaseClient, idMarca: string): Promise<boolean> {
-  const { data } = await supabase.from("configuracion").select("valor").eq("parametro", CLAVE_MARCAS_SIN_COSTO).maybeSingle();
-  try {
-    const ids = data?.valor ? (JSON.parse(data.valor as string) as unknown) : [];
-    return Array.isArray(ids) && ids.includes(idMarca);
-  } catch {
-    return false;
-  }
+// Desde el 18/12 (Gonzalo): todas las marcas ven Mis productos y Cambios y altas como
+// Animalfit, en la versión simple y sin que se les pida el costo. La lista
+// MARCAS_SIN_COSTO queda en Configuración pero ya no hace falta.
+export async function marcaNoInformaCosto(_supabase: SupabaseClient, _idMarca: string): Promise<boolean> {
+  return true;
 }
 
 export type CostoDeMarca = {
