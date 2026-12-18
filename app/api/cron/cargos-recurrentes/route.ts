@@ -10,7 +10,7 @@
 // solo, sin que nadie lo mire primero.
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { registrarMovimientoComercial, type TipoCargoComercial } from "@/lib/cuentaComercialMarca";
-import { abonoDelPeriodo, avisarCanon } from "@/lib/abonoMarcas";
+import { abonoDelPeriodo, avisarCanon, marcasCanonVencido, mesSiguiente } from "@/lib/abonoMarcas";
 import { fechaHoraArgentina } from "@/lib/horarios";
 import { avisarAgenda } from "@/lib/agendaMail";
 
@@ -44,12 +44,27 @@ export async function GET(req: Request) {
   const ivaGeneral = Number(cfgIva?.valor ?? 21);
 
   const { data: recurrentes } = await supabase.from("cargos_recurrentes_marca").select("*").eq("activo", true);
+  const vencidas = await marcasCanonVencido(supabase);
+  // Lo que toca generar hoy de cada cargo: uno o, si se atrasó, más de un mes.
+  const tareas: { r: NonNullable<typeof recurrentes>[number]; periodo: string }[] = [];
   for (const r of recurrentes ?? []) {
+    if (r.recurrencia === "MENSUAL" && !vencidas.has(r.id_marca as string)) {
+      // Mes ADELANTADO (17/12): desde el día de carga (25) ya se genera el mes que viene, así figura
+      // en el calendario y vence el 5. Si falta el de este mes (marca que entró), también.
+      const hasta = diaHoy >= Number(r.dia_mes) ? mesSiguiente(periodoMensual) : periodoMensual;
+      let p = r.ultimo_periodo_cargado ? mesSiguiente(r.ultimo_periodo_cargado as string) : periodoMensual;
+      if (r.desde && (r.desde as string).slice(0, 7) > p) p = (r.desde as string).slice(0, 7);
+      for (let i = 0; p <= hasta && i < 3; i++, p = mesSiguiente(p)) tareas.push({ r, periodo: p });
+      continue;
+    }
     const periodo = r.recurrencia === "ANUAL" ? periodoAnual : periodoMensual;
     if (r.ultimo_periodo_cargado === periodo) continue;
     const corresponde = r.recurrencia === "ANUAL" ? r.mes_anual === mesHoy && diaHoy >= r.dia_mes : diaHoy >= r.dia_mes;
     if (!corresponde) continue;
+    tareas.push({ r, periodo });
+  }
 
+  for (const { r, periodo } of tareas) {
     try {
       // El canon (20/11): el primer mes es proporcional desde `desde` (sql/abono-marcas.sql);
       // antes de `desde`, nada. El concepto dice de qué mes es: «Canon de noviembre (del 15 al 30…)».
@@ -72,7 +87,7 @@ export async function GET(req: Request) {
         observaciones: canon && desde ? canon.concepto : (r.descripcion as string),
       });
       await supabase.from("cargos_recurrentes_marca").update({ ultimo_periodo_cargado: periodo }).eq("id_recurrente", r.id_recurrente);
-      generados.push(`Cargo recurrente: ${r.descripcion}`);
+      generados.push(`Cargo recurrente: ${r.descripcion} (${periodo})`);
     } catch (err) {
       errores.push(`Cargo recurrente ${r.id_recurrente}: ${err instanceof Error ? err.message : String(err)}`);
     }

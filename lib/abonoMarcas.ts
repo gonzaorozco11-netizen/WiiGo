@@ -29,11 +29,28 @@ export function diasDelMes(periodo: string): number {
   return new Date(Date.UTC(a, m, 0)).getUTCDate();
 }
 
-/** El último día para pagar: el 5 del mes siguiente al período, «YYYY-MM-DD». */
-export function venceAbono(periodo: string): string {
+/**
+ * El último día para pagar, «YYYY-MM-DD»: el 5 del mes siguiente al período (mes vencido)
+ * o el 5 del mismo mes (mes adelantado).
+ */
+export function venceAbono(periodo: string, adelantado = false): string {
+  if (adelantado) return `${periodo}-${String(DIA_VENCE_ABONO).padStart(2, "0")}`;
+  return `${mesSiguiente(periodo)}-${String(DIA_VENCE_ABONO).padStart(2, "0")}`;
+}
+
+export function mesSiguiente(periodo: string): string {
   const [a, m] = periodo.split("-").map(Number);
-  const sig = m === 12 ? { a: a + 1, m: 1 } : { a, m: m + 1 };
-  return `${sig.a}-${String(sig.m).padStart(2, "0")}-${String(DIA_VENCE_ABONO).padStart(2, "0")}`;
+  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`;
+}
+
+// Mes adelantado o vencido (Gonzalo, 17/12): Animalfit y Alta pagan a mes VENCIDO (noviembre
+// en diciembre); todas las demás, como Doña Juana, a mes ADELANTADO (del 1 al 5 el mes que
+// empieza). Las de mes vencido están en configuracion CANON_A_MES_VENCIDO (ids separados por coma).
+export const PARAM_CANON_VENCIDO = "CANON_A_MES_VENCIDO";
+
+export async function marcasCanonVencido(supabase: SupabaseClient): Promise<Set<string>> {
+  const { data } = await supabase.from("configuracion").select("valor").eq("parametro", PARAM_CANON_VENCIDO).maybeSingle();
+  return new Set(String(data?.valor ?? "").split(",").map((x) => x.trim()).filter(Boolean));
 }
 
 /** «5 de diciembre». */
@@ -89,8 +106,10 @@ const ETIQUETA: Record<string, string> = {
 export async function cuentaDeMarca(
   supabase: SupabaseClient,
   idMarca: string,
-  hoy: string
+  hoy: string,
+  vencidas?: Set<string>
 ): Promise<{ cargos: CargoDeMarca[]; pendiente: number }> {
+  const adelantado = !(vencidas ?? (await marcasCanonVencido(supabase))).has(idMarca);
   const { data, error } = await supabase
     .from("movimientos_cuenta_comercial_marca")
     .select("tipo_cargo, importe, neto, iva, periodo, fecha, observaciones, anulado")
@@ -107,7 +126,7 @@ export async function cuentaDeMarca(
     if (importe <= 0) continue;
     const periodo = (m.periodo as string | null) ?? null;
     const recurrente = m.tipo_cargo === "CARGO_RECURRENTE" && esPeriodoMensual(periodo);
-    const vence = recurrente ? venceAbono(periodo!) : String(m.fecha ?? hoy).slice(0, 10);
+    const vence = recurrente ? venceAbono(periodo!, adelantado) : String(m.fecha ?? hoy).slice(0, 10);
     const pagado = Math.min(importe, aFavor);
     aFavor -= pagado;
     const estado: EstadoCargo = pagado >= importe - 0.01 ? "PAGADO" : hoy > vence ? "VENCIDO" : "A_VENCER";
@@ -139,8 +158,6 @@ const pesos = (v: number) => `$${Math.round(v).toLocaleString("es-AR")}`;
 export async function avisarCanon(supabase: SupabaseClient, hoy: string): Promise<string[]> {
   const dia = Number(hoy.slice(8, 10));
   if (dia !== 1 && dia !== DIA_VENCE_ABONO - 1) return [];
-  const [a, m] = hoy.slice(0, 7).split("-").map(Number);
-  const periodo = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
   const recordatorio = dia !== 1;
   const enviados: string[] = [];
   // Pausa (Gonzalo, 30/11: «todavía no les avises nada»; está rearmando los planes de
@@ -149,10 +166,13 @@ export async function avisarCanon(supabase: SupabaseClient, hoy: string): Promis
   if (String(pausa?.valor ?? "").toUpperCase() === "SI") return [];
   try {
     const { data: marcas } = await supabase.from("marcas").select("id_marca, nombre, email, avisos_mails").eq("estado", "ACTIVA");
+    const vencidas = await marcasCanonVencido(supabase);
     for (const marca of marcas ?? []) {
-      const { cargos } = await cuentaDeMarca(supabase, marca.id_marca as string, hoy);
-      const canon = cargos.find((c) => c.esAbono && c.periodo === periodo && c.estado !== "PAGADO");
+      const { cargos } = await cuentaDeMarca(supabase, marca.id_marca as string, hoy, vencidas);
+      // El que vence este mes: el del mes pasado (mes vencido) o el de este mes (adelantado).
+      const canon = cargos.find((c) => c.esAbono && c.vence.slice(0, 7) === hoy.slice(0, 7) && c.estado !== "PAGADO");
       if (!canon) continue;
+      const periodo = canon.periodo!;
       const mails = (((marca.avisos_mails as string[] | null) ?? []).filter(Boolean).length
         ? (marca.avisos_mails as string[])
         : [marca.email as string | null]

@@ -18,7 +18,7 @@ import { diasHasta } from "@/lib/eventos";
 import { sugerirReposicion, topeDeVariante } from "@/lib/reposicionSugerida";
 import { BUCKET_COMPROBANTES } from "@/lib/remitoRecepcion";
 import { etiquetaPago } from "@/lib/formasPago";
-import { abonoDelPeriodo, cuentaDeMarca, diasDelMes, fechaLarga, venceAbono, type EstadoCargo } from "@/lib/abonoMarcas";
+import { abonoDelPeriodo, cuentaDeMarca, diasDelMes, fechaLarga, marcasCanonVencido, venceAbono, type EstadoCargo } from "@/lib/abonoMarcas";
 import {
   condicionesDeMarca,
   tasasGeneralesParaSimular,
@@ -647,6 +647,8 @@ export async function canonPortal(): Promise<CanonPortal | null> {
   ]);
   const ivaPct = Number(cfgIva?.valor ?? 21) / 100;
   const r2 = (n: number) => Math.round(n * 100) / 100;
+  // Mes adelantado (las marcas nuevas, 17/12) o vencido (Animalfit y Alta).
+  const adelantado = !(await marcasCanonVencido(supabase)).has(sesion.idMarca);
 
   const renglones: RenglonCanon[] = [];
   // 1. Lo ya cargado y sin pagar (meses anteriores o el de este mes, después del 25).
@@ -674,7 +676,7 @@ export async function canonPortal(): Promise<CanonPortal | null> {
       concepto = ab.concepto;
     }
     if (neto <= 0) return;
-    renglones.push({ concepto, neto: r2(neto), iva: r2(iva), total: r2(neto + iva), estado, cuando: `Se paga del 1 al ${fechaLarga(venceAbono(p))}` });
+    renglones.push({ concepto, neto: r2(neto), iva: r2(iva), total: r2(neto + iva), estado, cuando: `Se paga del 1 al ${fechaLarga(venceAbono(p, adelantado))}` });
   };
   if (!yaCargado(periodo)) calcular(periodo, "CORRIENDO");
   calcular(siguiente, "PROXIMO");

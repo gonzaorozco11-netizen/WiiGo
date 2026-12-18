@@ -10,6 +10,7 @@ import {
   crearPagosAgenda,
   deshacerAgenda,
   marcarHechoAgenda,
+  cobrarCanonAgenda,
   verFotoAgenda,
   type TipoFactura,
 } from "@/app/(app)/agenda/actions";
@@ -524,12 +525,27 @@ function NuevoPago({
   );
 }
 
+const MEDIOS_CANON = ["Transferencia", "Efectivo", "Mercado Pago"];
+
 function DetalleItem({ item, onCerrar, onListo }: { item: ItemAgenda; onCerrar: () => void; onListo: (t: string) => void }) {
   const [monto, setMonto] = useState(item.monto ? String(Math.round(item.monto)) : "");
   const [foto, setFoto] = useState<File | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const deAgenda = item.origen === "AGENDA";
+  const [medio, setMedio] = useState<string | null>(null);
+
+  async function cobrarCanon() {
+    setError(null);
+    const m = Number(monto.replace(/\./g, "").replace(",", "."));
+    if (!(m > 0)) return setError("Poné el monto cobrado.");
+    if (!medio) return setError("Elegí cómo pagó.");
+    setTrabajando(true);
+    const r = await cobrarCanonAgenda(item.id, m, medio).catch(() => ({ error: "No se pudo guardar. Revisá la conexión." }));
+    setTrabajando(false);
+    if (r.error) return setError(r.error);
+    onListo("Canon cobrado.");
+  }
 
   async function hecho() {
     setError(null);
@@ -570,7 +586,33 @@ function DetalleItem({ item, onCerrar, onListo }: { item: ItemAgenda; onCerrar: 
       <p className="text-2xl font-bold tabular-nums">{pesos(item.monto)}</p>
       {item.nota && <p className="text-sm text-neutral-600">{item.nota}</p>}
 
-      {!deAgenda ? (
+      {item.origen === "CANON" && !item.hecho ? (
+        // El canon se marca cobrado acá mismo, con la forma de pago (Gonzalo, 17/12).
+        <>
+          <label className="block">
+            <span className={etiqueta}>Monto cobrado (con IVA)</span>
+            <input className={campo} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
+          </label>
+          <div>
+            <span className={etiqueta}>¿Cómo pagó?</span>
+            <div className="grid grid-cols-3 gap-2 mt-1">
+              {MEDIOS_CANON.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMedio(m)}
+                  className={`rounded-xl border py-2.5 text-sm font-semibold ${medio === m ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300"}`}
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button type="button" className="w-full rounded-xl bg-neutral-900 text-white py-3.5 text-base font-bold disabled:opacity-50" disabled={trabajando || !medio} onClick={cobrarCanon}>
+            {trabajando ? "Guardando…" : "Cobrado"}
+          </button>
+        </>
+      ) : !deAgenda ? (
         <>
           <p className="text-sm text-neutral-600">
             {item.origen === "FIJO"

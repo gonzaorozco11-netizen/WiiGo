@@ -7,6 +7,8 @@ import { friendlyDbError } from "@/lib/errors";
 import { crearGasto } from "@/app/(app)/gastos/actions";
 import { FALTA_SQL_AGENDA, sumarDiasAgenda } from "@/lib/agenda";
 import { ATAJOS, parametroAtajos } from "@/lib/atajos";
+import { cuentaDeMarca } from "@/lib/abonoMarcas";
+import { registrarMovimientoComercial } from "@/lib/cuentaComercialMarca";
 
 // Pagos y cobros con fecha + carga rápida de gastos (Gonzalo, 17/12).
 // Nunca tira: devuelve { error } (Next 16 tapa los mensajes de los throw).
@@ -151,6 +153,54 @@ export async function marcarHechoAgenda(formData: FormData): Promise<Resultado &
   revalidatePath("/agenda");
   revalidatePath("/");
   return { error: null, gasto: Boolean(idGasto) };
+}
+
+/**
+ * El canon de una marca, cobrado (Gonzalo, 17/12): «yo marco si pagó o todavía no y de qué
+ * forma». Va a la cuenta de la marca como pago (lo mismo que «Registrar pago» en Situación de
+ * marca) y, si fue en efectivo, entra a la caja del Dueño. Solo el Dueño.
+ */
+export async function cobrarCanonAgenda(idItem: string, monto: number, medio: string): Promise<Resultado> {
+  const sesion = await sesionAgenda();
+  if (!sesion || sesion.rol !== "admin") return { error: "Solo el Dueño registra cobros de canon." };
+  const m = /^canon-([0-9a-f-]{36})-(\d{4}-\d{2})$/.exec(idItem);
+  if (!m) return { error: "No se encontró ese canon." };
+  const [, idMarca, periodo] = m;
+  if (!(monto > 0)) return { error: "Poné el monto cobrado." };
+  if (!["Transferencia", "Efectivo", "Mercado Pago"].includes(medio)) return { error: "Elegí cómo pagó." };
+  try {
+    const supabase = getSupabaseServerClient();
+    const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const { cargos } = await cuentaDeMarca(supabase, idMarca, hoy);
+    const cargo = cargos.find((c) => c.esAbono && c.periodo === periodo);
+    if (!cargo) return { error: "No se encontró ese canon." };
+    const debe = Math.round((cargo.importe - cargo.pagado) * 100) / 100;
+    // El monto se escribe sin centavos: si es lo que debía (±$1), se salda justo.
+    const importe = Math.abs(monto - debe) <= 1 ? debe : monto;
+    const { data: marca } = await supabase.from("marcas").select("nombre").eq("id_marca", idMarca).maybeSingle();
+    await registrarMovimientoComercial(supabase, {
+      idMarca,
+      tipoCargo: "PAGO",
+      importe: -importe,
+      periodo,
+      usuario: sesion.nombre ?? null,
+      observaciones: `Pago del ${cargo.concepto.charAt(0).toLowerCase()}${cargo.concepto.slice(1)} — ${medio}`,
+    });
+    if (medio === "Efectivo") {
+      await supabase.from("movimientos_caja_admin").insert({
+        tipo: "DEPOSITO_MANUAL",
+        monto: importe,
+        descripcion: `Canon de ${marca?.nombre ?? "marca"} cobrado en efectivo (${cargo.concepto})`,
+        usuario: sesion.nombre ?? null,
+      });
+    }
+    revalidatePath("/agenda");
+    revalidatePath("/situacion-marca");
+    revalidatePath("/");
+    return { error: null };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No se pudo guardar el cobro." };
+  }
 }
 
 /** Volver a «pendiente» (si se tocó sin querer). Si ya anotó un gasto, hay que anularlo en Gastos. */

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { cuentaDeMarca } from "@/lib/abonoMarcas";
+import { cuentaDeMarca, marcasCanonVencido } from "@/lib/abonoMarcas";
 
 /**
  * Pagos y cobros con fecha (Gonzalo, 17/12): «emití 5 echeq, que el sistema me
@@ -137,7 +137,8 @@ export async function cargarAgenda(
   if (idsMarca.length) {
     const { data: marcas } = await supabase.from("marcas").select("id_marca, nombre").in("id_marca", idsMarca);
     const nombre = new Map((marcas ?? []).map((m) => [m.id_marca as string, m.nombre as string]));
-    const cuentas = await Promise.all(idsMarca.map((id) => cuentaDeMarca(supabase, id, hoy).then((c) => ({ id, c }))));
+    const vencidas = await marcasCanonVencido(supabase);
+    const cuentas = await Promise.all(idsMarca.map((id) => cuentaDeMarca(supabase, id, hoy, vencidas).then((c) => ({ id, c }))));
     for (const { id, c } of cuentas) {
       for (const cargo of c.cargos) {
         if (!cargo.esAbono) continue;

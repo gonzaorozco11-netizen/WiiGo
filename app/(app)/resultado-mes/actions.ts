@@ -142,13 +142,17 @@ async function calcularTableroEnVivo(periodo: string): Promise<TableroSupuesto> 
   ivaRoyalty = redondear2(ivaRoyalty);
 
   // ===== Cargos a marca (canon, publicidad, etc.) — se muestra bruto (con IVA si tiene) =====
-  const { data: cargosMovs } = await supabase
+  // El canon cuenta en el mes al que corresponde (su `periodo`), no en el día que se generó:
+  // el de mes adelantado se genera el 25 del mes anterior (Gonzalo, 17/12). Lo demás, por fecha.
+  const { data: cargosTodos } = await supabase
     .from("movimientos_cuenta_comercial_marca")
-    .select("importe, iva, tipo_cargo, id_categoria")
+    .select("importe, iva, tipo_cargo, id_categoria, periodo, fecha")
     .in("tipo_cargo", ["GASTO_FIJO_MENSUAL", "CARGO_RECURRENTE", "OTRO_CARGO"])
     .eq("anulado", false)
-    .gte("fecha", `${desde}T00:00:00`)
-    .lte("fecha", `${hasta}T23:59:59`);
+    .or(`periodo.eq.${periodo},and(fecha.gte.${desde}T00:00:00,fecha.lte.${hasta}T23:59:59)`);
+  const cargosMovs = (cargosTodos ?? []).filter((c) =>
+    /^\d{4}-\d{2}$/.test(String(c.periodo ?? "")) ? c.periodo === periodo : String(c.fecha).slice(0, 10) >= desde && String(c.fecha).slice(0, 10) <= hasta
+  );
   const idsCatCargo = [...new Set((cargosMovs ?? []).map((c) => c.id_categoria as string).filter(Boolean))];
   const { data: categoriasCargo } = await supabase
     .from("categorias_cargo_marca")
