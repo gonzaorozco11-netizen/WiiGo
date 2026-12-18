@@ -436,6 +436,12 @@ function GastoRapido({ categorias, subcategorias, onCerrar, onListo }: { categor
   const [error, setError] = useState<string | null>(null);
   const t = Number(total.replace(/\./g, "").replace(",", "."));
   const neto = t > 0 ? Math.round((t / 1.21) * 100) / 100 : 0;
+  // ¿De qué mes es? La fecha manda en qué mes del resultado cuenta (18/12).
+  const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  const finMesPasado = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1, 0)).toISOString().slice(0, 10);
+  const [fecha, setFecha] = useState(hoy);
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const mesDe = (f: string) => MESES[Number(f.slice(5, 7)) - 1];
 
   async function guardar() {
     setError(null);
@@ -452,6 +458,7 @@ function GastoRapido({ categorias, subcategorias, onCerrar, onListo }: { categor
     if (detalle.trim()) fd.set("descripcion", detalle.trim());
     fd.set("medio_pago", medio);
     fd.set("tipo_factura", factura);
+    fd.set("fecha", fecha);
     if (fotoFactura) fd.set("factura", fotoFactura);
     if (fotoPago) fd.set("pago", fotoPago);
     setGuardando(true);
@@ -472,6 +479,19 @@ function GastoRapido({ categorias, subcategorias, onCerrar, onListo }: { categor
         <span className={etiqueta}>Detalle (opcional)</span>
         <input className={campo} placeholder="Palo de limpieza y trapos" value={detalle} onChange={(e) => setDetalle(e.target.value)} />
       </label>
+      <div>
+        <span className={etiqueta}>¿De qué mes es?</span>
+        <div className="grid grid-cols-3 gap-2">
+          <button type="button" onClick={() => setFecha(hoy)} className={`rounded-lg border py-2.5 text-sm font-semibold ${fecha.slice(0, 7) === hoy.slice(0, 7) ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300"}`}>
+            {mesDe(hoy).charAt(0).toUpperCase() + mesDe(hoy).slice(1)}
+          </button>
+          <button type="button" onClick={() => setFecha(finMesPasado)} className={`rounded-lg border py-2.5 text-sm font-semibold ${fecha.slice(0, 7) === finMesPasado.slice(0, 7) ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300"}`}>
+            {mesDe(finMesPasado).charAt(0).toUpperCase() + mesDe(finMesPasado).slice(1)}
+          </button>
+          <input type="date" aria-label="Otra fecha" className={`${campo} !py-2 text-sm`} value={fecha} max={hoy} onChange={(e) => e.target.value && setFecha(e.target.value)} />
+        </div>
+        <p className="text-xs text-neutral-500 mt-1">Cuenta en el resultado de <b>{mesDe(fecha)}</b>.</p>
+      </div>
       <div>
         <span className={etiqueta}>¿Cómo lo pagaste?</span>
         <Opciones

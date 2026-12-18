@@ -5,6 +5,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import { friendlyDbError } from "@/lib/errors";
 import { crearGasto } from "@/app/(app)/gastos/actions";
+import { estaPeriodoCerrado } from "@/app/(app)/resultado-mes/actions";
 import { FALTA_SQL_AGENDA, sumarDiasAgenda } from "@/lib/agenda";
 import { ATAJOS, parametroAtajos } from "@/lib/atajos";
 import { cuentaDeMarca } from "@/lib/abonoMarcas";
@@ -365,7 +366,17 @@ export async function cargarGastoRapido(formData: FormData): Promise<Resultado> 
   const conIva = tipoFactura === "A_SOCIEDAD";
   const neto = conIva ? Math.round((total / (1 + iva / 100)) * 100) / 100 : total;
 
+  // La fecha decide en qué mes del resultado cuenta (Gonzalo, 18/12): hoy, o una de antes.
+  const fecha = String(formData.get("fecha") ?? "");
+  const hoyAr = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+  if (fecha && !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "La fecha no es válida." };
+  if (fecha > hoyAr) return { error: "La fecha no puede ser después de hoy." };
+  if (fecha && fecha !== hoyAr && (await estaPeriodoCerrado(fecha))) {
+    return { error: "Ese mes ya está cerrado en Estado de Resultados. Reabrilo o elegí otra fecha." };
+  }
+
   const fd = new FormData();
+  if (fecha && fecha !== hoyAr) fd.set("fecha_override", `${fecha}T15:00:00.000Z`);
   for (const k of ["id_categoria", "id_subcategoria", "nueva_subcategoria_gasto", "descripcion", "medio_pago", "id_local"]) {
     const v = formData.get(k);
     if (v != null && String(v) !== "") fd.set(k, String(v));
