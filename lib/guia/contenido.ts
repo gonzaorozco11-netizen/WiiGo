@@ -971,9 +971,10 @@ export const GUIAS: Guia[] = [
       "¿Son varios (por ejemplo 5 echeq)? Poné cuántos y cada cuánto: los arma solos, con el n.º correlativo.",
       "Decí si es un <b>gasto del local</b> o un <b>pago de mercadería</b>. Solo el gasto se anota en Gastos al pagarlo; la mercadería ya cuenta por Compras y no se suma dos veces.",
       "Te avisa en el Inicio («Esta semana») y por mail <b>3 días antes y el mismo día</b>.",
-      "Cuando se paga, tocalo en el calendario → <b>Pagado</b>, con la foto del comprobante.",
+      "Arriba tenés dos listas: <b>A cobrar</b> (el canon de cada marca) y <b>A pagar</b> (gastos fijos, echeq). Lo vencido sale en rojo.",
+      "Cuando se paga o te pagan, tocá <b>Pagado</b> o <b>Cobrado</b>: elegí cómo (transferencia, efectivo o Mercado Pago), cuándo, el monto y, si querés, el comprobante.",
     ],
-    tip: "En el calendario también aparecen solos los gastos fijos (en su día) y el canon de cada marca (pagado o no). Al costado ves el resultado del mes; el detalle completo está en Estado de Resultados.",
+    tip: "El canon se genera solo cada mes: Animalfit y Alta a mes vencido, las demás marcas a mes adelantado. Lo cobrado en efectivo entra a tu caja. El calendario está abajo, en «Ver en calendario».",
   },
   {
     id: "mis-atajos",
