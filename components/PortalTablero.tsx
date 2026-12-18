@@ -698,19 +698,15 @@ export default function PortalTablero({
               <span className="k">Neto a cobrar</span>
               <span className="v mono">${pesos(ganancia.netoTrasComision)}</span>
             </li>
-            {ganancia.detalleCargos.map((c, i) => (
-              <li key={i} className="sub">
-                <span className="k">− {c.concepto}</span>
-                <span className="v resta mono">-${pesos(c.importe)}</span>
-              </li>
-            ))}
+            {/* El canon y los cargos no se restan acá (Gonzalo, 18/12): se pagan aparte
+                y se ven en Mi situación. Acá solo lo que sale de sus ventas. */}
             <li className="final">
               <span className="k">Te queda en el bolsillo</span>
-              <span className="v mono">${pesos(ganancia.quedaEnBolsillo)}</span>
+              <span className="v mono">${pesos(ganancia.netoTrasComision)}</span>
             </li>
           </ul>
           <p className="desc" style={{ marginTop: 12 }}>
-            No incluye tus propios costos (fabricación, compra, envíos): eso lo lleva la marca, no WiiGo.
+            No incluye tus propios costos (fabricación, compra, envíos) ni tu canon, que se paga aparte y lo ves en Mi situación.
           </p>
         </section>
       )}
