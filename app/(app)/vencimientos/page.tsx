@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
+import DarDeBajaVencido from "@/components/DarDeBajaVencido";
 import { estadoVencimientos, grupoDe, textoFecha, diasHasta, type GrupoVence, type VencProducto } from "@/lib/vencimientos";
 
 // Por vencer (Gonzalo, 16/12): lo vencido y lo que vence en 1, 2 y 3 meses, para
@@ -86,7 +87,11 @@ export default async function VencimientosPage() {
                   </span>
                   <span>{deEsa} u.</span>
                   {g.clave === "VENCIDO" ? (
-                    <Link href="/stock" className="rounded-lg border border-neutral-900 px-2.5 py-1.5 text-center text-xs font-bold">Sacar (merma)</Link>
+                    <DarDeBajaVencido
+                      idProducto={p.id}
+                      unidades={p.lotes.filter((x) => diasHasta(x.vence) < 0).reduce((a, x) => a + x.cantidad, 0)}
+                      deMarca={!propio}
+                    />
                   ) : g.clave !== "TRES" ? (
                     <Link href={propio ? "/precios" : p.idMarca ? `/marcas/${p.idMarca}` : "/marcas"} className="rounded-lg border border-neutral-900 px-2.5 py-1.5 text-center text-xs font-bold">
                       {propio ? "Ponerle oferta" : "Ver la marca"}

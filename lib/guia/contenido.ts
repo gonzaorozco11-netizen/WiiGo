@@ -685,7 +685,7 @@ export const GUIAS: Guia[] = [
       "Si contaste y hay otra cantidad, tocá <b>Corregir conteo</b>, poné la <b>Cantidad real</b> y el motivo, y guardá.",
       "Si se rompió, venció o se perdió algo, tocá <b>Merma</b>: cuántas unidades y qué pasó (Rotura, Vencimiento, Robo u Otro). Tocá <b>Registrar merma</b>.",
     ],
-    tip: "No se puede anotar merma de más unidades de las que hay.",
+    tip: "No se puede anotar merma de más unidades de las que hay. Lo vencido es más fácil desde <b>Por vencer</b>: tocá <b>Dar de baja</b>; si es de una marca, apartalo y queda en «Para devolverle a la marca» (Compras → Recepción) hasta que lo retire.",
   },
   {
     id: "orden-compra",

@@ -67,8 +67,8 @@ export default function DevolverAMarca({ items }: { items: MercaderiaADevolver[]
           olvide. */}
       <p className="text-xs text-amber-800 mb-3">
         {hayExcedentes
-          ? "Lo que un cliente devolvió fallado, vencido o abierto, y lo que llegó de más en un envío y decidiste que la marca retire. Está todo apartado esperando que pase el repositor."
-          : "Productos que un cliente devolvió fallados, vencidos o abiertos. No volvieron a la góndola: están apartados esperando que pase el repositor."}
+          ? "Lo que un cliente devolvió fallado, vencido o abierto, lo vencido que se dio de baja y lo que llegó de más en un envío y decidiste que la marca retire. Está todo apartado esperando que pase el repositor."
+          : "Lo que un cliente devolvió fallado, vencido o abierto, y lo vencido que se dio de baja. Ya no cuenta en el stock: está apartado esperando que pase el repositor."}
       </p>
 
       {error && (
@@ -118,6 +118,11 @@ export default function DevolverAMarca({ items }: { items: MercaderiaADevolver[]
                         {r.origen === "EXCEDENTE" && (
                           <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 rounded-full px-1.5 py-0.5">
                             Llegó de más
+                          </span>
+                        )}
+                        {r.origen === "VENCIDO" && (
+                          <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide bg-red-100 text-red-800 rounded-full px-1.5 py-0.5">
+                            Vencido
                           </span>
                         )}
                         <span className="block text-xs text-neutral-400">

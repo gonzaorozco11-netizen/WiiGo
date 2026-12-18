@@ -61,20 +61,62 @@ export type MercaderiaADevolver = {
    * De dónde sale. Decide qué tabla se marca al entregarla, y el prefijo del
    * id la lleva consigo para que la pantalla no tenga que acordarse.
    */
-  origen: "DEVOLUCION_CLIENTE" | "EXCEDENTE";
+  origen: "DEVOLUCION_CLIENTE" | "EXCEDENTE" | "VENCIDO";
 };
 
 /** Prefijos de `idDetalleDev` según de qué tabla salió la fila. */
 const PREFIJO_DEVOLUCION = "dev:";
 const PREFIJO_EXCEDENTE = "exc:";
+const PREFIJO_VENCIDO = "ven:";
+/** Lo pone darDeBajaVencido en el detalle de la merma: así se sabe que la marca lo retira. */
+const MARCA_RETIRA = "para que la marca lo retire";
 
 export async function mercaderiaParaDevolverAMarca(): Promise<MercaderiaADevolver[]> {
-  const [deClientes, excedentes] = await Promise.all([
+  const [deClientes, excedentes, vencidos] = await Promise.all([
     devolucionesDeClientes(),
     excedentesADevolver(),
+    mermasVencidasADevolver(),
   ]);
   // Lo más viejo primero: es lo que lleva más tiempo ocupando depósito.
-  return [...deClientes, ...excedentes].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return [...deClientes, ...excedentes, ...vencidos].sort((a, b) => a.fecha.localeCompare(b.fecha));
+}
+
+/**
+ * Lo vencido que se dio de baja desde «Por vencer» y es de una marca (18/12).
+ * Ya no está en el stock, pero está apartado hasta que la marca se lo lleve.
+ * Sin sql/mermas-devolver-marca.sql todavía no aparece (no rompe la pantalla).
+ */
+async function mermasVencidasADevolver(): Promise<MercaderiaADevolver[]> {
+  const supabase = getSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("mermas")
+    .select("id_merma, id_variante, cantidad, fecha, detalle, variantes_producto(nombre, productos(nombre, id_marca, marcas(nombre)))")
+    .eq("motivo", "VENCIMIENTO")
+    .ilike("detalle", `%${MARCA_RETIRA}%`)
+    .is("devuelto_a_marca_el", null)
+    .limit(300);
+  if (error || !data) return [];
+  type V = { nombre: string | null; productos: { nombre: string; id_marca: string | null; marcas: { nombre: string } | null } | null } | null;
+  return data
+    .map((m) => {
+      const v = m.variantes_producto as unknown as V;
+      const prod = v?.productos;
+      const marca = prod?.marcas?.nombre ?? "Sin marca";
+      const sabor = v?.nombre && v.nombre !== "Único" ? ` — ${v.nombre}` : "";
+      return {
+        idDetalleDev: `${PREFIJO_VENCIDO}${m.id_merma as string}`,
+        idMarca: prod?.id_marca ?? null,
+        marca,
+        producto: `${prod?.nombre ?? "Producto"}${sabor}`,
+        cantidad: Number(m.cantidad) || 0,
+        fecha: (m.fecha as string) ?? "",
+        motivo: ((m.detalle as string) ?? "Vencido").replace(` — ${MARCA_RETIRA}`, ""),
+        numeroVenta: null,
+        origen: "VENCIDO" as const,
+      };
+    })
+    // Lo de WiiGo se tira: no hay a quién devolvérselo.
+    .filter((x) => !/wiigo/i.test(x.marca));
 }
 
 async function devolucionesDeClientes(): Promise<MercaderiaADevolver[]> {
@@ -242,6 +284,18 @@ export async function marcarDevueltaAMarca(ids: string[]): Promise<{ error: stri
         .update({ devuelto_el: ahora, devuelto_por: usuario })
         .in("id_detalle_recepcion", excedentes)
         .is("devuelto_el", null);
+      if (error) return { error: friendlyDbError(error) };
+    }
+
+    const vencidos = ids
+      .filter((i) => i.startsWith(PREFIJO_VENCIDO))
+      .map((i) => i.slice(PREFIJO_VENCIDO.length));
+    if (vencidos.length > 0) {
+      const { error } = await supabase
+        .from("mermas")
+        .update({ devuelto_a_marca_el: ahora, devuelto_a_marca_por: usuario })
+        .in("id_merma", vencidos)
+        .is("devuelto_a_marca_el", null);
       if (error) return { error: friendlyDbError(error) };
     }
 
