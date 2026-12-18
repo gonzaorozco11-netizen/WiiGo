@@ -104,13 +104,26 @@ export async function cargarAgenda(
   const items: ItemAgenda[] = sinSql ? [] : (agendaRes.data ?? []).map(deAgenda);
   const atrasados: ItemAgenda[] = sinSql ? [] : (atrasadosRes.data ?? []).map(deAgenda);
 
-  // Gastos fijos: uno por mes, en su día. Hecho = ya se cargó ese mes.
+  // Gastos fijos: uno por mes, en su día. Hecho = ya se cargó ese mes. Se pagan a mes vencido
+  // (el del 10 de diciembre es lo de noviembre, Gonzalo 17/12). Un mes marcado sin gasto anotado
+  // es uno que no se cobró (el contador no cobró noviembre): no se muestra.
+  const { data: gastosRango } = await supabase
+    .from("gastos")
+    .select("descripcion, fecha")
+    .gte("fecha", `${desde}T00:00:00`)
+    .lte("fecha", `${hasta}T23:59:59`)
+    .limit(2000);
+  const MESES_NOMBRE = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
   for (const periodo of mesesDe(desde, hasta)) {
     for (const g of fijosRes.data ?? []) {
       const dia = Math.min(Number(g.dia_mes) || 1, ultimoDiaDelMes(periodo));
       const fecha = `${periodo}-${String(dia).padStart(2, "0")}`;
       if (fecha < desde || fecha > hasta) continue;
       const neto = Number(g.monto_estimado) || 0;
+      const hecho = String(g.ultimo_mes_cargado ?? "").slice(0, 7) >= periodo;
+      const anotado = (gastosRango ?? []).some((x) => String(x.descripcion ?? "").startsWith(g.descripcion as string) && String(x.fecha).slice(0, 7) === periodo);
+      if (hecho && !anotado) continue;
+      const mesAnterior = MESES_NOMBRE[(Number(periodo.slice(5, 7)) + 10) % 12];
       items.push({
         id: `fijo-${g.id_recurrente}-${periodo}`,
         origen: "FIJO",
@@ -119,14 +132,14 @@ export async function cargarAgenda(
         aQuien: null,
         monto: neto ? Math.round(neto * (g.lleva_iva ? 1.21 : 1)) : null,
         fecha,
-        hecho: String(g.ultimo_mes_cargado ?? "").slice(0, 7) >= periodo,
+        hecho,
         medio: null,
         numero: null,
         cuota: null,
         cuotas: null,
         esGasto: true,
         comprobantePath: null,
-        nota: null,
+        nota: `Lo de ${mesAnterior}`,
         href: "/gastos-ingresos",
       });
     }
