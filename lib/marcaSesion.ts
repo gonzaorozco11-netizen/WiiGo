@@ -38,9 +38,11 @@ export type SesionMarca = {
   plan: PlanMarca;
 };
 
-function normalizarPlan(valor: unknown): PlanMarca {
-  const texto = String(valor ?? "").toUpperCase();
-  return (PLANES as readonly string[]).includes(texto) ? (texto as PlanMarca) : "BRONCE";
+// Plan único (Gonzalo, 18/12): todas las marcas tienen todo el portal, sin Bronze/Silver/Gold.
+// Lo que diga marcas.plan ya no recorta nada.
+function normalizarPlan(_valor: unknown): PlanMarca {
+  void PLANES;
+  return "GOLD";
 }
 
 /**

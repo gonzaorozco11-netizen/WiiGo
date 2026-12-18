@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { outfit, manrope, jetbrainsMono as mono } from "@/app/fuentes/espacio";
 import { logout } from "@/app/login/actions";
-import { sesionDelPortal, ETIQUETA_PLAN } from "@/lib/marcaSesion";
+import { sesionDelPortal } from "@/lib/marcaSesion";
 import { dejarDeVerPortal } from "@/app/(app)/marcas/ver-portal-actions";
 import { WIIGO_LOGO_DATA_URI } from "@/lib/wiigo-logo-data";
 import PortalNav from "@/components/PortalNav";
@@ -95,10 +95,6 @@ export default async function PortalLayout({ children }: { children: React.React
             {/* En Reponer manda lo vendido para traer; si no hay nada vendido, los agotados o bajos de siempre. */}
             <PortalNav pendientes={tareas?.pendientes ?? 0} reponer={paraTraer > 0 ? paraTraer : faltan} />
             <PortalBienvenida datos={bienvenida} />
-            <span className={`plan-chip plan-${sesion.plan}`}>
-              <span className="punto" />
-              {ETIQUETA_PLAN[sesion.plan]}
-            </span>
             {/* Mirando, "Salir" cerraría la sesión de Gonzalo: no se muestra. */}
             {!sesion.soloLectura && (
               <form action={logout}>

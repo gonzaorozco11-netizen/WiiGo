@@ -1292,7 +1292,8 @@ export default function PortalTablero({
           Bronce —así que la marca Metal no se enteraba nunca de qué le faltaba
           de Gold— y lo que SÍ tenía no lo decía nadie. El chip de la cabecera
           dice el nombre del plan y nada más. */}
-      <TuPlan plan={plan} />
+      {/* Plan único desde el 18/12: todas las marcas tienen todo, no se muestra plan. */}
+      {false && <TuPlan plan={plan} />}
     </div>
   );
 }
