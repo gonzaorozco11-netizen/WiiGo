@@ -373,7 +373,7 @@ function Evento({ e, onListo, soloLectura = false }: { e: EventoAdmin; onListo: 
           ) : (
             e.marcas.map((m) => (
               <div className="cal-marca" key={m.idMarca}>
-                <span className={`cal-medalla ${m.plan}`}>{ETIQUETA_PLAN[m.plan].toUpperCase()}</span>
+                {false && <span className={`cal-medalla ${m.plan}`}>{ETIQUETA_PLAN[m.plan].toUpperCase()}</span>}
                 <span className="nom">{m.nombre}</span>
                 {m.estado === "ANOTADA" && soloLectura ? (
                   <span className="est esp">Anotada</span>
@@ -596,7 +596,7 @@ function Formulario({
                     }
                   />
                   <span style={{ flexGrow: 1 }}>{m.nombre}</span>
-                  <span className={`cal-medalla ${m.plan}`}>{ETIQUETA_PLAN[m.plan].toUpperCase()}</span>
+                  {false && <span className={`cal-medalla ${m.plan}`}>{ETIQUETA_PLAN[m.plan].toUpperCase()}</span>}
                 </label>
               ))}
             </div>

@@ -161,10 +161,8 @@ export default function MarcaDetail({
         <Dato label="Contacto" valor={marca.contacto} />
         <Dato label="Royalty" valor={marca.royalty_porcentaje !== null ? `${marca.royalty_porcentaje}%` : null} />
         <Dato label="Fee de ingreso" valor={marca.fee_ingreso !== null ? `$${marca.fee_ingreso}` : null} />
-        <Dato
-          label="Plan del portal"
-          valor={ETIQUETA_PLAN[(marca.plan as PlanMarca) ?? "BRONCE"] ?? "Bronze"}
-        />
+        {/* Plan único desde el 18/12: todas ven el portal completo. */}
+        {false && <Dato label="Plan del portal" valor={ETIQUETA_PLAN[(marca.plan as PlanMarca) ?? "BRONCE"]} />}
       </div>
 
       {/* Subcategorías */}
