@@ -10,7 +10,7 @@ import {
   crearPagosAgenda,
   deshacerAgenda,
   marcarHechoAgenda,
-  cobrarCanonAgenda,
+  saldarAgenda,
   verFotoAgenda,
   type TipoFactura,
 } from "@/app/(app)/agenda/actions";
@@ -75,6 +75,7 @@ export default function AgendaApp(props: {
     return out;
   }, [anio, mesN, props.items, props.mes]);
 
+  const todos = useMemo(() => [...props.atrasados, ...props.items], [props.atrasados, props.items]);
   const pendientes = props.items.filter((i) => !i.hecho);
   const aPagar = pendientes.filter((i) => i.tipo === "PAGO").reduce((a, i) => a + (i.monto ?? 0), 0);
   const aCobrar = pendientes.filter((i) => i.tipo === "COBRO").reduce((a, i) => a + (i.monto ?? 0), 0);
@@ -123,26 +124,16 @@ export default function AgendaApp(props: {
 
       <div className="flex flex-wrap gap-4 items-start">
         <div className="flex-[999_1_560px] min-w-0 space-y-3">
-          {props.atrasados.length > 0 && (
-            <section className="rounded-xl border-2 border-red-300 bg-red-50 p-3">
-              <h2 className="text-sm font-bold text-red-800 mb-1.5">Atrasados</h2>
-              <ul className="space-y-1">
-                {props.atrasados.map((it) => (
-                  <li key={it.id}>
-                    <button type="button" className="w-full flex items-center gap-2 text-sm text-left rounded-lg px-2 py-1.5 hover:bg-red-100" onClick={() => setModal({ tipo: "item", item: it })}>
-                      <span className="text-xs font-semibold text-red-700 shrink-0">{fechaCorta(it.fecha)}</span>
-                      <span className="flex-1 min-w-0 truncate">
-                        {it.tipo === "COBRO" ? "Cobrar" : "Pagar"}: {it.titulo}
-                      </span>
-                      <b className="tabular-nums">{pesos(it.monto)}</b>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {/* Dos listas simples (Gonzalo, 17/12): lo que tengo que cobrar y lo que tengo que pagar,
+              cada uno con su botón. El calendario queda abajo, para el que lo quiera ver. */}
+          <ListaSaldar titulo="A cobrar" tipo="COBRO" items={todos} hoy={props.hoy} onListo={listo} onAbrir={(it) => setModal({ tipo: "item", item: it })} />
+          <ListaSaldar titulo="A pagar" tipo="PAGO" items={todos} hoy={props.hoy} onListo={listo} onAbrir={(it) => setModal({ tipo: "item", item: it })} />
 
-          <section className="bg-white border border-neutral-200 rounded-xl p-3">
+          <details className="bg-white border border-neutral-200 rounded-xl p-3 group">
+            <summary className="cursor-pointer text-sm font-semibold text-neutral-700 list-none flex items-center gap-2">
+              <span aria-hidden>📅</span> Ver en calendario <span className="text-neutral-400 group-open:rotate-90 transition-transform">›</span>
+            </summary>
+            <div className="mt-3">
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-600 mb-2">
               <span className="flex items-center gap-1.5">
                 <i className="h-3 w-3 rounded-sm bg-orange-200 inline-block" /> Pagar · pendiente {pesos(aPagar)}
@@ -178,27 +169,8 @@ export default function AgendaApp(props: {
                 </div>
               ))}
             </div>
-          </section>
-
-          <section className="bg-white border border-neutral-200 rounded-xl p-3">
-            <h2 className="text-sm font-bold text-neutral-900 mb-1.5">Todo el mes</h2>
-            {props.items.length === 0 ? (
-              <p className="text-sm text-neutral-500">No hay nada cargado este mes.</p>
-            ) : (
-              <ul className="divide-y divide-neutral-100">
-                {props.items.map((it) => (
-                  <li key={it.id}>
-                    <button type="button" className={`w-full flex items-center gap-2 text-sm text-left py-2 ${it.hecho ? "text-neutral-400" : ""}`} onClick={() => setModal({ tipo: "item", item: it })}>
-                      <span className={`text-xs w-20 shrink-0 ${it.fecha === props.hoy ? "font-bold text-neutral-900" : "text-neutral-500"}`}>{fechaCorta(it.fecha)}</span>
-                      <span className={`text-[11px] font-bold rounded px-1.5 py-0.5 shrink-0 ${it.tipo === "COBRO" ? "bg-blue-50 text-blue-800" : "bg-orange-50 text-orange-900"}`}>{it.tipo === "COBRO" ? "Cobrar" : "Pagar"}</span>
-                      <span className={`flex-1 min-w-0 truncate ${it.hecho ? "line-through" : ""}`}>{it.titulo}</span>
-                      <b className="tabular-nums shrink-0">{pesos(it.monto)}</b>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            </div>
+          </details>
         </div>
 
         <aside className="flex-[1_1_320px] min-w-0 space-y-3">{props.resultado}</aside>
@@ -212,6 +184,148 @@ export default function AgendaApp(props: {
 }
 
 // ---------- Piezas ----------
+
+const fechaDdMm = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
+
+/** «A cobrar» o «A pagar»: lo pendiente con su botón, lo de más adelante aparte y lo hecho tachado. */
+function ListaSaldar({
+  titulo,
+  tipo,
+  items,
+  hoy,
+  onListo,
+  onAbrir,
+}: {
+  titulo: string;
+  tipo: "COBRO" | "PAGO";
+  items: ItemAgenda[];
+  hoy: string;
+  onListo: (t: string) => void;
+  onAbrir: (it: ItemAgenda) => void;
+}) {
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const deEste = items.filter((i) => i.tipo === tipo);
+  const pend = deEste.filter((i) => !i.hecho).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const enUnaSemana = new Date(new Date(`${hoy}T12:00:00Z`).getTime() + 7 * 86400000).toISOString().slice(0, 10);
+  const pronto = pend.filter((i) => i.fecha <= enUnaSemana);
+  const despues = pend.filter((i) => i.fecha > enUnaSemana);
+  const hechos = deEste.filter((i) => i.hecho);
+  const total = pend.reduce((a, i) => a + (i.monto ?? 0), 0);
+  const cobro = tipo === "COBRO";
+
+  const fila = (it: ItemAgenda) => {
+    const vencido = !it.hecho && it.fecha < hoy;
+    const cuando = it.hecho ? null : it.fecha === hoy ? "vence hoy" : vencido ? `venció el ${fechaDdMm(it.fecha)}` : `vence el ${fechaDdMm(it.fecha)}`;
+    const detalle = [it.nota, it.medio === "ECHEQ" ? `Echeq${it.numero ? ` n.º ${it.numero}` : ""}` : null].filter(Boolean).join(" · ");
+    return (
+      <li key={it.id} className="py-3">
+        <div className="flex items-center gap-3">
+          <button type="button" className="flex-1 min-w-0 text-left" onClick={() => onAbrir(it)}>
+            <b className={`block text-[15px] ${it.hecho ? "line-through text-neutral-400" : "text-neutral-900"}`}>{it.titulo}</b>
+            <span className="block text-[13px] text-neutral-500">
+              {detalle}
+              {detalle && cuando ? " · " : ""}
+              {cuando && <span className={vencido ? "text-red-700 font-semibold" : ""}>{cuando}</span>}
+            </span>
+          </button>
+          <b className={`tabular-nums shrink-0 ${it.hecho ? "line-through text-neutral-400" : ""}`}>{pesos(it.monto)}</b>
+          {it.hecho ? (
+            <span className="text-sm font-semibold text-emerald-700 shrink-0 w-24 text-right">✓ {cobro ? "Cobrado" : "Pagado"}</span>
+          ) : (
+            <button
+              type="button"
+              className={`shrink-0 w-24 rounded-lg py-2 text-sm font-bold text-white ${cobro ? "bg-blue-700" : "bg-neutral-900"}`}
+              onClick={() => setAbierto(abierto === it.id ? null : it.id)}
+            >
+              {cobro ? "Cobrado" : "Pagado"}
+            </button>
+          )}
+        </div>
+        {abierto === it.id && <Saldar item={it} hoy={hoy} onListo={(t) => { setAbierto(null); onListo(t); }} />}
+      </li>
+    );
+  };
+
+  return (
+    <section className="bg-white border border-neutral-200 rounded-xl px-4 pt-3 pb-1">
+      <div className="flex items-baseline justify-between">
+        <h2 className={`text-lg font-bold ${cobro ? "text-blue-800" : "text-orange-900"}`}>{titulo}</h2>
+        <b className="text-lg tabular-nums">{pesos(total)}</b>
+      </div>
+      {deEste.length === 0 && <p className="text-sm text-neutral-500 py-3">Nada este mes.</p>}
+      <ul className="divide-y divide-neutral-100">{pronto.map(fila)}</ul>
+      {despues.length > 0 && (
+        <>
+          <p className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-400 pt-3">Más adelante</p>
+          <ul className="divide-y divide-neutral-100">{despues.map(fila)}</ul>
+        </>
+      )}
+      {hechos.length > 0 && <ul className="divide-y divide-neutral-100 border-t border-neutral-100">{hechos.map(fila)}</ul>}
+    </section>
+  );
+}
+
+/** El «Cobrado / Pagado» abierto: cómo, cuándo, cuánto y el comprobante. */
+function Saldar({ item, hoy, onListo }: { item: ItemAgenda; hoy: string; onListo: (t: string) => void }) {
+  const cobro = item.tipo === "COBRO";
+  const [medio, setMedio] = useState<string>(item.medio === "EFECTIVO" ? "Efectivo" : "Transferencia");
+  const [fecha, setFecha] = useState(hoy);
+  const [monto, setMonto] = useState(item.monto ? String(Math.round(item.monto)) : "");
+  const [foto, setFoto] = useState<File | null>(null);
+  const [trabajando, setTrabajando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirmar() {
+    setError(null);
+    const m = Number(monto.replace(/\./g, "").replace(",", "."));
+    if (!(m > 0)) return setError("Poné el monto.");
+    const fd = new FormData();
+    fd.set("id", item.id);
+    fd.set("medio", medio);
+    fd.set("fecha", fecha);
+    fd.set("monto", String(m));
+    if (foto) fd.set("foto", foto);
+    setTrabajando(true);
+    const r = await saldarAgenda(fd).catch(() => ({ error: "No se pudo guardar. Revisá la conexión." }));
+    setTrabajando(false);
+    if (r.error) return setError(r.error);
+    onListo(cobro ? `${item.titulo}: cobrado.` : `${item.titulo}: pagado.`);
+  }
+
+  const acento = cobro ? "bg-blue-700 border-blue-700" : "bg-neutral-900 border-neutral-900";
+  return (
+    <div className="mt-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 flex flex-col gap-3">
+      <div>
+        <span className={etiqueta}>{cobro ? "¿Cómo pagó?" : "¿Cómo pagaste?"}</span>
+        <div className="grid grid-cols-3 gap-2">
+          {MEDIOS_CANON.map((m) => (
+            <button key={m} type="button" onClick={() => setMedio(m)} className={`rounded-lg border py-2.5 text-sm font-semibold ${medio === m ? `${acento} text-white` : "border-neutral-300 bg-white"}`}>
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block">
+          <span className={etiqueta}>¿Cuándo?</span>
+          <input type="date" className={campo} value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} />
+        </label>
+        <label className="block">
+          <span className={etiqueta}>Monto</span>
+          <input className={campo} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
+        </label>
+      </div>
+      <label className="block">
+        <span className={etiqueta}>Comprobante (opcional)</span>
+        <input type="file" accept="image/*,application/pdf" className="text-sm" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
+      </label>
+      <button type="button" className={`w-full rounded-xl py-3 font-bold text-white disabled:opacity-50 ${cobro ? "bg-blue-700" : "bg-neutral-900"}`} disabled={trabajando} onClick={confirmar}>
+        {trabajando ? "Guardando…" : cobro ? "Confirmar cobro" : "Confirmar pago"}
+      </button>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+    </div>
+  );
+}
 
 function Modal({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: React.ReactNode }) {
   return (
@@ -533,19 +647,7 @@ function DetalleItem({ item, onCerrar, onListo }: { item: ItemAgenda; onCerrar: 
   const [trabajando, setTrabajando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const deAgenda = item.origen === "AGENDA";
-  const [medio, setMedio] = useState<string | null>(null);
-
-  async function cobrarCanon() {
-    setError(null);
-    const m = Number(monto.replace(/\./g, "").replace(",", "."));
-    if (!(m > 0)) return setError("Poné el monto cobrado.");
-    if (!medio) return setError("Elegí cómo pagó.");
-    setTrabajando(true);
-    const r = await cobrarCanonAgenda(item.id, m, medio).catch(() => ({ error: "No se pudo guardar. Revisá la conexión." }));
-    setTrabajando(false);
-    if (r.error) return setError(r.error);
-    onListo("Canon cobrado.");
-  }
+  const hoyAr = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 
   async function hecho() {
     setError(null);
@@ -586,32 +688,9 @@ function DetalleItem({ item, onCerrar, onListo }: { item: ItemAgenda; onCerrar: 
       <p className="text-2xl font-bold tabular-nums">{pesos(item.monto)}</p>
       {item.nota && <p className="text-sm text-neutral-600">{item.nota}</p>}
 
-      {item.origen === "CANON" && !item.hecho ? (
-        // El canon se marca cobrado acá mismo, con la forma de pago (Gonzalo, 17/12).
-        <>
-          <label className="block">
-            <span className={etiqueta}>Monto cobrado (con IVA)</span>
-            <input className={campo} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />
-          </label>
-          <div>
-            <span className={etiqueta}>¿Cómo pagó?</span>
-            <div className="grid grid-cols-3 gap-2 mt-1">
-              {MEDIOS_CANON.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMedio(m)}
-                  className={`rounded-xl border py-2.5 text-sm font-semibold ${medio === m ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300"}`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-          </div>
-          <button type="button" className="w-full rounded-xl bg-neutral-900 text-white py-3.5 text-base font-bold disabled:opacity-50" disabled={trabajando || !medio} onClick={cobrarCanon}>
-            {trabajando ? "Guardando…" : "Cobrado"}
-          </button>
-        </>
+      {!deAgenda && !item.hecho ? (
+        // El canon y los gastos fijos se marcan acá mismo, con cómo, cuándo y el comprobante (17/12).
+        <Saldar item={item} hoy={hoyAr} onListo={onListo} />
       ) : !deAgenda ? (
         <>
           <p className="text-sm text-neutral-600">

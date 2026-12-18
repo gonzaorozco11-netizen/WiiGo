@@ -126,7 +126,7 @@ export async function cargarAgenda(
         cuotas: null,
         esGasto: true,
         comprobantePath: null,
-        nota: "Gasto fijo: se carga en Gastos e Ingresos",
+        nota: null,
         href: "/gastos-ingresos",
       });
     }

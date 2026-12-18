@@ -155,53 +155,132 @@ export async function marcarHechoAgenda(formData: FormData): Promise<Resultado &
   return { error: null, gasto: Boolean(idGasto) };
 }
 
+const MEDIOS_SALDAR = ["Transferencia", "Efectivo", "Mercado Pago"];
+
 /**
- * El canon de una marca, cobrado (Gonzalo, 17/12): «yo marco si pagó o todavía no y de qué
- * forma». Va a la cuenta de la marca como pago (lo mismo que «Registrar pago» en Situación de
- * marca) y, si fue en efectivo, entra a la caja del Dueño. Solo el Dueño.
+ * «Cobrado» / «Pagado» desde las listas de Pagos y cobros (Gonzalo, 17/12): cómo fue,
+ * cuándo, cuánto y el comprobante. Sirve para los tres orígenes:
+ *   - canon-<marca>-<mes>: va a la cuenta de la marca (efectivo → caja del Dueño);
+ *   - fijo-<gasto fijo>-<mes>: se anota el gasto de ese mes (efectivo → sale de la caja del Dueño);
+ *   - lo cargado en la agenda (echeq, cobros con fecha).
  */
-export async function cobrarCanonAgenda(idItem: string, monto: number, medio: string): Promise<Resultado> {
+export async function saldarAgenda(formData: FormData): Promise<Resultado> {
   const sesion = await sesionAgenda();
-  if (!sesion || sesion.rol !== "admin") return { error: "Solo el Dueño registra cobros de canon." };
-  const m = /^canon-([0-9a-f-]{36})-(\d{4}-\d{2})$/.exec(idItem);
-  if (!m) return { error: "No se encontró ese canon." };
-  const [, idMarca, periodo] = m;
-  if (!(monto > 0)) return { error: "Poné el monto cobrado." };
-  if (!["Transferencia", "Efectivo", "Mercado Pago"].includes(medio)) return { error: "Elegí cómo pagó." };
+  if (!sesion) return { error: "No tenés permiso para Pagos y cobros." };
+  const id = String(formData.get("id") ?? "");
+  const medio = String(formData.get("medio") ?? "");
+  const monto = Number(formData.get("monto"));
+  const fecha = String(formData.get("fecha") ?? "");
+  const foto = formData.get("foto") as File | null;
+  if (!MEDIOS_SALDAR.includes(medio)) return { error: "Elegí cómo fue." };
+  if (!(monto > 0)) return { error: "Poné el monto." };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return { error: "Poné la fecha." };
+  // El mediodía de Argentina de ese día, para que no se corra de fecha.
+  const fechaIso = `${fecha}T15:00:00.000Z`;
+  const supabase = getSupabaseServerClient();
+
   try {
-    const supabase = getSupabaseServerClient();
-    const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
-    const { cargos } = await cuentaDeMarca(supabase, idMarca, hoy);
-    const cargo = cargos.find((c) => c.esAbono && c.periodo === periodo);
-    if (!cargo) return { error: "No se encontró ese canon." };
-    const debe = Math.round((cargo.importe - cargo.pagado) * 100) / 100;
-    // El monto se escribe sin centavos: si es lo que debía (±$1), se salda justo.
-    const importe = Math.abs(monto - debe) <= 1 ? debe : monto;
-    const { data: marca } = await supabase.from("marcas").select("nombre").eq("id_marca", idMarca).maybeSingle();
-    await registrarMovimientoComercial(supabase, {
-      idMarca,
-      tipoCargo: "PAGO",
-      importe: -importe,
-      periodo,
-      usuario: sesion.nombre ?? null,
-      observaciones: `Pago del ${cargo.concepto.charAt(0).toLowerCase()}${cargo.concepto.slice(1)} — ${medio}`,
-    });
-    if (medio === "Efectivo") {
-      await supabase.from("movimientos_caja_admin").insert({
-        tipo: "DEPOSITO_MANUAL",
-        monto: importe,
-        descripcion: `Canon de ${marca?.nombre ?? "marca"} cobrado en efectivo (${cargo.concepto})`,
+    if (id.startsWith("canon-")) {
+      if (sesion.rol !== "admin") return { error: "Solo el Dueño registra cobros de canon." };
+      const m = /^canon-([0-9a-f-]{36})-(\d{4}-\d{2})$/.exec(id);
+      if (!m) return { error: "No se encontró ese canon." };
+      const [, idMarca, periodo] = m;
+      const hoy = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+      const { cargos } = await cuentaDeMarca(supabase, idMarca, hoy);
+      const cargo = cargos.find((c) => c.esAbono && c.periodo === periodo);
+      if (!cargo) return { error: "No se encontró ese canon." };
+      const debe = Math.round((cargo.importe - cargo.pagado) * 100) / 100;
+      // El monto se escribe sin centavos: si es lo que debía (±$1), se salda justo.
+      const importe = Math.abs(monto - debe) <= 1 ? debe : monto;
+      const path = foto && foto.size > 0 ? await subirFoto(foto, `canon-${idMarca}-${periodo}-${Date.now()}`) : null;
+      if (foto && foto.size > 0 && !path) return { error: "No se pudo subir el comprobante (máximo 10 MB)." };
+      const { data: marca } = await supabase.from("marcas").select("nombre").eq("id_marca", idMarca).maybeSingle();
+      await registrarMovimientoComercial(supabase, {
+        idMarca,
+        tipoCargo: "PAGO",
+        importe: -importe,
+        periodo,
         usuario: sesion.nombre ?? null,
+        fecha: fechaIso,
+        observaciones: `Pago del ${cargo.concepto.charAt(0).toLowerCase()}${cargo.concepto.slice(1)} — ${medio}${path ? ` · comprobante: ${path}` : ""}`,
       });
+      if (medio === "Efectivo") {
+        await supabase.from("movimientos_caja_admin").insert({
+          tipo: "DEPOSITO_MANUAL",
+          monto: importe,
+          descripcion: `Canon de ${marca?.nombre ?? "marca"} cobrado en efectivo (${cargo.concepto})`,
+          usuario: sesion.nombre ?? null,
+          fecha: fechaIso,
+        });
+      }
+    } else if (id.startsWith("fijo-")) {
+      const m = /^fijo-([0-9a-f-]{36})-(\d{4}-\d{2})$/.exec(id);
+      if (!m) return { error: "No se encontró ese gasto." };
+      const [, idRec, periodo] = m;
+      const { data: rec } = await supabase.from("gastos_recurrentes").select("*").eq("id_recurrente", idRec).maybeSingle();
+      if (!rec) return { error: "No se encontró ese gasto." };
+      if (String(rec.ultimo_mes_cargado ?? "") >= periodo) return { error: "Ya estaba anotado ese mes." };
+      const llevaIva = Boolean(rec.lleva_iva);
+      const neto = llevaIva ? Math.round((monto / 1.21) * 100) / 100 : monto;
+      const { data: cat } = await supabase.from("categorias_gasto").select("tipo_default").eq("id_categoria", rec.id_categoria).maybeSingle();
+      const descripcion = `${rec.descripcion}${medio === "Mercado Pago" ? " (Mercado Pago)" : ""}`;
+      const { data: gasto, error } = await supabase
+        .from("gastos")
+        .insert({
+          id_local: rec.id_local,
+          id_categoria: rec.id_categoria,
+          id_subcategoria: rec.id_subcategoria,
+          tipo: (cat?.tipo_default as string | undefined) ?? "FIJO",
+          medio_pago: medio === "Efectivo" ? "EFECTIVO_ADMIN" : "TRANSFERENCIA",
+          monto,
+          neto,
+          iva: Math.round((monto - neto) * 100) / 100,
+          descripcion,
+          usuario: sesion.nombre ?? null,
+          fecha: fechaIso,
+        })
+        .select("id_gasto")
+        .single();
+      if (error) return { error: friendlyDbError(error) };
+      if (foto && foto.size > 0) {
+        const path = await subirFoto(foto, `${gasto.id_gasto}-pago`);
+        if (path) await supabase.from("gastos").update({ pago_path: path }).eq("id_gasto", gasto.id_gasto);
+      }
+      if (medio === "Efectivo") {
+        await supabase.from("movimientos_caja_admin").insert({
+          tipo: "EGRESO_GASTO",
+          monto: -monto,
+          id_gasto: gasto.id_gasto,
+          descripcion,
+          usuario: sesion.nombre ?? null,
+          fecha: fechaIso,
+        });
+      }
+      await supabase.from("gastos_recurrentes").update({ ultimo_mes_cargado: periodo }).eq("id_recurrente", idRec);
+      revalidatePath("/gastos-ingresos");
+    } else {
+      // Lo cargado en la agenda: el medio elegido y la fecha, y sigue el «Pagado» de siempre.
+      const medioAgenda = medio === "Efectivo" ? "EFECTIVO" : medio === "Mercado Pago" ? "OTRO" : "TRANSFERENCIA";
+      const { data: item } = await supabase.from("agenda_pagos").select("medio").eq("id_item", id).maybeSingle();
+      // El echeq sigue siendo echeq; lo demás toma el medio elegido.
+      if (item && item.medio !== "ECHEQ") await supabase.from("agenda_pagos").update({ medio: medioAgenda }).eq("id_item", id);
+      const fd = new FormData();
+      fd.set("id", id);
+      fd.set("monto", String(monto));
+      if (foto && foto.size > 0) fd.set("foto", foto);
+      const r = await marcarHechoAgenda(fd);
+      if (r.error) return { error: r.error };
+      await supabase.from("agenda_pagos").update({ hecho_el: fechaIso }).eq("id_item", id);
     }
     revalidatePath("/agenda");
     revalidatePath("/situacion-marca");
     revalidatePath("/");
     return { error: null };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "No se pudo guardar el cobro." };
+    return { error: e instanceof Error ? e.message : "No se pudo guardar." };
   }
 }
+
 
 /** Volver a «pendiente» (si se tocó sin querer). Si ya anotó un gasto, hay que anularlo en Gastos. */
 export async function deshacerAgenda(id: string): Promise<Resultado> {
