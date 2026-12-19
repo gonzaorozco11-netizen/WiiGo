@@ -11,6 +11,8 @@ import { misTareas, bienvenidaPortal } from "@/app/portal/actions";
 import { cuantosFaltan, cuantoParaTraer } from "@/app/portal/reponer/actions";
 import PortalBienvenida from "@/components/PortalBienvenida";
 import GuiaWiigo from "@/components/GuiaWiigo";
+import NovedadesPortal from "@/components/NovedadesPortal";
+import { NOVEDADES } from "@/lib/guia/contenido";
 import "./portal.css";
 
 // Tipografías propias del portal. Outfit es geométrica y redondeada, de la
@@ -109,6 +111,13 @@ export default async function PortalLayout({ children }: { children: React.React
 
       {children}
       <GuiaWiigo audiencia="marca" />
+      {/* «✨ Nueva mejora» al entrar (19/12): lo de NOVEDADES para marcas de los últimos 30 días. */}
+      <NovedadesPortal
+        soloLectura={Boolean(sesion.soloLectura)}
+        novedades={NOVEDADES.filter((n) => n.audiencias.includes("marca") && !n.soloAdmin && Date.now() - new Date(`${n.fecha}T12:00:00-03:00`).getTime() < 30 * 86400000)
+          .sort((a, b) => b.fecha.localeCompare(a.fecha))
+          .map((n) => ({ fecha: n.fecha, titulo: n.titulo, detalle: n.detalle }))}
+      />
     </div>
   );
 }

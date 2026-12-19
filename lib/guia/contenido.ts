@@ -1459,7 +1459,13 @@ export const GLOSARIO: Termino[] = [
   { audiencias: ["interno", "profesional"], termino: "Ficha destacada", definicion: "Sale primera en la pantalla del local, con una insignia. La tienen las 3 primeras del ranking del mes y las que llegan a la cantidad de pacientes del mes." },
 ];
 
+// Las de "marca" de los últimos 30 días les salen solas al entrar al portal como «✨ Nueva mejora»
+// (components/NovedadesPortal.tsx). Para avisarles una mejora, alcanza con sumar una línea acá.
 export const NOVEDADES: Novedad[] = [
+  { audiencias: ["marca"], fecha: "2026-12-19", titulo: "Ofertas y muestras desde tu tablero", detalle: "Poné en oferta cualquier producto (10 a 30 %, 1 o 2 semanas) o dalo de muestra para que la gente lo conozca. Está en tu Tablero → Ofertas y muestras." },
+  { audiencias: ["marca"], fecha: "2026-12-19", titulo: "Historia para Instagram de tus ofertas", detalle: "Cada oferta vigente tiene el botón «📸 Historia para Instagram» con la imagen lista para subir. Etiquetá a @wiigo.arg y la compartimos." },
+  { audiencias: ["marca"], fecha: "2026-12-19", titulo: "Por vencer en el local", detalle: "En tu Tablero ves lo tuyo que vence en los próximos 3 meses, para moverlo a tiempo. Lo vencido lo apartamos para que lo retires." },
+  { audiencias: ["marca"], fecha: "2026-12-18", titulo: "Todo el portal para todas las marcas", detalle: "Ya no hay planes: ves todas las secciones. Mis productos y Cambios y altas quedaron más simples, y tus pagos a WiiGo están en Mi situación." },
   { audiencias: ["interno"], fecha: "2026-12-04", titulo: "Vuelto de tu plata", detalle: "Si no hay cambio y le das el vuelto de tu bolsillo, elegí «🙋 Se los doy yo» al cobrar: queda a tu nombre, la caja cuadra y te lo devuelven." },
   { audiencias: ["interno"], soloAdmin: true, fecha: "2026-12-04", titulo: "Deportistas WiiGo", detalle: "Base de Datos → Deportistas: cargás a los deportistas con sus carreras y lo que usan, y salen en la pantalla del local." },
   { audiencias: ["interno"], fecha: "2026-11-02", titulo: "Guía WiiGo", detalle: "El botón «¿Alguna duda?» está en todas las pantallas. Si algo no está, mandá la pregunta desde ahí." },
