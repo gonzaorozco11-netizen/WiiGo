@@ -48,7 +48,10 @@ function partir(ctx: CanvasRenderingContext2D, texto: string, ancho: number, max
 /** «CREATINA 300gr - STAR NUTRITION» → «Creatina 300gr» (sin la marca repetida, en minúscula). */
 function nombreLindo(nombre: string) {
   const base = nombre.split(" - ")[0].trim();
-  const min = base === base.toUpperCase() ? base.toLowerCase() : base;
+  // Casi todo en mayúsculas («CHIA PUDDINGS x280GR»): se pasa a minúscula para que se lea mejor.
+  const may = (base.match(/[A-ZÁÉÍÓÚÑ]/g) ?? []).length;
+  const letras = (base.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g) ?? []).length;
+  const min = may > letras * 0.7 ? base.toLowerCase() : base;
   return min.charAt(0).toUpperCase() + min.slice(1);
 }
 
@@ -81,34 +84,42 @@ async function dibujar(o: OfertaVigente): Promise<Blob | null> {
   ctx.fill();
   ctx.fillStyle = "#fff";
   ctx.textAlign = "center";
-  ctx.font = `900 96px ${LETRA}`;
-  ctx.fillText(`−${o.porcentaje}%`, 860, 372);
+  ctx.font = `900 76px ${LETRA}`;
+  ctx.fillText(`−${o.porcentaje}%`, 860, 366);
 
   if (foto) {
-    const caja = 640;
+    const caja = 560;
     const k = Math.min(caja / foto.naturalWidth, caja / foto.naturalHeight);
     const w = foto.naturalWidth * k;
     const h = foto.naturalHeight * k;
-    ctx.drawImage(foto, (1080 - w) / 2, 420 + (caja - h) / 2, w, h);
+    ctx.drawImage(foto, (1080 - w) / 2, 410 + (caja - h) / 2, w, h);
+    // El círculo del % va arriba de la foto.
+    ctx.fillStyle = TINTA;
+    ctx.beginPath();
+    ctx.arc(860, 340, 135, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.font = `900 76px ${LETRA}`;
+    ctx.fillText(`−${o.porcentaje}%`, 860, 366);
   }
 
   ctx.fillStyle = TINTA;
   ctx.textAlign = "center";
   ctx.font = `700 34px ${LETRA}`;
-  ctx.fillText(o.marca.toUpperCase(), 540, 1130);
+  ctx.fillText(o.marca.toUpperCase(), 540, 1030);
   ctx.font = `700 58px ${LETRA}`;
-  partir(ctx, nombreLindo(o.nombre), 840, 2).forEach((l, i) => ctx.fillText(l, 540, 1205 + i * 68));
+  partir(ctx, nombreLindo(o.nombre), 840, 2).forEach((l, i) => ctx.fillText(l, 540, 1100 + i * 66));
 
   // Precio: el viejo tachado y el nuevo grande.
   ctx.font = `400 52px ${LETRA}`;
   ctx.fillStyle = "#6b6e66";
   const viejo = pesos(o.lista);
   const anchoViejo = ctx.measureText(viejo).width;
-  ctx.fillText(viejo, 540, 1360);
-  ctx.fillRect(540 - anchoViejo / 2, 1342, anchoViejo, 5);
+  ctx.fillText(viejo, 540, 1250);
+  ctx.fillRect(540 - anchoViejo / 2, 1233, anchoViejo, 5);
   ctx.fillStyle = TINTA;
   ctx.font = `900 112px ${LETRA}`;
-  ctx.fillText(pesos(o.oferta), 540, 1450);
+  ctx.fillText(pesos(o.oferta), 540, 1375);
 
   if (o.hasta) {
     const [, m, d] = o.hasta.split("-");
