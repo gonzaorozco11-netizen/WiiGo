@@ -276,7 +276,7 @@ export default function PortalOfertasMuestras({
                 <li key={v.idProducto} className="border-t border-neutral-100 py-2 first:border-t-0">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TAG[v.grupo].c}`}>{TAG[v.grupo].t}</span>
-                    <span className="min-w-0 flex-1 text-sm leading-snug">
+                    <span className="min-w-[12rem] flex-1 text-sm leading-snug">
                       <b>{v.nombre}</b>{" "}
                       <span className="whitespace-nowrap text-neutral-500">
                         · {v.dias < 0 ? "venció" : "vence"} {fecha(v.vence).slice(0, 5)} · {v.unidades} u.
