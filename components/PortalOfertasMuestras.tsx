@@ -18,12 +18,12 @@ const fecha = (iso: string) => {
   return `${d}/${m}/${a}`;
 };
 
-const TAG: Record<PorVencerMarca["grupo"], { t: string; c: string }> = {
-  VENCIDO: { t: "Vencido", c: "bg-red-50 text-red-800" },
-  MES: { t: "Este mes", c: "bg-red-50 text-red-800" },
-  DOS: { t: "En 2 meses", c: "bg-amber-50 text-amber-800" },
-  TRES: { t: "En 3 meses", c: "bg-[#eef0e8] text-[#4a5340]" },
-};
+const GRUPOS: { id: PorVencerMarca["grupo"]; t: string; color: string; plegado: boolean }[] = [
+  { id: "VENCIDO", t: "Vencido", color: "#b42318", plegado: false },
+  { id: "MES", t: "Vence este mes", color: "#d4560f", plegado: false },
+  { id: "DOS", t: "Vence el mes que viene", color: "#b7791f", plegado: true },
+  { id: "TRES", t: "Vence en 3 meses", color: "#5b6b45", plegado: true },
+];
 
 type Abierto = { idProducto: string; que: "OFERTA" | "MUESTRA" } | null;
 
@@ -208,8 +208,7 @@ export default function PortalOfertasMuestras({
   const [abierto, setAbierto] = useState<Abierto>(null);
   const [otro, setOtro] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
-  const [verTodos, setVerTodos] = useState(false);
-  const masAdelante = porVencer.filter((v) => v.grupo === "DOS" || v.grupo === "TRES").length;
+  const [verGrupo, setVerGrupo] = useState<PorVencerMarca["grupo"][]>([]);
   const porId = useMemo(() => new Map(productos.map((p) => [p.idProducto, p])), [productos]);
   const conOferta = useMemo(() => new Set(ofertas.map((o) => o.idProducto)), [ofertas]);
 
@@ -267,41 +266,50 @@ export default function PortalOfertasMuestras({
       {porVencer.length === 0 ? (
         <p className="mt-1 text-sm text-neutral-600">Nada tuyo vence en los próximos 3 meses.</p>
       ) : (
-        <>
-          {/* 19/12: una línea por producto; a la vista solo lo urgente (vencido y este mes), lo demás plegado. */}
-          <ul className="mt-1 flex flex-col">
-            {porVencer
-              .filter((v) => verTodos || v.grupo === "VENCIDO" || v.grupo === "MES" || abierto?.idProducto === v.idProducto)
-              .map((v) => (
-                // 19/12: el mismo formato de siempre (nombre, fecha, botones abajo), pero más chico.
-                <li key={v.idProducto} className="border-t border-neutral-100 py-2 first:border-t-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="min-w-0">
+        // 19/12 (maqueta aprobada): un grupo por color, separado por una línea. Vencido y este
+        // mes abiertos; 2 y 3 meses cerrados en una línea que se abre al tocar.
+        GRUPOS.map((g) => {
+          const items = porVencer.filter((v) => v.grupo === g.id);
+          if (!items.length) return null;
+          const abiertoG = !g.plegado || verGrupo.includes(g.id) || items.some((v) => abierto?.idProducto === v.idProducto);
+          return (
+            <div key={g.id} className="mt-3 border-t-2 pt-2" style={{ borderColor: g.color }}>
+              <button
+                type="button"
+                disabled={!g.plegado}
+                onClick={() => setVerGrupo((x) => (x.includes(g.id) ? x.filter((y) => y !== g.id) : [...x, g.id]))}
+                className="flex w-full items-center gap-2 text-left text-xs font-extrabold uppercase tracking-wide"
+                style={{ color: g.color }}
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: g.color }} />
+                {g.t}
+                <span className={`ml-auto text-xs font-semibold normal-case tracking-normal ${g.plegado ? "underline" : "text-neutral-500"}`}>
+                  {g.plegado ? (abiertoG ? "Ocultar ▾" : `Ver ${items.length} ▸`) : `${items.length} ${items.length === 1 ? "producto" : "productos"}`}
+                </span>
+              </button>
+              {abiertoG && (
+                <ul className="mt-1 flex flex-col">
+                  {items.map((v) => (
+                    <li key={v.idProducto} className="border-t border-neutral-100 py-2 first:border-t-0">
                       <b className="block text-sm leading-snug">{v.nombre}</b>
                       <span className="text-xs text-neutral-600">
                         {v.dias < 0 ? `Venció el ${fecha(v.vence)}` : `Vence el ${fecha(v.vence)}`} · {v.unidades} u.
                       </span>
-                    </span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TAG[v.grupo].c}`}>{TAG[v.grupo].t}</span>
-                  </div>
-                  {v.grupo === "VENCIDO" ? (
-                    <p className="mt-1 text-xs text-neutral-500">Lo vencido lo apartamos para que lo retires.</p>
-                  ) : (
-                    porId.has(v.idProducto) && (
-                      <Botones chicos conOferta={conOferta.has(v.idProducto)} onOferta={() => abrir(v.idProducto, "OFERTA")} onMuestra={() => abrir(v.idProducto, "MUESTRA")} />
-                    )
-                  )}
-                  {formDe(v.idProducto)}
-                </li>
-              ))}
-          </ul>
-          {!verTodos && masAdelante === porVencer.length && <p className="mt-1 text-sm text-neutral-600">Nada urgente: no vence nada tuyo este mes.</p>}
-          {masAdelante > 0 && (
-            <button type="button" onClick={() => setVerTodos((x) => !x)} className="mt-1 text-sm font-semibold text-[#4a5340] underline">
-              {verTodos ? "Ver solo lo urgente" : `Ver ${masAdelante} más que ${masAdelante === 1 ? "vence" : "vencen"} en 2 o 3 meses`}
-            </button>
-          )}
-        </>
+                      {v.grupo === "VENCIDO" ? (
+                        <p className="mt-1 text-xs text-neutral-500">Lo apartamos para que lo retires.</p>
+                      ) : (
+                        porId.has(v.idProducto) && (
+                          <Botones chicos conOferta={conOferta.has(v.idProducto)} onOferta={() => abrir(v.idProducto, "OFERTA")} onMuestra={() => abrir(v.idProducto, "MUESTRA")} />
+                        )
+                      )}
+                      {formDe(v.idProducto)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })
       )}
 
       {/* Cualquier otro producto suyo. */}
