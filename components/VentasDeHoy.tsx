@@ -70,7 +70,8 @@ export default function VentasDeHoy({ datos }: { datos: VentasDelDia }) {
               </tr>
             </thead>
             <tbody>
-              {datos.filas.map((f) => {
+              {/* La más nueva arriba (Gonzalo, 19/12). */}
+              {[...datos.filas].sort((a, b) => b.numero - a.numero).map((f) => {
                 const abierta = abiertas.has(f.id);
                 const d = DATO[f.dato];
                 return (
@@ -112,7 +113,8 @@ export default function VentasDeHoy({ datos }: { datos: VentasDelDia }) {
                     {abierta && (
                       <tr className="border-b border-neutral-100 bg-neutral-50">
                         <td colSpan={columnas} className="px-2.5 py-2 pl-8 text-[13px] text-neutral-700">
-                          <span className="flex flex-wrap gap-x-5 gap-y-1">
+                          {/* Un producto abajo del otro, pegado a la izquierda para que en el celular se lea sin correr la tabla. */}
+                          <span className="sticky left-8 flex max-w-[calc(100vw-5rem)] flex-col gap-1">
                             {f.productos.map((p, i) => (
                               <span key={i}>
                                 {p.cantidad} × {p.nombre}
