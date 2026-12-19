@@ -23,7 +23,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const { data: p } = await getSupabaseServerClient()
     .from("productos")
-    .select("nombre, imagen, precio_venta, descuento_porcentaje, estado, marcas(nombre, logo)")
+    .select("nombre, imagen, precio_venta, precio_efectivo, descuento_porcentaje, estado, marcas(nombre, logo)")
     .eq("id_producto", id)
     .maybeSingle();
   if (!p || p.estado !== "ACTIVO") return new Response("No encontrado", { status: 404 });
@@ -35,6 +35,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const propia = /wiigo/i.test(marcaBase?.nombre ?? "");
   const marca = propia ? { nombre: "WiiGo", logo: null } : marcaBase;
   const lista = Number(p.precio_venta ?? 0);
+  const efectivo = Number(p.precio_efectivo ?? 0);
   const conDescuento = Math.round(lista * (1 - porcentaje / 100));
   const [{ recursos, fuentes }, foto, logo] = await Promise.all([recursosHistoria(), fotoSinFondo((p.imagen as string | null) ?? null), logoMarca(marca?.logo ?? null)]);
 
@@ -48,6 +49,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         // Nuevo o que volvió: un solo precio (el que se cobra hoy).
         lista: tipo === "oferta" ? lista : conDescuento,
         oferta: conDescuento,
+        efectivo: efectivo > 0 ? Math.round(efectivo * (1 - porcentaje / 100)) : null,
         porcentaje,
         foto,
         logo,

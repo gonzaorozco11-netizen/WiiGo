@@ -20,6 +20,8 @@ export type DatosHistoriaOferta = {
   marca: string;
   lista: number;
   oferta: number;
+  /** Lo que sale pagando en efectivo (ya con la oferta). Si no es más barato, no se muestra. */
+  efectivo?: number | null;
   porcentaje: number;
   foto: Imagen | null;
   logo: Imagen | null;
@@ -242,6 +244,11 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
   const titulo = tipo === "nuevo" ? "Nuevo en la Estación" : tipo === "volvio" ? "Volvió a la Estación" : "Oferta de la Estación";
   const STOCK = tipo === "nuevo" ? "Ya está en el local" : tipo === "volvio" ? "De vuelta en la góndola" : STOCK_OFERTA;
   const frase = tipo === "nuevo" ? "llegó algo nuevo" : tipo === "volvio" ? "volvió lo que buscabas" : "tu antojo está en oferta";
+  // 19/12: abajo del precio, el de efectivo (si es más barato).
+  const ef = (tinta: string, s?: CSSProperties) =>
+    d.efectivo && d.efectivo < d.oferta - 1 ? (
+      <Pill s={{ border: `4px solid ${tinta}`, color: tinta, fontFamily: C, fontWeight: 700, fontSize: 54, padding: "8px 40px 12px", ...s }}>{`En efectivo ${pesos(d.efectivo)}`}</Pill>
+    ) : null;
   switch (((n % CANTIDAD_DISENOS) + CANTIDAD_DISENOS) % CANTIDAD_DISENOS) {
     case 0: // Salvia, precios encimados
       return (
@@ -254,6 +261,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           <Nom t={nom} />
           <Sub t={`${d.marca} · ${STOCK}`} />
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
+          {ef(CARBON)}
           <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 46, padding: "24px 54px 28px" }}>{`Retiralo en ${RETIRO} · WiiGo`}</Pill>
           <W src={r.w.oscuro} />
         </Lienzo>
@@ -269,6 +277,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           </Escena>
           <Nom t={nom} />
           <AlLado antes={d.lista} ahora={d.oferta} tinta={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
+          {ef(CREMA)}
           <div style={col({ fontFamily: C, fontWeight: 600, fontSize: 46, lineHeight: 1.2, color: "#d8d7cd" })}>
             <div style={{ display: "flex" }}>{STOCK}</div>
             <div style={{ display: "flex" }}>{`Retiralo en ${RETIRO}, en WiiGo`}</div>
@@ -286,6 +295,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
             <Sticker logo={d.logo} tam={200} s={{ bottom: 10, left: 30, transform: "rotate(-7deg)" }} />
           </Escena>
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
+          {ef(CREMA)}
           <Sub t={STOCK} />
           <Ret>{`Retiralo en ${RETIRO}, en WiiGo`}</Ret>
           <W src={r.w.claro} />
@@ -314,6 +324,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           </Escena>
           <Nom t={nom} s={{ fontSize: 64 }} />
           <AlLado antes={d.lista} ahora={d.oferta} tinta={CARBON} fondoAhora={CARBON} tintaAhora={CREMA} />
+          {ef(CARBON)}
           <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 42, padding: "24px 54px 28px" }}>{`${STOCK} · ${RETIRO}`}</Pill>
           <W src={r.w.oscuro} />
         </Lienzo>
@@ -334,6 +345,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           </Escena>
           <Nom t={nom} s={{ fontSize: 66 }} />
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={GRIS} tintaAntes={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
+          {ef(CREMA)}
           <Ret s={{ fontWeight: 500 }}>{`${STOCK} · Retiralo en ${RETIRO}`}</Ret>
           <W src={r.w.salvia} />
         </Lienzo>
@@ -354,6 +366,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           <div style={fila()}>
             <AlLado antes={d.lista} ahora={d.oferta} tinta={CREMA} fondoAhora={CARBON} tintaAhora={CREMA} nuevoPrimero />
           </div>
+          {ef(CREMA, { alignSelf: "flex-start" })}
           <Ret s={{ justifyContent: "flex-start", textAlign: "left" }}>{`Retiralo en ${RETIRO}, en WiiGo`}</Ret>
         </Lienzo>
       );
@@ -368,6 +381,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
             <Off pct={p} palabra={sello} fondo={SALVIA} tinta={CARBON} s={{ top: 0, left: 20 }} />
           </Escena>
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={GRIS} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
+          {ef(CREMA)}
           <Ret s={{ fontWeight: 500 }}>{`${nombreCorto(d.nombre, 30)} · ${STOCK}`}</Ret>
           <W src={r.w.salvia} />
         </Lienzo>
@@ -401,6 +415,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
             </div>
           </div>
           )}
+          {ef(CARBON)}
           <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 46, padding: "24px 54px 28px" }}>{`${STOCK} · ${RETIRO}`}</Pill>
         </Lienzo>
       );
@@ -415,6 +430,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           </Escena>
           <Nom t={nom} />
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
+          {ef(CREMA)}
           <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 46, padding: "24px 54px 28px" }}>{`${STOCK} · ${RETIRO}`}</Pill>
           <W src={r.w.claro} />
         </Lienzo>
@@ -430,6 +446,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           </Escena>
           <Nom t={nom} />
           <AlLado antes={d.lista} ahora={d.oferta} tinta={CARBON} fondoAhora={CARBON} tintaAhora={CREMA} />
+          {ef(CARBON)}
           <Sub t={`${STOCK} · ${RETIRO}`} s={{ fontSize: 38, letterSpacing: 3 }} />
           <W src={r.w.oscuro} />
         </Lienzo>
