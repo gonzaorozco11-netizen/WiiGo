@@ -39,16 +39,18 @@ function Chip({ on, children, onClick }: { on: boolean; children: React.ReactNod
   );
 }
 
-function Botones({ onOferta, onMuestra, conOferta }: { onOferta: () => void; onMuestra: () => void; conOferta: boolean }) {
+function Botones({ onOferta, onMuestra, conOferta, chicos }: { onOferta: () => void; onMuestra: () => void; conOferta: boolean; chicos?: boolean }) {
+  // 19/12: en la lista van chicos y en la misma línea (Gonzalo: «no quiero que ocupe tanto espacio»).
+  const c = chicos ? "rounded-lg border border-[#2d2d2d] bg-white px-2.5 py-1 text-xs font-bold" : "rounded-xl border-2 border-[#2d2d2d] bg-white px-3 py-2 text-sm font-bold";
   return (
-    <div className="mt-2 flex flex-wrap gap-2">
+    <div className={chicos ? "flex shrink-0 gap-1.5" : "mt-2 flex flex-wrap gap-2"}>
       {!conOferta && (
-        <button type="button" onClick={onOferta} className="rounded-xl border-2 border-[#2d2d2d] bg-white px-3 py-2 text-sm font-bold">
-          Poner en oferta
+        <button type="button" onClick={onOferta} className={c}>
+          {chicos ? "Oferta" : "Poner en oferta"}
         </button>
       )}
-      <button type="button" onClick={onMuestra} className="rounded-xl border-2 border-[#2d2d2d] bg-white px-3 py-2 text-sm font-bold">
-        Dar de muestra para que conozcan tu producto
+      <button type="button" onClick={onMuestra} className={c} title="Dar de muestra para que conozcan tu producto">
+        {chicos ? "Muestra" : "Dar de muestra para que conozcan tu producto"}
       </button>
     </div>
   );
@@ -206,6 +208,8 @@ export default function PortalOfertasMuestras({
   const [abierto, setAbierto] = useState<Abierto>(null);
   const [otro, setOtro] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
+  const [verTodos, setVerTodos] = useState(false);
+  const masAdelante = porVencer.filter((v) => v.grupo === "DOS" || v.grupo === "TRES").length;
   const porId = useMemo(() => new Map(productos.map((p) => [p.idProducto, p])), [productos]);
   const conOferta = useMemo(() => new Set(ofertas.map((o) => o.idProducto)), [ofertas]);
 
@@ -263,31 +267,40 @@ export default function PortalOfertasMuestras({
       {porVencer.length === 0 ? (
         <p className="mt-1 text-sm text-neutral-600">Nada tuyo vence en los próximos 3 meses.</p>
       ) : (
-        <ul className="mt-1 flex flex-col">
-          {porVencer.map((v) => (
-            <li key={v.idProducto} className="border-t border-neutral-100 py-3 first:border-t-0">
-              <div className="flex items-start justify-between gap-3">
-                <span className="min-w-0">
-                  <b className="block leading-snug">{v.nombre}</b>
-                  <span className="text-sm text-neutral-600">
-                    {v.dias < 0 ? `Venció el ${fecha(v.vence)}` : `Vence el ${fecha(v.vence)}`} · {v.unidades} u.
-                  </span>
-                </span>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${TAG[v.grupo].c}`}>{TAG[v.grupo].t}</span>
-              </div>
-              {v.grupo === "VENCIDO" ? (
-                <p className="mt-2 rounded-xl bg-[#f3f3ef] px-3 py-2 text-[13px] text-neutral-600">Lo vencido lo apartamos para que lo retires.</p>
-              ) : (
-                porId.has(v.idProducto) && (
-                  <>
-                    <Botones conOferta={conOferta.has(v.idProducto)} onOferta={() => abrir(v.idProducto, "OFERTA")} onMuestra={() => abrir(v.idProducto, "MUESTRA")} />
-                    {formDe(v.idProducto)}
-                  </>
-                )
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          {/* 19/12: una línea por producto; a la vista solo lo urgente (vencido y este mes), lo demás plegado. */}
+          <ul className="mt-1 flex flex-col">
+            {porVencer
+              .filter((v) => verTodos || v.grupo === "VENCIDO" || v.grupo === "MES" || abierto?.idProducto === v.idProducto)
+              .map((v) => (
+                <li key={v.idProducto} className="border-t border-neutral-100 py-2 first:border-t-0">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TAG[v.grupo].c}`}>{TAG[v.grupo].t}</span>
+                    <span className="min-w-0 flex-1 text-sm leading-snug">
+                      <b>{v.nombre}</b>{" "}
+                      <span className="whitespace-nowrap text-neutral-500">
+                        · {v.dias < 0 ? "venció" : "vence"} {fecha(v.vence).slice(0, 5)} · {v.unidades} u.
+                      </span>
+                    </span>
+                    {v.grupo === "VENCIDO" ? (
+                      <span className="shrink-0 text-xs text-neutral-500">Apartado para que lo retires</span>
+                    ) : (
+                      porId.has(v.idProducto) && (
+                        <Botones chicos conOferta={conOferta.has(v.idProducto)} onOferta={() => abrir(v.idProducto, "OFERTA")} onMuestra={() => abrir(v.idProducto, "MUESTRA")} />
+                      )
+                    )}
+                  </div>
+                  {formDe(v.idProducto)}
+                </li>
+              ))}
+          </ul>
+          {!verTodos && masAdelante === porVencer.length && <p className="mt-1 text-sm text-neutral-600">Nada urgente: no vence nada tuyo este mes.</p>}
+          {masAdelante > 0 && (
+            <button type="button" onClick={() => setVerTodos((x) => !x)} className="mt-1 text-sm font-semibold text-[#4a5340] underline">
+              {verTodos ? "Ver solo lo urgente" : `Ver ${masAdelante} más que ${masAdelante === 1 ? "vence" : "vencen"} en 2 o 3 meses`}
+            </button>
+          )}
+        </>
       )}
 
       {/* Cualquier otro producto suyo. */}
