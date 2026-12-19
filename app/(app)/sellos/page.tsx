@@ -2,7 +2,8 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import SellosApp from "@/components/SellosApp";
-import type { ProductoSellos } from "@/lib/sellos";
+import { SELLOS_POR_TURNO, type ProductoSellos } from "@/lib/sellos";
+import { hechosEnElTurno } from "@/lib/sellosTurno";
 import { estadoVencimientos } from "@/lib/vencimientos";
 
 // Revisar productos (Gonzalo, 16/12): el equipo agarra el paquete, toca los sellos que
@@ -29,13 +30,17 @@ export default async function SellosPage({ searchParams }: { searchParams: Promi
   type Rel = { id_producto: string; id_filtro: string };
   type Rev = { id_producto: string; octogonos: string[] | null; revisado_por: string | null };
 
-  const [venc, imagenes, relaciones, { data: filtros }, revisiones] = await Promise.all([
+  // 15 por turno (Gonzalo, 19/12: «les sigue poniendo más y más»): el operativo ve solo lo
+  // que le queda de su turno. El dueño no tiene tope.
+  const conTope = sesion?.rol !== "admin";
+  const [venc, imagenes, relaciones, { data: filtros }, revisiones, hechos] = await Promise.all([
     estadoVencimientos(supabase),
     todas<Prod>((a, b) => supabase.from("productos").select("id_producto, imagen").eq("estado", "ACTIVO").is("id_granel", null).order("id_producto").range(a, b)),
     todas<Rel>((a, b) => supabase.from("producto_filtros").select("id_producto, id_filtro").order("id_relacion").range(a, b)),
     supabase.from("filtros_producto").select("id_filtro, nombre").eq("estado", "ACTIVO").order("orden"),
     // Si todavía no se corrió sql/sellos-productos.sql, la tabla no existe: la pantalla avisa.
     todas<Rev>((a, b) => supabase.from("sellos_revision").select("id_producto, octogonos, revisado_por").order("id_producto").range(a, b)).catch(() => null),
+    conTope && sesion ? hechosEnElTurno(supabase, sesion).catch(() => 0) : Promise.resolve(0),
   ]);
 
   const imagen = new Map(imagenes.map((p) => [p.id_producto, p.imagen]));
@@ -74,6 +79,7 @@ export default async function SellosPage({ searchParams }: { searchParams: Promi
       sellos={(filtros ?? []).map((f) => ({ id: f.id_filtro as string, nombre: f.nombre as string }))}
       faltaSql={revisiones === null || venc === null}
       abrir={abrir && lista.some((p) => p.id === abrir) ? abrir : null}
+      tope={conTope ? { hechos, cupo: SELLOS_POR_TURNO } : null}
     />
   );
 }

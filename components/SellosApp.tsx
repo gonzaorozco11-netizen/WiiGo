@@ -31,7 +31,20 @@ const aLote = (f: FilaFecha) => ({
 const CLAVE_BORRADOR = "wiigo-sellos-borrador";
 type Borrador = { id: string; sellos: string[]; octo: string[]; filas: FilaFecha[]; sinFecha: boolean; otro: string; cuando: number };
 
-export default function SellosApp({ productos, sellos, faltaSql, abrir }: { productos: ProductoSellos[]; sellos: Sello[]; faltaSql: boolean; abrir: string | null }) {
+export default function SellosApp({
+  productos,
+  sellos,
+  faltaSql,
+  abrir,
+  tope = null,
+}: {
+  productos: ProductoSellos[];
+  sellos: Sello[];
+  faltaSql: boolean;
+  abrir: string | null;
+  /** 15 por turno para el equipo (19/12); null = sin tope (el dueño). */
+  tope?: { hechos: number; cupo: number } | null;
+}) {
   const [lista, setLista] = useState(productos);
   const [salteados, setSalteados] = useState<string[]>([]);
   const [elegidoId, setElegidoId] = useState<string | null>(abrir);
@@ -45,12 +58,16 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
   const [otro, setOtro] = useState<{ id: string | null; abierto: boolean; texto: string }>({ id: null, abierto: false, texto: "" });
 
   const faltan = lista.filter(pendiente);
+  // Lo que le queda de su turno: al llegar a 15 se corta (no le sigue dando más).
+  const quedanTurno = tope ? Math.max(0, tope.cupo - tope.hechos - hoy) : Infinity;
+  const turnoCumplido = quedanTurno <= 0;
   // El que toca: el elegido en el buscador, o el primero que falta (los salteados al final).
   const actual = useMemo(() => {
+    if (turnoCumplido) return null;
     if (elegidoId) return lista.find((p) => p.id === elegidoId) ?? null;
     const pend = lista.filter(pendiente);
     return pend.find((p) => !salteados.includes(p.id)) ?? pend.find((p) => p.id === salteados[0]) ?? null;
-  }, [lista, elegidoId, salteados]);
+  }, [lista, elegidoId, salteados, turnoCumplido]);
 
   const [marcados, setMarcados] = useState<{ id: string | null; sellos: string[]; octo: string[] }>({ id: null, sellos: [], octo: [] });
   // Al cambiar de producto, arranca con lo que ya tenía cargado.
@@ -224,13 +241,27 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
             Seguís donde lo dejaste: {actual.nombre}, con lo que ya habías contado.
           </p>
         )}
-        <p className="text-sm text-neutral-600">
-          Faltan <b>{faltan.length}</b> de {lista.length}
-          {hoy > 0 && <> · hoy revisaste <b>{hoy}</b></>}
-        </p>
-        <div className="h-2 rounded-full bg-neutral-200 overflow-hidden">
-          <div className="h-full bg-[#b6bca2]" style={{ width: `${lista.length ? ((lista.length - faltan.length) / lista.length) * 100 : 0}%` }} />
-        </div>
+        {tope ? (
+          <>
+            <p className="text-base text-neutral-700">
+              Este turno: <b>{Math.min(tope.cupo, tope.hechos + hoy)}</b> de <b>{tope.cupo}</b>
+              {!turnoCumplido && <> · te quedan <b>{quedanTurno}</b></>}
+            </p>
+            <div className="h-2 rounded-full bg-neutral-200 overflow-hidden">
+              <div className="h-full bg-[#b6bca2]" style={{ width: `${Math.min(100, ((tope.hechos + hoy) / tope.cupo) * 100)}%` }} />
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-neutral-600">
+              Faltan <b>{faltan.length}</b> de {lista.length}
+              {hoy > 0 && <> · hoy revisaste <b>{hoy}</b></>}
+            </p>
+            <div className="h-2 rounded-full bg-neutral-200 overflow-hidden">
+              <div className="h-full bg-[#b6bca2]" style={{ width: `${lista.length ? ((lista.length - faltan.length) / lista.length) * 100 : 0}%` }} />
+            </div>
+          </>
+        )}
       </header>
 
       {faltaSql && (
@@ -239,7 +270,7 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
         </p>
       )}
 
-      <div className="relative">
+      <div className={`relative ${turnoCumplido ? "hidden" : ""}`}>
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -264,7 +295,13 @@ export default function SellosApp({ productos, sellos, faltaSql, abrir }: { prod
         )}
       </div>
 
-      {!actual ? (
+      {turnoCumplido ? (
+        <div className="rounded-2xl bg-[#eef0e8] p-6 text-center text-[#2f4724]">
+          <p className="text-lg font-bold">¡Listo! Ya revisaste los {tope?.cupo} de este turno.</p>
+          <p className="mt-1 text-sm">Los que faltan quedan para el turno que viene.</p>
+          <a href="/" className="mt-4 inline-block rounded-xl bg-[#2f4724] px-5 py-3 font-bold text-white">Volver al inicio</a>
+        </div>
+      ) : !actual ? (
         <p className="rounded-2xl bg-[#eef0e8] p-6 text-center text-lg font-bold text-[#2f4724]">¡Listo! No queda ningún producto por revisar.</p>
       ) : (
         <>
