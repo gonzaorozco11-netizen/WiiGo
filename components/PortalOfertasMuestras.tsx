@@ -40,17 +40,17 @@ function Chip({ on, children, onClick }: { on: boolean; children: React.ReactNod
 }
 
 function Botones({ onOferta, onMuestra, conOferta, chicos }: { onOferta: () => void; onMuestra: () => void; conOferta: boolean; chicos?: boolean }) {
-  // 19/12: en la lista van chicos y en la misma línea (Gonzalo: «no quiero que ocupe tanto espacio»).
+  // 19/12: en la lista, los mismos botones pero más chicos (Gonzalo: «no quiero que ocupe tanto espacio»).
   const c = chicos ? "rounded-lg border border-[#2d2d2d] bg-white px-2.5 py-1 text-xs font-bold" : "rounded-xl border-2 border-[#2d2d2d] bg-white px-3 py-2 text-sm font-bold";
   return (
-    <div className={chicos ? "flex shrink-0 gap-1.5" : "mt-2 flex flex-wrap gap-2"}>
+    <div className={chicos ? "mt-1.5 flex flex-wrap gap-1.5" : "mt-2 flex flex-wrap gap-2"}>
       {!conOferta && (
         <button type="button" onClick={onOferta} className={c}>
-          {chicos ? "Oferta" : "Poner en oferta"}
+          Poner en oferta
         </button>
       )}
-      <button type="button" onClick={onMuestra} className={c} title="Dar de muestra para que conozcan tu producto">
-        {chicos ? "Muestra" : "Dar de muestra para que conozcan tu producto"}
+      <button type="button" onClick={onMuestra} className={c}>
+        Dar de muestra para que conozcan tu producto
       </button>
     </div>
   );
@@ -273,23 +273,24 @@ export default function PortalOfertasMuestras({
             {porVencer
               .filter((v) => verTodos || v.grupo === "VENCIDO" || v.grupo === "MES" || abierto?.idProducto === v.idProducto)
               .map((v) => (
+                // 19/12: el mismo formato de siempre (nombre, fecha, botones abajo), pero más chico.
                 <li key={v.idProducto} className="border-t border-neutral-100 py-2 first:border-t-0">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TAG[v.grupo].c}`}>{TAG[v.grupo].t}</span>
-                    <span className="min-w-[12rem] flex-1 text-sm leading-snug">
-                      <b>{v.nombre}</b>{" "}
-                      <span className="whitespace-nowrap text-neutral-500">
-                        · {v.dias < 0 ? "venció" : "vence"} {fecha(v.vence).slice(0, 5)} · {v.unidades} u.
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <b className="block text-sm leading-snug">{v.nombre}</b>
+                      <span className="text-xs text-neutral-600">
+                        {v.dias < 0 ? `Venció el ${fecha(v.vence)}` : `Vence el ${fecha(v.vence)}`} · {v.unidades} u.
                       </span>
                     </span>
-                    {v.grupo === "VENCIDO" ? (
-                      <span className="shrink-0 text-xs text-neutral-500">Apartado para que lo retires</span>
-                    ) : (
-                      porId.has(v.idProducto) && (
-                        <Botones chicos conOferta={conOferta.has(v.idProducto)} onOferta={() => abrir(v.idProducto, "OFERTA")} onMuestra={() => abrir(v.idProducto, "MUESTRA")} />
-                      )
-                    )}
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${TAG[v.grupo].c}`}>{TAG[v.grupo].t}</span>
                   </div>
+                  {v.grupo === "VENCIDO" ? (
+                    <p className="mt-1 text-xs text-neutral-500">Lo vencido lo apartamos para que lo retires.</p>
+                  ) : (
+                    porId.has(v.idProducto) && (
+                      <Botones chicos conOferta={conOferta.has(v.idProducto)} onOferta={() => abrir(v.idProducto, "OFERTA")} onMuestra={() => abrir(v.idProducto, "MUESTRA")} />
+                    )
+                  )}
                   {formDe(v.idProducto)}
                 </li>
               ))}
