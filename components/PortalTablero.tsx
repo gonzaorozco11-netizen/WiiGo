@@ -324,7 +324,10 @@ export default function PortalTablero({
   conGold,
   puedeVerMas,
   plan,
+  ofertasMuestras,
 }: {
+  /** «Ofertas y muestras» con lo que está por vencer (19/12): va antes de las ventas de hoy. */
+  ofertasMuestras?: React.ReactNode;
   resumen: ResumenPortal;
   ventasHoy: VentaDelDia[];
   ordenes: OrdenPortal[];
@@ -710,6 +713,8 @@ export default function PortalTablero({
           </p>
         </section>
       )}
+
+      {ofertasMuestras}
 
       {/* ===== VENTAS DE HOY ===== */}
       <section className="modulo">

@@ -11,6 +11,9 @@ import {
   detalleMesPortal,
 } from "@/app/portal/actions";
 import PortalTablero from "@/components/PortalTablero";
+import PortalOfertasMuestras from "@/components/PortalOfertasMuestras";
+import { getSupabaseServerClient } from "@/lib/supabase";
+import { porVencerDeMarca, productosDeMarca, ofertasVigentes } from "@/lib/ofertasMuestras";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +45,14 @@ export default async function PortalPage() {
     return <p className="vacio">No se pudo cargar tu tablero. Probá recargar la página.</p>;
   }
 
+  // Ofertas y muestras con lo que está por vencer (19/12). Si algo falla, el tablero sale igual.
+  const supabase = getSupabaseServerClient();
+  const [porVencer, productos, ofertas] = await Promise.all([
+    porVencerDeMarca(supabase, sesion.idMarca).catch(() => []),
+    productosDeMarca(supabase, sesion.idMarca).catch(() => []),
+    ofertasVigentes(supabase, sesion.idMarca).catch(() => []),
+  ]);
+
   // Los costos y los productos viven en /portal/productos, no acá.
   //
   // Estuvieron arriba del tablero un tiempo, con la idea de que el muro de
@@ -64,6 +75,7 @@ export default async function PortalPage() {
         conGold={conGold}
         puedeVerMas={conAnalisis}
         plan={sesion.plan}
+        ofertasMuestras={<PortalOfertasMuestras porVencer={porVencer} productos={productos} ofertas={ofertas} />}
       />
     </>
   );

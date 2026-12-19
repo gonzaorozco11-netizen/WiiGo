@@ -24,7 +24,8 @@ export type DuenioMerma = "LIQUIDACION" | "PROPIA" | "CONSIGNACION";
  * servidor, y las dos acciones dejan de responder sin ningún error visible en
  * el build.
  */
-export const MOTIVOS_MERMA = ["ROTURA", "VENCIMIENTO", "ROBO", "OTRO"] as const;
+// MUESTRA (19/12): unidades que la marca regala para que la gente pruebe (portal → Tablero).
+export const MOTIVOS_MERMA = ["ROTURA", "VENCIMIENTO", "ROBO", "OTRO", "MUESTRA"] as const;
 export type MotivoMerma = (typeof MOTIVOS_MERMA)[number];
 
 export type MermaListada = {

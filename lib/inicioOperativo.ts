@@ -11,6 +11,7 @@ import { cobrosEsperando, NADIE_ESPERANDO } from "@/lib/cobrosEsperando";
 import { datosFraccionar, fraccionadosEnCurso } from "@/lib/fraccionado";
 import { PASO_PARA_ETIQUETAR, conLoYaFraccionado, loQueFalta, paraEtiquetar, paraFraccionar } from "@/lib/fraccionarSugerido";
 import { comentariosPendientes } from "@/lib/opinionesProducto";
+import { muestrasRecientes } from "@/lib/ofertasMuestras";
 
 // El Inicio del operativo en la tablet del local (pedido de Gonzalo,
 // 2026-10-22): arriba un botón grande con lo que toca hacer AHORA, y abajo
@@ -199,6 +200,14 @@ export async function armarInicioOperativo(
       const hora = fechaHoraArgentina(entradaHoy.fecha_hora).hora;
       estado.push({ texto: `✓ Fichaste ${hora}${horario?.nombre ? ` · ${horario.nombre}${horaSalida ? ` hasta ${horaSalida}` : ""}` : ""}`, tono: "ok" });
     } else estado.push({ texto: "Todavía no fichaste", tono: "ojo" });
+  }
+  // Muestras que mandó una marca (19/12): abrirlas para que la gente pruebe. Ya salieron del stock.
+  try {
+    for (const m of await muestrasRecientes(supabase, 24)) {
+      estado.push({ texto: `🎁 Muestra de ${m.marca}: abrí ${m.texto} (${m.para.toLowerCase()})`, tono: "ojo" });
+    }
+  } catch {
+    // Sin muestras no se muestra nada.
   }
   if (puede("turnos")) estado.push(cajaAbierta ? { texto: cajaMia ? "💵 Tu caja abierta" : `💵 Caja abierta por ${caja!.usuario_apertura ?? "otra persona"}`, tono: "ok" } : { texto: "💵 Caja cerrada", tono: "ojo" });
 

@@ -1122,6 +1122,21 @@ export const GUIAS: Guia[] = [
 
   // ===================== MARCAS (PORTAL) =====================
   {
+    id: "ofertas-muestras-marca",
+    audiencias: [...M],
+    tema: "Ventas",
+    titulo: "Poner en oferta o dar muestras de tus productos",
+    donde: "Tu tablero → Ofertas y muestras",
+    rutas: ["=/portal"],
+    nueva: "2026-12-19",
+    puntos: [
+      "<b>Por vencer en el local:</b> ves lo tuyo que vence en los próximos 3 meses. Lo vencido lo apartamos para que lo retires.",
+      "<b>Poner en oferta:</b> elegís 10, 15, 20 o 30 % y si dura 1 o 2 semanas. WiiGo la revisa y entra cuando el local cambia los carteles.",
+      "<b>Dar de muestra para que conozcan tu producto:</b> elegís cuántas unidades y para qué (degustación o regalo con la compra). Se descuentan de tu stock y no se cobran. Hasta 3 por producto por mes.",
+      "<b>Historia para Instagram:</b> cada oferta vigente tiene el botón «📸 Historia para Instagram» con la imagen lista para subir. Etiquetá a @wiigo.arg.",
+    ],
+  },
+  {
     id: "prog-prof-marca",
     audiencias: [...M],
     tema: "Profesionales",
