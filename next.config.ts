@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  // Las letras y fondos de la historia de ofertas (lib/historiaOfertaRecursos.ts) se leen
+  // del disco: sin esto Vercel no los sube junto con la función.
+  outputFileTracingIncludes: {
+    "/api/historia-oferta/[id]": ["./assets/historias/**"],
+  },
   // Las Server Actions rechazan de entrada cualquier request de más de 1MB
   // (default de Next) — una foto de producto sacada con el celular pesa
   // varios MB, así que subirFotoProducto ni llegaba a ejecutarse.

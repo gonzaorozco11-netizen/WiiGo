@@ -1,0 +1,385 @@
+// Los 10 diseños de la historia de Instagram de una oferta (Gonzalo, 19/12; maqueta
+// «Historias de ofertas»). Con el estilo de las historias de WiiGo: fondos con textura
+// (salvia, carbón, cemento), carteles redondeados, sticker con el logo de la marca, la
+// «w» siempre presente y los precios grandes en Barlow Condensed. Van rotando para que
+// el feed no se vea siempre igual.
+//
+// Se dibuja en el servidor con next/og (app/api/historia-oferta/[id]/route.tsx). Reglas
+// de next/og: todo en flex, sin ::after, las imágenes con ancho y alto. Este archivo no
+// importa nada del proyecto, así se puede probar suelto.
+import type { CSSProperties, ReactNode } from "react";
+
+export const CANTIDAD_DISENOS = 10;
+
+export type Imagen = { src: string; w: number; h: number };
+export type DatosHistoriaOferta = {
+  nombre: string;
+  marca: string;
+  lista: number;
+  oferta: number;
+  porcentaje: number;
+  foto: Imagen | null;
+  logo: Imagen | null;
+};
+export type Recursos = {
+  fondo: { salvia: string; carbon: string; cemento: string };
+  w: { claro: string; oscuro: string; salvia: string };
+  logoNegro: Imagen;
+};
+
+const CARBON = "#2b2b29";
+const SALVIA = "#b9bea6";
+const CREMA = "#f3f1e7";
+const GRIS = "#55554f";
+const C = "Barlow Condensed";
+const SERIF = "Instrument Serif";
+
+const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
+
+/** «CHIA PUDDINGS OMEGA3 x280GR - GRANGER» → «Chia puddings omega3 x280gr», cortado para que entre en 2 líneas. */
+export function nombreCorto(nombre: string, max = 44) {
+  const base = nombre.split(" - ")[0].trim();
+  const may = (base.match(/[A-ZÁÉÍÓÚÑ]/g) ?? []).length;
+  const letras = (base.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g) ?? []).length;
+  let t = may > letras * 0.7 ? base.toLowerCase() : base;
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  if (t.length > max) t = t.slice(0, max).replace(/\s+\S*$/, "");
+  return t;
+}
+
+const fila = (s: CSSProperties = {}): CSSProperties => ({ display: "flex", alignItems: "center", ...s });
+const col = (s: CSSProperties = {}): CSSProperties => ({ display: "flex", flexDirection: "column", alignItems: "center", ...s });
+
+function Pill({ children, s }: { children: ReactNode; s?: CSSProperties }) {
+  return <div style={fila({ justifyContent: "center", borderRadius: 999, lineHeight: 1, whiteSpace: "nowrap", ...s })}>{children}</div>;
+}
+
+/** Precio tachado con la raya inclinada (como en las historias de la marca). */
+function Tach({ texto, grosor = 7 }: { texto: string; grosor?: number }) {
+  return (
+    <div style={{ display: "flex", position: "relative" }}>
+      {texto}
+      <div style={{ position: "absolute", left: "-4%", width: "108%", top: "50%", height: grosor, background: "currentColor", borderRadius: 4, transform: "rotate(-6deg)" }} />
+    </div>
+  );
+}
+
+/** La foto metida en una caja (ancho × alto), sin deformar. */
+function Foto({ f, w, h }: { f: Imagen | null; w: number; h: number }) {
+  if (!f) return null;
+  const k = Math.min(w / f.w, h / f.h);
+  // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+  return <img src={f.src} width={Math.round(f.w * k)} height={Math.round(f.h * k)} />;
+}
+
+function Off({ pct, fondo, tinta, s, borde }: { pct: number; fondo: string; tinta: string; s?: CSSProperties; borde?: boolean }) {
+  return (
+    <div
+      style={col({
+        position: "absolute",
+        justifyContent: "center",
+        width: 290,
+        height: 290,
+        borderRadius: 999,
+        background: fondo,
+        color: tinta,
+        transform: "rotate(-8deg)",
+        boxShadow: "6px 14px 24px rgba(0,0,0,0.28)",
+        // next/og no acepta valores undefined en el estilo.
+        ...(borde ? { border: `12px solid ${CREMA}` } : {}),
+        ...s,
+      })}
+    >
+      <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 140, lineHeight: 0.85 }}>{`${pct}%`}</div>
+      <div style={{ display: "flex", fontFamily: C, fontWeight: 700, fontSize: 54, letterSpacing: 5 }}>OFF</div>
+    </div>
+  );
+}
+
+function Sticker({ logo, tam = 210, s }: { logo: Imagen | null; tam?: number; s?: CSSProperties }) {
+  if (!logo) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+    <img
+      src={logo.src}
+      width={tam}
+      height={tam}
+      style={{ position: "absolute", borderRadius: 30, border: `12px solid ${CREMA}`, boxShadow: "8px 16px 26px rgba(0,0,0,0.35)", objectFit: "cover", ...s }}
+    />
+  );
+}
+
+function W({ src, alto = 78, s }: { src: string; alto?: number; s?: CSSProperties }) {
+  // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+  return <img src={src} height={alto} width={Math.round(alto * (288 / 220))} style={s} />;
+}
+
+/** Precio viejo y nuevo encimados: el nuevo apoyado sobre el borde del viejo, sin taparle los números. */
+function Encimados({ antes, ahora, fondoAntes, tintaAntes, fondoAhora, tintaAhora }: { antes: number; ahora: number; fondoAntes: string; tintaAntes: string; fondoAhora: string; tintaAhora: string }) {
+  return (
+    <div style={col()}>
+      <Pill s={{ background: fondoAntes, color: tintaAntes, fontFamily: C, fontWeight: 700, fontSize: 84, padding: "18px 50px 52px", transform: "translateX(-60px) rotate(-2deg)" }}>
+        <Tach texto={pesos(antes)} />
+      </Pill>
+      <Pill
+        s={{
+          background: fondoAhora,
+          color: tintaAhora,
+          fontFamily: C,
+          fontWeight: 800,
+          fontSize: 150,
+          padding: "22px 70px 28px",
+          marginTop: -38,
+          transform: "translateX(40px) rotate(-3deg)",
+          boxShadow: "6px 14px 24px rgba(0,0,0,0.25)",
+        }}
+      >
+        {pesos(ahora)}
+      </Pill>
+    </div>
+  );
+}
+
+function AlLado({ antes, ahora, tinta, fondoAhora, tintaAhora, nuevoPrimero }: { antes: number; ahora: number; tinta: string; fondoAhora: string; tintaAhora: string; nuevoPrimero?: boolean }) {
+  const viejo = (
+    <div style={{ display: "flex", fontFamily: C, fontWeight: 700, fontSize: 80, color: tinta, opacity: 0.7 }}>
+      <Tach texto={pesos(antes)} grosor={6} />
+    </div>
+  );
+  const nuevo = <Pill s={{ background: fondoAhora, color: tintaAhora, fontFamily: C, fontWeight: 800, fontSize: 150, padding: "22px 70px 28px", boxShadow: "6px 14px 24px rgba(0,0,0,0.25)" }}>{pesos(ahora)}</Pill>;
+  return nuevoPrimero ? (
+    <div style={fila({ gap: 30 })}>
+      {nuevo}
+      {viejo}
+    </div>
+  ) : (
+    <div style={fila({ gap: 30 })}>
+      {viejo}
+      {nuevo}
+    </div>
+  );
+}
+
+const Nom = ({ t, s }: { t: string; s?: CSSProperties }) => (
+  <div style={{ display: "flex", justifyContent: "center", textAlign: "center", fontFamily: C, fontWeight: 700, fontSize: 72, lineHeight: 1.02, textTransform: "uppercase", maxWidth: 900, ...s }}>{t}</div>
+);
+const Sub = ({ t, s }: { t: string; s?: CSSProperties }) => (
+  <div style={{ display: "flex", fontFamily: C, fontWeight: 600, fontSize: 44, letterSpacing: 6, textTransform: "uppercase", textAlign: "center", ...s }}>{t}</div>
+);
+const Ret = ({ children, s }: { children: ReactNode; s?: CSSProperties }) => (
+  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", textAlign: "center", fontFamily: C, fontWeight: 600, fontSize: 46, lineHeight: 1.2, ...s }}>{children}</div>
+);
+const Cab = ({ t, s }: { t: string; s?: CSSProperties }) => <Pill s={{ fontFamily: SERIF, fontStyle: "italic", fontSize: 96, padding: "26px 70px 30px", ...s }}>{t}</Pill>;
+
+function Lienzo({ fondo, tinta, children, s }: { fondo: string; tinta: string; children: ReactNode; s?: CSSProperties }) {
+  return (
+    <div
+      style={col({
+        width: 1080,
+        height: 1920,
+        backgroundImage: `url(${fondo})`,
+        backgroundSize: "1080px 1920px",
+        color: tinta,
+        padding: "190px 80px 90px",
+        gap: 34,
+        ...s,
+      })}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** La escena del producto: ocupa lo que sobra; adentro, la foto centrada y lo que va encima. */
+function Escena({ children, s }: { children: ReactNode; s?: CSSProperties }) {
+  return <div style={fila({ position: "relative", flexGrow: 1, width: "100%", justifyContent: "center", ...s })}>{children}</div>;
+}
+
+const RETIRO = "Arístides Villanueva 256";
+const STOCK = "Hasta acabar stock";
+
+/** Arma el diseño `n` (0 a 9). */
+export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recursos) {
+  const nom = nombreCorto(d.nombre);
+  const p = d.porcentaje;
+  switch (((n % CANTIDAD_DISENOS) + CANTIDAD_DISENOS) % CANTIDAD_DISENOS) {
+    case 0: // Salvia, precios encimados
+      return (
+        <Lienzo fondo={r.fondo.salvia} tinta={CARBON}>
+          <Cab t="Oferta de la Estación" s={{ border: `5px solid ${CARBON}` }} />
+          <Escena>
+            <Foto f={d.foto} w={700} h={480} />
+            <Off pct={p} fondo={CARBON} tinta={CREMA} s={{ top: 0, right: 10 }} />
+          </Escena>
+          <Nom t={nom} />
+          <Sub t={`${d.marca} · ${STOCK}`} />
+          <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
+          <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 46, padding: "24px 54px 28px" }}>{`Retiralo en ${RETIRO} · WiiGo`}</Pill>
+          <W src={r.w.oscuro} />
+        </Lienzo>
+      );
+    case 1: // Carbón, precios al lado
+      return (
+        <Lienzo fondo={r.fondo.carbon} tinta={CREMA}>
+          <Cab t="Oferta de la Estación" s={{ border: `5px solid ${CREMA}` }} />
+          <Escena>
+            <Foto f={d.foto} w={640} h={560} />
+            <Sticker logo={d.logo} s={{ top: 0, left: 40, transform: "rotate(-6deg)" }} />
+            <Off pct={p} fondo={SALVIA} tinta={CARBON} s={{ top: 0, right: 10 }} />
+          </Escena>
+          <Nom t={nom} />
+          <AlLado antes={d.lista} ahora={d.oferta} tinta={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
+          <div style={col({ fontFamily: C, fontWeight: 600, fontSize: 46, lineHeight: 1.2, color: "#d8d7cd" })}>
+            <div style={{ display: "flex" }}>{STOCK}</div>
+            <div style={{ display: "flex" }}>{`Retiralo en ${RETIRO}, en WiiGo`}</div>
+          </div>
+          <W src={r.w.salvia} />
+        </Lienzo>
+      );
+    case 2: // Cemento, nombre arriba
+      return (
+        <Lienzo fondo={r.fondo.cemento} tinta={CREMA}>
+          <Pill s={{ background: CARBON, fontFamily: C, fontWeight: 700, fontSize: 76, padding: "30px 60px 34px", maxWidth: 920 }}>{nombreCorto(d.nombre, 26)}</Pill>
+          <Escena>
+            <Foto f={d.foto} w={700} h={640} />
+            <Off pct={p} fondo={SALVIA} tinta={CARBON} borde s={{ top: 0, right: 10, transform: "rotate(10deg)" }} />
+            <Sticker logo={d.logo} tam={200} s={{ bottom: 10, left: 30, transform: "rotate(-7deg)" }} />
+          </Escena>
+          <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
+          <Sub t={STOCK} />
+          <Ret>{`Retiralo en ${RETIRO}, en WiiGo`}</Ret>
+          <W src={r.w.claro} />
+        </Lienzo>
+      );
+    case 3: // El % manda (como la de Crislo)
+      return (
+        <Lienzo fondo={r.fondo.salvia} tinta={CARBON} s={{ gap: 40 }}>
+          <Cab t="Tenemos una sorpresa" s={{ border: `5px solid ${CARBON}` }} />
+          <div style={fila({ alignItems: "flex-start", gap: 16, background: CARBON, color: CREMA, borderRadius: 46, padding: "40px 70px 30px", transform: "rotate(-3deg)", boxShadow: "8px 18px 28px rgba(0,0,0,0.3)" })}>
+            <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 300, lineHeight: 0.8 }}>{String(p)}</div>
+            <div style={col({ fontFamily: C, fontWeight: 800, fontSize: 130, lineHeight: 0.85 })}>
+              <div style={{ display: "flex" }}>%</div>
+              <div style={{ display: "flex", fontSize: 90, fontWeight: 700 }}>off</div>
+            </div>
+          </div>
+          <Escena>
+            <Foto f={d.foto} w={560} h={420} />
+            <Sticker logo={d.logo} s={{ top: 20, left: 40, transform: "rotate(-6deg)" }} />
+          </Escena>
+          <Nom t={nom} s={{ fontSize: 64 }} />
+          <AlLado antes={d.lista} ahora={d.oferta} tinta={CARBON} fondoAhora={CARBON} tintaAhora={CREMA} />
+          <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 42, padding: "24px 54px 28px" }}>{`${STOCK} · ${RETIRO}`}</Pill>
+          <W src={r.w.oscuro} />
+        </Lienzo>
+      );
+    case 4: // Marcas de la Estación
+      return (
+        <Lienzo fondo={r.fondo.carbon} tinta={CREMA}>
+          <Cab t="Marcas de la Estación" s={{ border: `5px solid ${CREMA}` }} />
+          {d.logo ? (
+            // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+            <img src={d.logo.src} width={280} height={280} style={{ borderRadius: 30, border: `12px solid ${CREMA}`, objectFit: "cover", transform: "rotate(-4deg)", boxShadow: "8px 16px 26px rgba(0,0,0,0.35)" }} />
+          ) : (
+            <Sub t={d.marca} s={{ fontSize: 60 }} />
+          )}
+          <Escena>
+            <Foto f={d.foto} w={660} h={380} />
+            <Off pct={p} fondo={SALVIA} tinta={CARBON} s={{ bottom: 0, right: 10 }} />
+          </Escena>
+          <Nom t={nom} s={{ fontSize: 66 }} />
+          <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={GRIS} tintaAntes={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
+          <Ret s={{ fontWeight: 500 }}>{`${STOCK} · Retiralo en ${RETIRO}`}</Ret>
+          <W src={r.w.salvia} />
+        </Lienzo>
+      );
+    case 5: // Número gigante
+      return (
+        <Lienzo fondo={r.fondo.cemento} tinta={CREMA} s={{ alignItems: "stretch" }}>
+          <div style={fila({ justifyContent: "space-between" })}>
+            <W src={r.w.claro} alto={80} />
+            <Sub t={STOCK} s={{ fontSize: 42 }} />
+          </div>
+          <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 420, lineHeight: 0.8, letterSpacing: -6 }}>{`−${p}%`}</div>
+          <Escena>
+            <Foto f={d.foto} w={680} h={520} />
+            <Sticker logo={d.logo} s={{ left: -10, top: 10, transform: "rotate(-6deg)" }} />
+          </Escena>
+          <Nom t={nom} s={{ justifyContent: "flex-start", textAlign: "left" }} />
+          <div style={fila()}>
+            <AlLado antes={d.lista} ahora={d.oferta} tinta={CREMA} fondoAhora={CARBON} tintaAhora={CREMA} nuevoPrimero />
+          </div>
+          <Ret s={{ justifyContent: "flex-start", textAlign: "left" }}>{`Retiralo en ${RETIRO}, en WiiGo`}</Ret>
+        </Lienzo>
+      );
+    case 6: // La previa (con frase)
+      return (
+        <Lienzo fondo={r.fondo.carbon} tinta={CREMA} s={{ gap: 26 }}>
+          <Cab t="Ya se siente el finde" s={{ background: SALVIA, color: CARBON, fontSize: 100 }} />
+          <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 130, lineHeight: 0.95, textTransform: "uppercase" }}>Y en la Estación</div>
+          <Cab t="tu antojo está en oferta" s={{ border: `5px solid ${CREMA}`, fontSize: 80, padding: "24px 56px 28px" }} />
+          <Escena>
+            <Foto f={d.foto} w={640} h={460} />
+            <Off pct={p} fondo={SALVIA} tinta={CARBON} s={{ top: 0, left: 20 }} />
+          </Escena>
+          <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={GRIS} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
+          <Ret s={{ fontWeight: 500 }}>{`${nombreCorto(d.nombre, 30)} · ${STOCK}`}</Ret>
+          <W src={r.w.salvia} />
+        </Lienzo>
+      );
+    case 7: // Antes y ahora
+      return (
+        <Lienzo fondo={r.fondo.salvia} tinta={CARBON}>
+          {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+          <img src={r.logoNegro.src} height={90} width={Math.round((90 * r.logoNegro.w) / r.logoNegro.h)} />
+          <Escena>
+            <Foto f={d.foto} w={680} h={620} />
+            <Sticker logo={d.logo} s={{ left: 30, bottom: 30, transform: "rotate(-6deg)" }} />
+          </Escena>
+          <Nom t={nom} />
+          <div style={fila({ gap: 26 })}>
+            <div style={col({ background: CREMA, borderRadius: 40, padding: "26px 50px", gap: 6 })}>
+              <Sub t="Antes" s={{ fontSize: 40, fontWeight: 700, letterSpacing: 5 }} />
+              <div style={{ display: "flex", fontFamily: C, fontWeight: 700, fontSize: 96 }}>
+                <Tach texto={pesos(d.lista)} grosor={6} />
+              </div>
+            </div>
+            <div style={col({ background: CARBON, color: CREMA, borderRadius: 40, padding: "26px 50px", gap: 6, transform: "rotate(-3deg)" })}>
+              <Sub t={`Ahora −${p}%`} s={{ fontSize: 40, fontWeight: 700, letterSpacing: 5, color: SALVIA }} />
+              <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 120 }}>{pesos(d.oferta)}</div>
+            </div>
+          </div>
+          <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 46, padding: "24px 54px 28px" }}>{`${STOCK} · ${RETIRO}`}</Pill>
+        </Lienzo>
+      );
+    case 8: // Se van rápido
+      return (
+        <Lienzo fondo={r.fondo.cemento} tinta={CREMA}>
+          <Cab t="Se van rápido" s={{ background: CARBON }} />
+          <Escena>
+            <Foto f={d.foto} w={660} h={600} />
+            <Sticker logo={d.logo} s={{ top: 10, left: 30, transform: "rotate(-8deg)" }} />
+            <Off pct={p} fondo={SALVIA} tinta={CARBON} borde s={{ top: 0, right: 10, transform: "rotate(8deg)" }} />
+          </Escena>
+          <Nom t={nom} />
+          <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
+          <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 46, padding: "24px 54px 28px" }}>{`${STOCK} · ${RETIRO}`}</Pill>
+          <W src={r.w.claro} />
+        </Lienzo>
+      );
+    default: // Tarjeta clara
+      return (
+        <Lienzo fondo={r.fondo.salvia} tinta={CARBON} s={{ gap: 30 }}>
+          <Cab t="Oferta de la Estación" s={{ border: `5px solid ${CARBON}` }} />
+          <Escena s={{ background: CREMA, borderRadius: 60, boxShadow: "8px 18px 30px rgba(0,0,0,0.18)" }}>
+            <Foto f={d.foto} w={720} h={720} />
+            <Sticker logo={d.logo} s={{ top: -40, left: -20, transform: "rotate(-6deg)" }} />
+            <Off pct={p} fondo={CARBON} tinta={CREMA} s={{ top: -40, right: -20 }} />
+          </Escena>
+          <Nom t={nom} />
+          <AlLado antes={d.lista} ahora={d.oferta} tinta={CARBON} fondoAhora={CARBON} tintaAhora={CREMA} />
+          <Sub t={`${STOCK} · ${RETIRO}`} s={{ fontSize: 38, letterSpacing: 3 }} />
+          <W src={r.w.oscuro} />
+        </Lienzo>
+      );
+  }
+}
