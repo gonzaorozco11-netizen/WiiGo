@@ -7,8 +7,7 @@
 // así no se suben dos iguales seguidas. Abre «Compartir» del celular (o la descarga en la compu).
 // La usan el portal de marcas y la pantalla Historias.
 import { useState } from "react";
-import type { OfertaVigente } from "@/lib/ofertasMuestras";
-import { CANTIDAD_DISENOS } from "@/lib/historiaOfertaDiseno";
+import { CANTIDAD_DISENOS, type TipoHistoria } from "@/lib/historiaOfertaDiseno";
 
 const CLAVE = "wiigo.historia-oferta.diseno";
 
@@ -34,7 +33,8 @@ const nombreArchivo = (nombre: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 40);
 
-export default function HistoriaOferta({ oferta, className }: { oferta: OfertaVigente; className?: string }) {
+/** tipo: oferta (con el %), nuevo (entró al local) o volvio (volvió a la góndola). */
+export default function HistoriaOferta({ oferta, tipo = "oferta", className }: { oferta: { idProducto: string; nombre: string }; tipo?: TipoHistoria; className?: string }) {
   const [estado, setEstado] = useState<"" | "armando" | "listo" | "error">("");
 
   async function compartir() {
@@ -42,13 +42,13 @@ export default function HistoriaOferta({ oferta, className }: { oferta: OfertaVi
     const n = siguienteDiseno();
     let blob: Blob | null = null;
     try {
-      const r = await fetch(`/api/historia-oferta/${oferta.idProducto}?d=${n}`);
+      const r = await fetch(`/api/historia-oferta/${oferta.idProducto}?d=${n}&tipo=${tipo}`);
       if (r.ok) blob = await r.blob();
     } catch {
       blob = null;
     }
     if (!blob) return setEstado("error");
-    const archivo = new File([blob], `wiigo-oferta-${nombreArchivo(oferta.nombre)}-${n + 1}.png`, { type: "image/png" });
+    const archivo = new File([blob], `wiigo-${tipo}-${nombreArchivo(oferta.nombre)}-${n + 1}.png`, { type: "image/png" });
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     let compartida = false;
     if (nav.share && nav.canShare?.({ files: [archivo] })) {

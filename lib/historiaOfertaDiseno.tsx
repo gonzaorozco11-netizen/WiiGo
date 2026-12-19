@@ -12,7 +12,10 @@ import type { CSSProperties, ReactNode } from "react";
 export const CANTIDAD_DISENOS = 10;
 
 export type Imagen = { src: string; w: number; h: number };
+/** oferta: con el % (19/12). nuevo / volvio: producto que entró o que volvió a la góndola (19/12). */
+export type TipoHistoria = "oferta" | "nuevo" | "volvio";
 export type DatosHistoriaOferta = {
+  tipo?: TipoHistoria;
   nombre: string;
   marca: string;
   lista: number;
@@ -72,7 +75,27 @@ function Foto({ f, w, h }: { f: Imagen | null; w: number; h: number }) {
   return <img src={f.src} width={Math.round(f.w * k)} height={Math.round(f.h * k)} />;
 }
 
-function Off({ pct, fondo, tinta, s, borde }: { pct: number; fondo: string; tinta: string; s?: CSSProperties; borde?: boolean }) {
+function Off({ pct, palabra, fondo, tinta, s, borde }: { pct: number; palabra?: string | null; fondo: string; tinta: string; s?: CSSProperties; borde?: boolean }) {
+  if (palabra)
+    return (
+      <div
+        style={col({
+          position: "absolute",
+          justifyContent: "center",
+          width: 290,
+          height: 290,
+          borderRadius: 999,
+          background: fondo,
+          color: tinta,
+          transform: "rotate(-8deg)",
+          boxShadow: "6px 14px 24px rgba(0,0,0,0.28)",
+          ...(borde ? { border: `12px solid ${CREMA}` } : {}),
+          ...s,
+        })}
+      >
+        <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: palabra.length > 5 ? 74 : 86, letterSpacing: 2 }}>{palabra}</div>
+      </div>
+    );
   return (
     <div
       style={col({
@@ -115,7 +138,17 @@ function W({ src, alto = 78, s }: { src: string; alto?: number; s?: CSSPropertie
 }
 
 /** Precio viejo y nuevo encimados: el nuevo apoyado sobre el borde del viejo, sin taparle los números. */
+/** Sin descuento (producto nuevo o que volvió): un solo precio, grande. */
+function PrecioSolo({ precio, fondo, tinta }: { precio: number; fondo: string; tinta: string }) {
+  return (
+    <Pill s={{ background: fondo, color: tinta, fontFamily: C, fontWeight: 800, fontSize: 150, padding: "22px 70px 28px", transform: "rotate(-3deg)", boxShadow: "6px 14px 24px rgba(0,0,0,0.25)" }}>
+      {pesos(precio)}
+    </Pill>
+  );
+}
+
 function Encimados({ antes, ahora, fondoAntes, tintaAntes, fondoAhora, tintaAhora }: { antes: number; ahora: number; fondoAntes: string; tintaAntes: string; fondoAhora: string; tintaAhora: string }) {
+  if (antes <= ahora) return <PrecioSolo precio={ahora} fondo={fondoAhora} tinta={tintaAhora} />;
   return (
     <div style={col()}>
       <Pill s={{ background: fondoAntes, color: tintaAntes, fontFamily: C, fontWeight: 700, fontSize: 84, padding: "18px 50px 52px", transform: "translateX(-60px) rotate(-2deg)" }}>
@@ -141,6 +174,7 @@ function Encimados({ antes, ahora, fondoAntes, tintaAntes, fondoAhora, tintaAhor
 }
 
 function AlLado({ antes, ahora, tinta, fondoAhora, tintaAhora, nuevoPrimero }: { antes: number; ahora: number; tinta: string; fondoAhora: string; tintaAhora: string; nuevoPrimero?: boolean }) {
+  if (antes <= ahora) return <PrecioSolo precio={ahora} fondo={fondoAhora} tinta={tintaAhora} />;
   const viejo = (
     <div style={{ display: "flex", fontFamily: C, fontWeight: 700, fontSize: 80, color: tinta, opacity: 0.7 }}>
       <Tach texto={pesos(antes)} grosor={6} />
@@ -196,20 +230,26 @@ function Escena({ children, s }: { children: ReactNode; s?: CSSProperties }) {
 }
 
 const RETIRO = "Arístides Villanueva 256";
-const STOCK = "Hasta acabar stock";
+const STOCK_OFERTA = "Hasta acabar stock";
 
 /** Arma el diseño `n` (0 a 9). */
 export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recursos) {
   const nom = nombreCorto(d.nombre);
   const p = d.porcentaje;
+  const tipo = d.tipo ?? "oferta";
+  // Lo que cambia entre una oferta y un producto nuevo / que volvió.
+  const sello = tipo === "nuevo" ? "NUEVO" : tipo === "volvio" ? "VOLVIÓ" : null;
+  const titulo = tipo === "nuevo" ? "Nuevo en la Estación" : tipo === "volvio" ? "Volvió a la Estación" : "Oferta de la Estación";
+  const STOCK = tipo === "nuevo" ? "Ya está en el local" : tipo === "volvio" ? "De vuelta en la góndola" : STOCK_OFERTA;
+  const frase = tipo === "nuevo" ? "llegó algo nuevo" : tipo === "volvio" ? "volvió lo que buscabas" : "tu antojo está en oferta";
   switch (((n % CANTIDAD_DISENOS) + CANTIDAD_DISENOS) % CANTIDAD_DISENOS) {
     case 0: // Salvia, precios encimados
       return (
         <Lienzo fondo={r.fondo.salvia} tinta={CARBON}>
-          <Cab t="Oferta de la Estación" s={{ border: `5px solid ${CARBON}` }} />
+          <Cab t={titulo} s={{ border: `5px solid ${CARBON}` }} />
           <Escena>
             <Foto f={d.foto} w={700} h={480} />
-            <Off pct={p} fondo={CARBON} tinta={CREMA} s={{ top: 0, right: 10 }} />
+            <Off pct={p} palabra={sello} fondo={CARBON} tinta={CREMA} s={{ top: 0, right: 10 }} />
           </Escena>
           <Nom t={nom} />
           <Sub t={`${d.marca} · ${STOCK}`} />
@@ -221,11 +261,11 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
     case 1: // Carbón, precios al lado
       return (
         <Lienzo fondo={r.fondo.carbon} tinta={CREMA}>
-          <Cab t="Oferta de la Estación" s={{ border: `5px solid ${CREMA}` }} />
+          <Cab t={titulo} s={{ border: `5px solid ${CREMA}` }} />
           <Escena>
             <Foto f={d.foto} w={640} h={560} />
             <Sticker logo={d.logo} s={{ top: 0, left: 40, transform: "rotate(-6deg)" }} />
-            <Off pct={p} fondo={SALVIA} tinta={CARBON} s={{ top: 0, right: 10 }} />
+            <Off pct={p} palabra={sello} fondo={SALVIA} tinta={CARBON} s={{ top: 0, right: 10 }} />
           </Escena>
           <Nom t={nom} />
           <AlLado antes={d.lista} ahora={d.oferta} tinta={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
@@ -242,7 +282,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           <Pill s={{ background: CARBON, fontFamily: C, fontWeight: 700, fontSize: 76, padding: "30px 60px 34px", maxWidth: 920 }}>{nombreCorto(d.nombre, 26)}</Pill>
           <Escena>
             <Foto f={d.foto} w={700} h={640} />
-            <Off pct={p} fondo={SALVIA} tinta={CARBON} borde s={{ top: 0, right: 10, transform: "rotate(10deg)" }} />
+            <Off pct={p} palabra={sello} fondo={SALVIA} tinta={CARBON} borde s={{ top: 0, right: 10, transform: "rotate(10deg)" }} />
             <Sticker logo={d.logo} tam={200} s={{ bottom: 10, left: 30, transform: "rotate(-7deg)" }} />
           </Escena>
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
@@ -255,13 +295,19 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
       return (
         <Lienzo fondo={r.fondo.salvia} tinta={CARBON} s={{ gap: 40 }}>
           <Cab t="Tenemos una sorpresa" s={{ border: `5px solid ${CARBON}` }} />
-          <div style={fila({ alignItems: "flex-start", gap: 16, background: CARBON, color: CREMA, borderRadius: 46, padding: "40px 70px 30px", transform: "rotate(-3deg)", boxShadow: "8px 18px 28px rgba(0,0,0,0.3)" })}>
-            <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 300, lineHeight: 0.8 }}>{String(p)}</div>
-            <div style={col({ fontFamily: C, fontWeight: 800, fontSize: 130, lineHeight: 0.85 })}>
-              <div style={{ display: "flex" }}>%</div>
-              <div style={{ display: "flex", fontSize: 90, fontWeight: 700 }}>off</div>
+          {sello ? (
+            <div style={fila({ background: CARBON, color: CREMA, borderRadius: 46, padding: "34px 70px 30px", transform: "rotate(-3deg)", boxShadow: "8px 18px 28px rgba(0,0,0,0.3)", fontFamily: C, fontWeight: 800, fontSize: 230, lineHeight: 0.85 })}>
+              {sello}
             </div>
-          </div>
+          ) : (
+            <div style={fila({ alignItems: "flex-start", gap: 16, background: CARBON, color: CREMA, borderRadius: 46, padding: "40px 70px 30px", transform: "rotate(-3deg)", boxShadow: "8px 18px 28px rgba(0,0,0,0.3)" })}>
+              <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 300, lineHeight: 0.8 }}>{String(p)}</div>
+              <div style={col({ fontFamily: C, fontWeight: 800, fontSize: 130, lineHeight: 0.85 })}>
+                <div style={{ display: "flex" }}>%</div>
+                <div style={{ display: "flex", fontSize: 90, fontWeight: 700 }}>off</div>
+              </div>
+            </div>
+          )}
           <Escena>
             <Foto f={d.foto} w={560} h={420} />
             <Sticker logo={d.logo} s={{ top: 20, left: 40, transform: "rotate(-6deg)" }} />
@@ -284,7 +330,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           )}
           <Escena>
             <Foto f={d.foto} w={660} h={380} />
-            <Off pct={p} fondo={SALVIA} tinta={CARBON} s={{ bottom: 0, right: 10 }} />
+            <Off pct={p} palabra={sello} fondo={SALVIA} tinta={CARBON} s={{ bottom: 0, right: 10 }} />
           </Escena>
           <Nom t={nom} s={{ fontSize: 66 }} />
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={GRIS} tintaAntes={CREMA} fondoAhora={SALVIA} tintaAhora={CARBON} />
@@ -299,7 +345,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
             <W src={r.w.claro} alto={80} />
             <Sub t={STOCK} s={{ fontSize: 42 }} />
           </div>
-          <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 420, lineHeight: 0.8, letterSpacing: -6 }}>{`−${p}%`}</div>
+          <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: sello ? 300 : 420, lineHeight: 0.8, letterSpacing: sello ? 0 : -6 }}>{sello ?? `−${p}%`}</div>
           <Escena>
             <Foto f={d.foto} w={680} h={520} />
             <Sticker logo={d.logo} s={{ left: -10, top: 10, transform: "rotate(-6deg)" }} />
@@ -314,12 +360,12 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
     case 6: // La previa (con frase)
       return (
         <Lienzo fondo={r.fondo.carbon} tinta={CREMA} s={{ gap: 26 }}>
-          <Cab t="Ya se siente el finde" s={{ background: SALVIA, color: CARBON, fontSize: 100 }} />
+          <Cab t={tipo === "nuevo" ? "Recién llegado" : tipo === "volvio" ? "Lo pidieron y volvió" : "Ya se siente el finde"} s={{ background: SALVIA, color: CARBON, fontSize: 100 }} />
           <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 130, lineHeight: 0.95, textTransform: "uppercase" }}>Y en la Estación</div>
-          <Cab t="tu antojo está en oferta" s={{ border: `5px solid ${CREMA}`, fontSize: 80, padding: "24px 56px 28px" }} />
+          <Cab t={frase} s={{ border: `5px solid ${CREMA}`, fontSize: 80, padding: "24px 56px 28px" }} />
           <Escena>
             <Foto f={d.foto} w={640} h={460} />
-            <Off pct={p} fondo={SALVIA} tinta={CARBON} s={{ top: 0, left: 20 }} />
+            <Off pct={p} palabra={sello} fondo={SALVIA} tinta={CARBON} s={{ top: 0, left: 20 }} />
           </Escena>
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={GRIS} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
           <Ret s={{ fontWeight: 500 }}>{`${nombreCorto(d.nombre, 30)} · ${STOCK}`}</Ret>
@@ -336,6 +382,12 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
             <Sticker logo={d.logo} s={{ left: 30, bottom: 30, transform: "rotate(-6deg)" }} />
           </Escena>
           <Nom t={nom} />
+          {sello ? (
+            <div style={col({ background: CARBON, color: CREMA, borderRadius: 40, padding: "26px 70px", gap: 6, transform: "rotate(-3deg)" })}>
+              <Sub t={tipo === "nuevo" ? "Nuevo en WiiGo" : "Volvió"} s={{ fontSize: 40, fontWeight: 700, letterSpacing: 5, color: SALVIA }} />
+              <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 130 }}>{pesos(d.oferta)}</div>
+            </div>
+          ) : (
           <div style={fila({ gap: 26 })}>
             <div style={col({ background: CREMA, borderRadius: 40, padding: "26px 50px", gap: 6 })}>
               <Sub t="Antes" s={{ fontSize: 40, fontWeight: 700, letterSpacing: 5 }} />
@@ -348,6 +400,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
               <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 120 }}>{pesos(d.oferta)}</div>
             </div>
           </div>
+          )}
           <Pill s={{ background: CARBON, color: CREMA, fontFamily: C, fontWeight: 600, fontSize: 46, padding: "24px 54px 28px" }}>{`${STOCK} · ${RETIRO}`}</Pill>
         </Lienzo>
       );
@@ -358,7 +411,7 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
           <Escena>
             <Foto f={d.foto} w={660} h={600} />
             <Sticker logo={d.logo} s={{ top: 10, left: 30, transform: "rotate(-8deg)" }} />
-            <Off pct={p} fondo={SALVIA} tinta={CARBON} borde s={{ top: 0, right: 10, transform: "rotate(8deg)" }} />
+            <Off pct={p} palabra={sello} fondo={SALVIA} tinta={CARBON} borde s={{ top: 0, right: 10, transform: "rotate(8deg)" }} />
           </Escena>
           <Nom t={nom} />
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={CARBON} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
@@ -369,11 +422,11 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
     default: // Tarjeta clara
       return (
         <Lienzo fondo={r.fondo.salvia} tinta={CARBON} s={{ gap: 30 }}>
-          <Cab t="Oferta de la Estación" s={{ border: `5px solid ${CARBON}` }} />
+          <Cab t={titulo} s={{ border: `5px solid ${CARBON}` }} />
           <Escena s={{ background: CREMA, borderRadius: 60, boxShadow: "8px 18px 30px rgba(0,0,0,0.18)" }}>
             <Foto f={d.foto} w={720} h={720} />
             <Sticker logo={d.logo} s={{ top: -40, left: -20, transform: "rotate(-6deg)" }} />
-            <Off pct={p} fondo={CARBON} tinta={CREMA} s={{ top: -40, right: -20 }} />
+            <Off pct={p} palabra={sello} fondo={CARBON} tinta={CREMA} s={{ top: -40, right: -20 }} />
           </Escena>
           <Nom t={nom} />
           <AlLado antes={d.lista} ahora={d.oferta} tinta={CARBON} fondoAhora={CARBON} tintaAhora={CREMA} />
