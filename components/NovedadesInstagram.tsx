@@ -66,8 +66,9 @@ export default function NovedadesInstagram({ items }: { items: Item[] }) {
         Lo nuevo (una semana) y lo que volvió a la góndola después de agotarse (3 días). Cada vez que tocás sale otro diseño. Cuando la subas, tocá «Ya la subí» y sale de la lista.
       </p>
       {faltan.map((p) => (
-        <div key={claveDe(p)} className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2">
-          <span className="min-w-0 flex-1">
+        // Arriba el nombre a todo el ancho y abajo los botones (en el celular se apretaba todo).
+        <div key={claveDe(p)} className="flex flex-col gap-2 border-t border-neutral-100 pt-3">
+          <span className="min-w-0">
             <b className="block">{p.nombre}</b>
             <span className="text-sm text-neutral-600">
               <span className={`mr-1 rounded-full px-2 py-0.5 text-xs font-bold ${p.tipo === "nuevo" ? "bg-[#2b2b29] text-white" : "bg-[#b9bea6] text-[#2b2b29]"}`}>
