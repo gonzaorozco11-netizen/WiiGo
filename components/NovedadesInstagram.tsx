@@ -3,7 +3,7 @@
 // «Nuevos y que volvieron, para subir a Instagram» en /historias (Gonzalo, 19/12).
 // «Ya la subí» lo saca de la lista en este aparato (se guarda en el navegador, sin base).
 // La clave lleva la fecha de entrada: si el producto se agota y vuelve otra vez, reaparece.
-import { useEffect, useState } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import HistoriaOferta from "@/components/HistoriaOferta";
 import type { ProductoNovedad } from "@/lib/novedadesInstagram";
 
@@ -17,25 +17,43 @@ const fecha = (iso: string) => {
 };
 const claveDe = (p: Item) => `${p.tipo}:${p.idProducto}:${p.cuando.slice(0, 10)}`;
 
-export default function NovedadesInstagram({ items }: { items: Item[] }) {
-  const [subidas, setSubidas] = useState<string[] | null>(null);
+const EVENTO = "wiigo-novedades-subidas";
+const suscribir = (cb: () => void) => {
+  window.addEventListener("storage", cb);
+  window.addEventListener(EVENTO, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(EVENTO, cb);
+  };
+};
+const leer = () => {
+  try {
+    return localStorage.getItem(CLAVE) ?? "[]";
+  } catch {
+    return "[]";
+  }
+};
 
-  useEffect(() => {
+export default function NovedadesInstagram({ items }: { items: Item[] }) {
+  // En el servidor no hay navegador: null hasta que el celular lea lo suyo.
+  const crudo = useSyncExternalStore(suscribir, leer, () => null);
+  const subidas = useMemo<string[] | null>(() => {
+    if (crudo === null) return null;
     try {
-      setSubidas(JSON.parse(localStorage.getItem(CLAVE) ?? "[]"));
+      return JSON.parse(crudo) as string[];
     } catch {
-      setSubidas([]);
+      return [];
     }
-  }, []);
+  }, [crudo]);
 
   const marcar = (p: Item) => {
     // Solo se guardan las de la lista actual, así no crece para siempre.
     const vigentes = new Set(items.map(claveDe));
     const nuevas = [...(subidas ?? []).filter((k) => vigentes.has(k)), claveDe(p)];
-    setSubidas(nuevas);
     try {
       localStorage.setItem(CLAVE, JSON.stringify(nuevas));
     } catch {}
+    window.dispatchEvent(new Event(EVENTO));
   };
 
   const faltan = items.filter((p) => !(subidas ?? []).includes(claveDe(p)));
