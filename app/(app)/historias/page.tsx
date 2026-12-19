@@ -6,6 +6,7 @@ import HistoriaOferta from "@/components/HistoriaOferta";
 import { compartidasRecientes, historiasRecientes } from "@/lib/historias";
 import { ofertasVigentes } from "@/lib/ofertasMuestras";
 import { novedadesParaInstagram } from "@/lib/novedadesInstagram";
+import NovedadesInstagram from "@/components/NovedadesInstagram";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +27,6 @@ export default async function HistoriasPage() {
     verOfertas ? ofertasVigentes(supabase, null).catch(() => []) : Promise.resolve([]),
     verOfertas ? novedadesParaInstagram(supabase).catch(() => ({ nuevos: [], volvieron: [] })) : Promise.resolve({ nuevos: [], volvieron: [] }),
   ]);
-  const fecha = (iso: string) => {
-    const [, m, d] = iso.slice(0, 10).split("-");
-    return `${Number(d)}/${Number(m)}`;
-  };
   const listaNovedades = [
     ...novedades.nuevos.map((p) => ({ ...p, tipo: "nuevo" as const })),
     ...novedades.volvieron.map((p) => ({ ...p, tipo: "volvio" as const })),
@@ -37,24 +34,7 @@ export default async function HistoriasPage() {
   return (
     <>
       {/* 19/12: lo que entró nuevo o volvió a la góndola, para que los clientes se enteren por Instagram. */}
-      {listaNovedades.length > 0 && (
-        <section className="mx-auto mb-6 flex max-w-3xl flex-col gap-2 rounded-2xl bg-white p-4">
-          <h2 className="text-lg font-bold">📸 Nuevos y que volvieron, para subir a Instagram</h2>
-          <p className="text-sm text-neutral-600">Lo que entró por primera vez (últimas 2 semanas) y lo que volvió a la góndola después de agotarse (última semana). Cada vez que tocás sale otro diseño.</p>
-          {listaNovedades.map((p) => (
-            <div key={`${p.tipo}-${p.idProducto}`} className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2">
-              <span className="min-w-0 flex-1">
-                <b className="block">{p.nombre}</b>
-                <span className="text-sm text-neutral-600">
-                  <span className={`mr-1 rounded-full px-2 py-0.5 text-xs font-bold ${p.tipo === "nuevo" ? "bg-[#2b2b29] text-white" : "bg-[#b9bea6] text-[#2b2b29]"}`}>{p.tipo === "nuevo" ? "NUEVO" : "VOLVIÓ"}</span>
-                  {p.marca} · {pesos(p.precio)} · {p.tipo === "nuevo" ? "alta" : "entró"} el {fecha(p.cuando)}
-                </span>
-              </span>
-              <HistoriaOferta oferta={p} tipo={p.tipo} />
-            </div>
-          ))}
-        </section>
-      )}
+      {listaNovedades.length > 0 && <NovedadesInstagram items={listaNovedades} />}
       {ofertas.length > 0 && (
         <section className="mx-auto mb-6 flex max-w-3xl flex-col gap-2 rounded-2xl bg-white p-4">
           <h2 className="text-lg font-bold">📸 Ofertas para subir a Instagram</h2>

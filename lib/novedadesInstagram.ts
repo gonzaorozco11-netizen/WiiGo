@@ -1,7 +1,7 @@
 // Productos para contar en Instagram (Gonzalo, 19/12: «cuando ingresan nuevos productos,
 // o cuando vuelven a reingresar… así los clientes se enteran por Instagram»).
-// - Nuevos: dados de alta en los últimos 14 días que ya están en la góndola.
-// - Volvieron: entraron en los últimos 7 días (recepción o compra) y antes de esa entrada
+// - Nuevos: dados de alta en los últimos 7 días que ya están en la góndola.
+// - Volvieron: entraron en los últimos 3 días (recepción o compra) y antes de esa entrada
 //   no había ninguno. Se calcula hacia atrás: stock de hoy menos lo que se movió desde la entrada.
 // La pantalla Historias los muestra con el botón de la historia (tipo nuevo / volvio).
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -9,8 +9,9 @@ import { fechaHoraArgentina } from "@/lib/horarios";
 
 export type ProductoNovedad = { idProducto: string; nombre: string; marca: string; precio: number; cuando: string };
 
-const DIAS_NUEVO = 14;
-const DIAS_VOLVIO = 7;
+// 19/12: una semana lo nuevo y 3 días lo que volvió (después ya no es noticia).
+const DIAS_NUEVO = 7;
+const DIAS_VOLVIO = 3;
 const ENTRADAS = ["RECEPCION", "COMPRA_PROVEEDOR"];
 
 function haceDias(n: number) {
