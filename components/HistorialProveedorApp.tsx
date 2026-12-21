@@ -149,6 +149,11 @@ export default function HistorialProveedorApp({ datos, vista, puedePagar }: { da
                               <Link href={p.estado === "RECIBIDO" ? "/compras/recepcion" : `/compras/pedir/${p.idOrden}`} className="font-semibold text-neutral-900 underline">
                                 {p.estado === "RECIBIDO" ? "Ver la recepción" : "Ver y cargar en la web"}
                               </Link>
+                              {p.estado === "RECIBIDO" && (
+                                <Link href={`/compras/pedir/historial/${p.idOrden}`} className="font-semibold text-accent underline">
+                                  Descargar PDF
+                                </Link>
+                              )}
                             </span>
                           </td>
                         </tr>
