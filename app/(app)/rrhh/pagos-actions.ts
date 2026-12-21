@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { mesAnterior } from "@/lib/mesVencido";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { friendlyDbError } from "@/lib/errors";
 import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos";
@@ -163,7 +164,9 @@ export async function armarPagosEquipo(periodoPedido?: string): Promise<PagosEqu
     ? await Promise.all([
         supabase.from("gastos_recurrentes").select("*").in("id_categoria", idsCats).eq("activo", true),
         supabase.from("gastos").select("*").in("id_categoria", idsCats).eq("anulado", false).gte("fecha", desdeMes).lte("fecha", hastaMes),
-        faltaSql ? Promise.resolve({ data: [] as Gasto[] }) : supabase.from("gastos").select("*").eq("periodo", periodo).eq("anulado", false),
+        // Mes vencido (Gonzalo, 21/12: «el contador y Martina siempre se pagan a mes
+        // vencido»): lo que se paga en diciembre es el trabajo de noviembre.
+        faltaSql ? Promise.resolve({ data: [] as Gasto[] }) : supabase.from("gastos").select("*").eq("periodo", mesAnterior(periodo)).eq("anulado", false),
       ])
     : [{ data: [] as Gasto[] }, { data: [] as Gasto[] }, { data: [] as Gasto[] }];
   const recurrentes = (recRes.data ?? []) as Gasto[];
@@ -308,7 +311,14 @@ export async function armarPagosEquipo(periodoPedido?: string): Promise<PagosEqu
       filas.push({ ...base, grupo: "SIN_CARGAR", detalle: [puesto, "todavía no cargaste cuánto le pagás"].filter(Boolean).join(" · "), monto: null, montoNota: null, estado: { texto: "Sin cargar", tono: "ojo" }, accion: "CARGAR", pagado: null });
       continue;
     }
-    const pago = gastosDelMes.find((g) => !gastosUsados.has(g.id_gasto as string) && (g.id_persona ? g.id_persona === idPersona : esDe(g.descripcion as string | null, p.nombre as string, p.apellido as string | null)));
+    // Sin persona: por el nombre o porque es el gasto fijo suyo («Community (Martina)», 21/12).
+    const pago = gastosDelMes.find(
+      (g) =>
+        !gastosUsados.has(g.id_gasto as string) &&
+        (g.id_persona
+          ? g.id_persona === idPersona
+          : esDe(g.descripcion as string | null, p.nombre as string, p.apellido as string | null) || Boolean(rec && g.descripcion && g.descripcion === rec.descripcion))
+    );
     if (pago) gastosUsados.add(pago.id_gasto as string);
     const montoPago = pago ? Number(pago.neto ?? pago.monto ?? 0) : null;
     let estado: FilaPago["estado"];
@@ -569,7 +579,9 @@ export async function pagarHonorario(idPersona: string, periodo: string, formDat
     const idRecurrente = (cfg?.id_recurrente as string | null) ?? null;
     const { data: rec } = idRecurrente ? await supabase.from("gastos_recurrentes").select("id_local, ultimo_mes_cargado").eq("id_recurrente", idRecurrente).maybeSingle() : { data: null };
 
-    const [a, m] = periodo.split("-").map(Number);
+    // Mes vencido: pagando en diciembre se paga noviembre.
+    const trabajo = mesAnterior(periodo);
+    const [a, m] = trabajo.split("-").map(Number);
     const fila = {
       id_local: (rec?.id_local as string | null) ?? null,
       id_categoria: cat.id_categoria,
@@ -583,7 +595,7 @@ export async function pagarHonorario(idPersona: string, periodo: string, formDat
       usuario: sesion?.nombre ?? null,
       fecha: `${fecha}T12:00:00-03:00`,
     };
-    let { data: gasto, error } = await supabase.from("gastos").insert({ ...fila, id_persona: idPersona, periodo }).select("id_gasto").single();
+    let { data: gasto, error } = await supabase.from("gastos").insert({ ...fila, id_persona: idPersona, periodo: trabajo }).select("id_gasto").single();
     if (error && /id_persona|periodo|column|schema cache/.test(error.message)) {
       // Sin sql/pagos-equipo.sql: se guarda igual, reconocible por el nombre.
       ({ data: gasto, error } = await supabase.from("gastos").insert(fila).select("id_gasto").single());

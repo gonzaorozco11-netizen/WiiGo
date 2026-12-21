@@ -10,6 +10,7 @@ import { devueltoParcialPorVenta, devueltoPorDetalle, netearRenglon } from "@/li
 import { armarTramos, horasDeTramos, quedoSinSalida, type MarcaDia } from "@/lib/tramos";
 import { equipoDeHoy, type EquipoHoy } from "@/lib/equipoHoy";
 import { presentismoDesde, rigePresentismo } from "@/lib/presentismoDesde";
+import { mesAnterior } from "@/lib/mesVencido";
 
 async function requireAcceso() {
   const sesion = await obtenerSesionConPermisos();
@@ -869,11 +870,12 @@ export async function armarDashboardRrhh(periodoPedido?: string): Promise<Dashbo
     ? await Promise.all([
         supabase.from("gastos").select("*").in("id_categoria", idsHonorarios).eq("anulado", false).gte("fecha", desdeMes).lte("fecha", hastaMes),
         supabase.from("gastos_recurrentes").select("*").in("id_categoria", idsHonorarios).eq("activo", true),
-        supabase.from("gastos").select("*").in("id_categoria", idsHonorarios).eq("anulado", false).eq("periodo", periodo),
+        // Mes vencido (21/12): en diciembre se paga el trabajo de noviembre.
+        supabase.from("gastos").select("*").in("id_categoria", idsHonorarios).eq("anulado", false).eq("periodo", mesAnterior(periodo)),
         supabase.from("pagos_equipo").select("id_persona, empezo, id_recurrente"),
       ])
     : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
-  const deOtroMes = (g: GastoHon) => Boolean(g.periodo) && g.periodo !== periodo;
+  const deOtroMes = (g: GastoHon) => Boolean(g.periodo) && g.periodo !== mesAnterior(periodo);
   const gastosLibres: GastoHon[] = [
     ...((gastosHon.data ?? []) as GastoHon[]).filter((g) => !deOtroMes(g)),
     // Pagado en otro mes, pero es de este (por ejemplo, octubre pagado el 2 de noviembre).
@@ -892,8 +894,9 @@ export async function armarDashboardRrhh(periodoPedido?: string): Promise<Dashbo
     const nombreCompleto = [p.nombre, p.apellido].filter(Boolean).join(" ");
     const claves = [quitarTildes(nombreCompleto), quitarTildes((p.apellido as string) ?? "")].filter((k) => k.length >= 3);
     const idRec = configPagoPor.get(p.id_persona as string)?.id_recurrente ?? null;
-    const gasto = tomar(gastosLibres, claves, (g) => g.id_persona === p.id_persona);
     const recurrente = tomar(recurrentesLibres, claves, idRec ? (r) => r.id_recurrente === idRec : undefined);
+    // También el pago que se llama igual que su gasto fijo («Community (Martina)», 21/12: salía dos veces).
+    const gasto = tomar(gastosLibres, claves, (g) => g.id_persona === p.id_persona || Boolean(!g.id_persona && recurrente?.descripcion && g.descripcion === recurrente.descripcion));
     if (gasto) {
       return { nombre: nombreCompleto, detalle: gasto.descripcion ?? "Honorarios", monto: Math.round(gasto.neto ?? gasto.monto), proyectado: false, hastaHoy: null, estado: { texto: "Pagado", tono: "bien" as const } };
     }
