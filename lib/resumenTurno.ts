@@ -213,6 +213,12 @@ export async function mandarResumenDeTurno(
     const masVendidos = [...productos.values()].sort((a, b) => b.unidades - a.unidades || b.monto - a.monto).slice(0, 5);
     const devoluciones = devolucionesRes.data ?? [];
     const devuelto = devoluciones.reduce((a, d) => a + Number(d.monto_devuelto ?? 0), 0);
+    // Local cerrado (Gonzalo, 21/12: «los domingos no me llegue un mail que no hubo
+    // facturación»): el automático no manda nada si en el turno no pasó nada. Si abrieron,
+    // el resumen sale igual al cerrar la caja.
+    if (opciones.respaldo && cantidad === 0 && devoluciones.length === 0) {
+      return { ok: true, motivo: "Sin ventas en el turno: no se manda (local cerrado)." };
+    }
     // Vuelto de su plata (4/12): aparte y sin trabar el mail si falta sql/vuelto-empleado.sql.
     const { data: deSuPlata } = await supabase
       .from("ventas")

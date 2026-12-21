@@ -40,6 +40,8 @@ export type CeldaAsistencia = {
   salida: string | null;
   /** Si fichó más de un turno ese día: "9:00 a 13:00", "17:00 a 21:00". */
   tramos?: string[];
+  /** Licencia de ese día: el motivo y, si es de un solo día, el id para deshacerla. */
+  licencia?: { texto: string; idUnDia: string | null };
 };
 
 export type HorarioPersona = { tipo: "FIJO" | "LIBRE" | "SIN"; idHorario: string | null; texto: string };
@@ -117,7 +119,7 @@ export async function armarAsistenciaMes(periodoPedido?: string): Promise<Asiste
       .gte("fecha_hora", `${desde}T00:00:00-03:00`)
       .lte("fecha_hora", `${hasta}T23:59:59-03:00`)
       .order("fecha_hora", { ascending: true }),
-    supabase.from("licencias").select("id_persona, fecha_desde, fecha_hasta").lte("fecha_desde", hasta).gte("fecha_hasta", desde),
+    supabase.from("licencias").select("id_licencia, id_persona, tipo, motivo, fecha_desde, fecha_hasta").lte("fecha_desde", hasta).gte("fecha_hasta", desde),
     supabase.from("feriados").select("fecha, nombre").gte("fecha", desde).lte("fecha", hasta),
     esFuturo ? Promise.resolve([]) : calcularPresentismoMes(periodo),
   ]);
@@ -192,12 +194,16 @@ export async function armarAsistenciaMes(periodoPedido?: string): Promise<Asiste
     fichajesPor.set(idPersona, dias);
   }
 
-  const licenciaPor = new Map<string, Set<number>>();
+  const licenciaPor = new Map<string, Map<number, NonNullable<CeldaAsistencia["licencia"]>>>();
   for (const l of licenciasRes.data ?? []) {
-    const set = licenciaPor.get(l.id_persona as string) ?? new Set<number>();
+    const set = licenciaPor.get(l.id_persona as string) ?? new Map<number, NonNullable<CeldaAsistencia["licencia"]>>();
+    const info = {
+      texto: (l.motivo as string | null) || TIPO_LICENCIA[l.tipo as string] || "Licencia",
+      idUnDia: l.fecha_desde === l.fecha_hasta ? (l.id_licencia as string) : null,
+    };
     for (let d = 1; d <= diasDelMes; d++) {
       const f = fechaDe(d);
-      if (f >= (l.fecha_desde as string) && f <= (l.fecha_hasta as string)) set.add(d);
+      if (f >= (l.fecha_desde as string) && f <= (l.fecha_hasta as string)) set.set(d, info);
     }
     licenciaPor.set(l.id_persona as string, set);
   }
@@ -224,7 +230,7 @@ export async function armarAsistenciaMes(periodoPedido?: string): Promise<Asiste
     if (horario.tipo === "SIN") sinDefinir.push(nombre);
 
     const porDia = fichajesPor.get(idPersona) ?? new Map<number, Dia>();
-    const licencia = licenciaPor.get(idPersona) ?? new Set<number>();
+    const licencia = licenciaPor.get(idPersona) ?? new Map<number, NonNullable<CeldaAsistencia["licencia"]>>();
     let horas = 0;
     let tardanzas = 0;
     let faltas = 0;
@@ -235,7 +241,7 @@ export async function armarAsistenciaMes(periodoPedido?: string): Promise<Asiste
       const pasado = esFuturo ? false : hoyDia === null || d < hoyDia;
       const esHoy = hoyDia === d;
       if (esFuturo || (hoyDia !== null && d > hoyDia)) return { estado: "futuro", horas: null, entrada: null, salida: null };
-      if (licencia.has(d)) return { estado: "lic", horas: null, entrada: fichaje?.entrada ?? null, salida: fichaje?.salida ?? null };
+      if (licencia.has(d)) return { estado: "lic", horas: null, entrada: fichaje?.entrada ?? null, salida: fichaje?.salida ?? null, licencia: licencia.get(d) };
       if (fichaje?.entrada) {
         // La llegada tarde cuenta aunque después no haya fichado la salida
         // (igual que en el presentismo y en la planilla). Con dos turnos,
@@ -710,6 +716,52 @@ async function construirPlanillas(periodoPedido: string, idPersona: string | und
   });
 
   return { ...base, planillas, faltaSqlFirma };
+}
+
+/**
+ * Corregir una falta ahí mismo, desde la grilla (Gonzalo, 21/12: «el lunes 7 no abrí el
+ * local; no es que faltó»). Queda como licencia de un día sin goce, con el motivo, así no
+ * cuenta como falta en la grilla, la planilla ni el presentismo. «Local cerrado» la carga
+ * a todos los que tenían falta ese día.
+ */
+export async function justificarFalta(
+  idsPersona: string[],
+  fecha: string,
+  motivo: "ACORDADO" | "LOCAL_CERRADO"
+): Promise<{ error: string | null }> {
+  const permisoError = await requireAcceso();
+  if (permisoError) return { error: permisoError };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || idsPersona.length === 0) return { error: "Faltan datos." };
+  const supabase = getSupabaseServerClient();
+  const sesion = await obtenerSesionConPermisos();
+  const texto = motivo === "LOCAL_CERRADO" ? "No abrió el local" : "No vino porque se le pidió";
+  const { error } = await supabase.from("licencias").insert(
+    idsPersona.map((id) => ({
+      id_persona: id,
+      tipo: "OTRO",
+      fecha_desde: fecha,
+      fecha_hasta: fecha,
+      con_goce_sueldo: false,
+      motivo: texto,
+      usuario: sesion?.nombre ?? null,
+    }))
+  );
+  if (error) return { error: friendlyDbError(error) };
+  revalidatePath("/rrhh");
+  return { error: null };
+}
+
+/** Deshacer lo de arriba: vuelve a contar como falta. Solo licencias de un día. */
+export async function deshacerJustificacion(idLicencia: string): Promise<{ error: string | null }> {
+  const permisoError = await requireAcceso();
+  if (permisoError) return { error: permisoError };
+  const supabase = getSupabaseServerClient();
+  const { data } = await supabase.from("licencias").select("fecha_desde, fecha_hasta").eq("id_licencia", idLicencia).maybeSingle();
+  if (!data || data.fecha_desde !== data.fecha_hasta) return { error: "Esa licencia es de varios días: sacala desde la ficha." };
+  const { error } = await supabase.from("licencias").delete().eq("id_licencia", idLicencia);
+  if (error) return { error: friendlyDbError(error) };
+  revalidatePath("/rrhh");
+  return { error: null };
 }
 
 /**

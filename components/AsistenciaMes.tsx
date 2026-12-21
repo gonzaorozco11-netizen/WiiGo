@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import {
   armarAsistenciaMes,
   asignarHorarioPersona,
+  deshacerJustificacion,
+  justificarFalta,
   type AsistenciaMes as Datos,
   type CeldaAsistencia,
   type FilaAsistencia,
@@ -313,14 +315,14 @@ function DetalleDia({
   const texto: Record<CeldaAsistencia["estado"], string> = {
     ok: dosTurnos ? `${dosTurnos}. En total ${c.horas} h.` : `Entró a las ${c.entrada} y salió a las ${c.salida}: ${c.horas} h.`,
     tarde: dosTurnos ? `${dosTurnos}, con llegada tarde. En total ${c.horas} h.` : `Llegó tarde: entró a las ${c.entrada} y salió a las ${c.salida} (${c.horas} h).`,
-    falta: "No vino y no tenía licencia. Si fue un franco o un día acordado, cargalo como licencia en su ficha.",
+    falta: "No vino y no tenía licencia. Si no abriste o le dijiste que no venga, corregilo acá:",
     sin_salida: dosTurnos
       ? `${dosTurnos}. No fichó la salida del último: ese turno cuenta 0 horas hasta que la cargues.`
       : `Entró a las ${c.entrada} y no fichó la salida. Ese día cuenta 0 horas hasta que la cargues.`,
     en_curso: dosTurnos
       ? `${dosTurnos}. Sigue trabajando: lleva ${c.horas ?? 0} h en el día.`
       : `Entró a las ${c.entrada} y todavía está trabajando: lleva ${c.horas ?? 0} h.`,
-    lic: "Estaba de vacaciones o de licencia.",
+    lic: c.licencia ? `${c.licencia.texto}. No cuenta como falta.` : "Estaba de vacaciones o de licencia.",
     feriado: `Feriado: ${d.feriados[sel.dia] ?? ""}.`,
     no_trabaja: "Ese día no está en su horario.",
     flex: dosTurnos ? `Horario libre. ${dosTurnos}. En total ${c.horas} h.` : `Horario libre: entró a las ${c.entrada} y salió a las ${c.salida} (${c.horas} h).`,
@@ -340,6 +342,24 @@ function DetalleDia({
       .then((r) => (r.error ? setError(r.error) : onCorregido()))
       .finally(() => setGuardando(false));
   }
+
+  // Corregir la falta ahí mismo (21/12). «No abrí el local» va para todos los que faltaron ese día.
+  const faltaronEseDia = d.filas.filter((f) => f.celdas[sel.dia - 1]?.estado === "falta").map((f) => f.idPersona);
+  function justificar(motivo: "ACORDADO" | "LOCAL_CERRADO") {
+    setError(null);
+    setGuardando(true);
+    justificarFalta(motivo === "LOCAL_CERRADO" ? faltaronEseDia : [sel.fila.idPersona], fecha, motivo)
+      .then((r) => (r.error ? setError(r.error) : onCorregido()))
+      .finally(() => setGuardando(false));
+  }
+  function deshacer(id: string) {
+    setError(null);
+    setGuardando(true);
+    deshacerJustificacion(id)
+      .then((r) => (r.error ? setError(r.error) : onCorregido()))
+      .finally(() => setGuardando(false));
+  }
+  const botonChico = "bg-white border border-neutral-300 hover:bg-neutral-50 disabled:opacity-50 text-neutral-800 text-sm font-semibold px-3 py-1.5 rounded-lg";
 
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl bg-accent-tint px-4 py-3 text-[13.5px]">
@@ -362,6 +382,21 @@ function DetalleDia({
             {guardando ? "Guardando…" : "Cargar la salida"}
           </button>
         </span>
+      )}
+      {c.estado === "falta" && (
+        <span className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => justificar("ACORDADO")} disabled={guardando} className={botonChico}>
+            Le dije que no venga
+          </button>
+          <button type="button" onClick={() => justificar("LOCAL_CERRADO")} disabled={guardando} className={botonChico}>
+            No abrí el local{faltaronEseDia.length > 1 ? ` (los ${faltaronEseDia.length})` : ""}
+          </button>
+        </span>
+      )}
+      {c.estado === "lic" && c.licencia?.idUnDia && (
+        <button type="button" onClick={() => deshacer(c.licencia!.idUnDia!)} disabled={guardando} className={botonChico}>
+          Volver a falta
+        </button>
       )}
       <button type="button" onClick={onCerrar} className="text-neutral-400 hover:text-neutral-700 text-sm" aria-label="Cerrar detalle">
         ✕
