@@ -219,9 +219,9 @@ export default async function AsesorPage({ params }: { params: Promise<{ idLocal
   // Sin stock en este local: la suma de sus sabores en 0 (o sin fila de stock).
   // Si la consulta falla no se marca nada: mejor sin el aviso que con uno falso.
   let sinStock: string[] = [];
+  const hay = new Map<string, number>();
   if (!stockRes.error) {
     const productoDeVariante = new Map(((variantesRes.data ?? []) as VarianteProductoPublica[]).map((v) => [v.id_variante, v.id_producto]));
-    const hay = new Map<string, number>();
     for (const s of (stockRes.data ?? []) as { id_variante: string; cantidad: number }[]) {
       const idP = productoDeVariante.get(s.id_variante);
       if (idP) hay.set(idP, (hay.get(idP) ?? 0) + Math.max(0, Number(s.cantidad) || 0));
@@ -264,7 +264,11 @@ export default async function AsesorPage({ params }: { params: Promise<{ idLocal
   }
 
   // Combos (lib/combos.ts): la pantalla los muestra; el descuento lo hace la caja sola.
-  const combos = await traerCombos(supabase);
+  // 23/12 (Gonzalo): si a un combo le falta stock de algo, no se muestra (no se puede vender
+  // incompleto). Si la consulta de stock falló, se muestran todos, como antes.
+  const combos = (await traerCombos(supabase)).filter(
+    (c) => stockRes.error || c.grupos.every((g) => g.productos.reduce((a, id) => a + (hay.get(id) ?? 0), 0) >= g.cantidad),
+  );
 
   // Deportistas WiiGo (4/12): los publicados, con un QR a su Instagram armado acá.
   // Sin sql/deportistas.sql devuelve [] y el inicio queda como antes.

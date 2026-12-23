@@ -363,9 +363,13 @@ export async function armarCatalogoTienda(supabase: SupabaseClient) {
   });
 
   // Combos (lib/combos.ts): solo los que tienen todos sus productos a la venta en la tienda.
+  // 23/12 (Gonzalo): y con stock para armarlo. Si falta algo, el combo no se muestra
+  // (antes salía con «Sin stock por ahora»): no se vende un combo incompleto.
   const enTienda = new Set(productos.map((p) => p.id as string));
+  const stockDe = new Map(productos.map((p) => [p.id as string, Number(p.s) || 0]));
   const combos = (await traerCombos(supabase))
     .filter((c) => c.grupos.every((g) => g.productos.some((id) => enTienda.has(id))))
+    .filter((c) => c.grupos.every((g) => g.productos.reduce((a, id) => a + (stockDe.get(id) ?? 0), 0) >= g.cantidad))
     .map((c) => ({
       id: c.id,
       n: c.nombre,
