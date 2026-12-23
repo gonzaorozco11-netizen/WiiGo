@@ -31,7 +31,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const [{ recursos, fuentes }, foto] = await Promise.all([recursosHistoria(), fotoSinFondo(combo.imagen)]);
 
   return new ImageResponse(
-    disenoHistoriaCombo(diseno, { kicker: `Combo ${marca}`, nombre: corto, precio: combo.precio, lineas, frase: fraseCombo(corto), foto }, recursos),
+    disenoHistoriaCombo(diseno, { kicker: `Combo ${marca}`, nombre: corto, precio: combo.precio, efectivo: combo.precioEfectivo && combo.precioEfectivo < combo.precio ? combo.precioEfectivo : null, lineas, frase: fraseCombo(corto), foto }, recursos),
     { width: 1080, height: 1920, fonts: fuentes, headers: { "Cache-Control": "private, max-age=300" } }
   );
 }

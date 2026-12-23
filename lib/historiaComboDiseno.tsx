@@ -16,6 +16,8 @@ export type DatosHistoriaCombo = {
   /** «Desayuno», «Whey + creatina». */
   nombre: string;
   precio: number;
+  /** El precio en efectivo, si es más barato (23/12: Gonzalo lo quiere ver). */
+  efectivo: number | null;
   /** Lo que trae, corto: «2 × Creatina 300 g». */
   lineas: string[];
   frase: string;
@@ -83,6 +85,32 @@ function Precio({ n, fondo, tinta, s }: { n: number; fondo: string; tinta: strin
   );
 }
 
+/** «En efectivo $X», como en las historias de productos. */
+function Efectivo({ n, color, s }: { n: number | null; color: string; s?: CSSProperties }) {
+  if (!n) return null;
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "center",
+        alignSelf: "center",
+        border: `5px solid ${color}`,
+        color,
+        borderRadius: 999,
+        fontFamily: C,
+        fontWeight: 700,
+        fontSize: 64,
+        lineHeight: 1,
+        padding: "14px 44px 18px",
+        marginTop: 24,
+        ...s,
+      }}
+    >
+      En efectivo {pesos(n)}
+    </div>
+  );
+}
+
 function Pie({ color, abajo }: { color: string; abajo?: boolean }) {
   return (
     <div
@@ -122,7 +150,8 @@ function A(d: DatosHistoriaCombo, r: Recursos) {
       <Kicker t={d.kicker} color="#6d7258" s={{ marginTop: 40 }} />
       <div style={{ display: "flex", fontFamily: SERIF, fontStyle: "italic", fontSize: tamNombre(d.nombre), lineHeight: 0.95, textAlign: "center", marginTop: 10 }}>{d.nombre}</div>
       <div style={col({ flex: 1, justifyContent: "center", width: "100%", margin: "24px 0" })}>
-        <Foto f={d.foto} w={920} h={n > 3 ? 640 : 720} />
+        {/* Lo que queda de alto: menos si va el efectivo o si el nombre ocupa 2 renglones. */}
+        <Foto f={d.foto} w={920} h={(n > 3 ? 640 : 720) - (d.efectivo ? 130 : 0) - (d.nombre.length > 10 ? 150 : 0)} />
       </div>
       <div style={col({ fontFamily: C, fontWeight: 600, fontSize: n > 3 ? 56 : 62, lineHeight: 1.18, marginBottom: 34 })}>
         {d.lineas.map((l, i) => (
@@ -132,6 +161,7 @@ function A(d: DatosHistoriaCombo, r: Recursos) {
         ))}
       </div>
       <Precio n={d.precio} fondo={CARBON} tinta="#ffffff" />
+      <Efectivo n={d.efectivo} color={CARBON} />
       <Pie color="#5c5c5c" />
     </div>
   );
@@ -157,6 +187,7 @@ function B(d: DatosHistoriaCombo, r: Recursos) {
         <div style={{ display: "flex", borderTop: "4px dashed #a8a8a8", margin: "40px 0 30px" }} />
         <div style={{ display: "flex", justifyContent: "center", fontFamily: C, fontWeight: 700, fontSize: 56, letterSpacing: 11 }}>TOTAL</div>
         <Precio n={d.precio} fondo={PAPEL} tinta={CARBON} s={{ padding: 0, borderRadius: 0 }} />
+        <Efectivo n={d.efectivo} color={CARBON} s={{ marginTop: 20 }} />
       </div>
       <Pie color={SALVIA} abajo />
     </div>
@@ -175,6 +206,7 @@ function C3(d: DatosHistoriaCombo, r: Recursos) {
       <Kicker t={d.kicker} color="#4a4d3d" s={{ fontSize: 44, letterSpacing: 7 }} />
       <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 72, letterSpacing: 2, textAlign: "center", lineHeight: 1, marginTop: 8 }}>{d.nombre.toUpperCase()}</div>
       <Precio n={d.precio} fondo={CARBON} tinta="#ffffff" s={{ marginTop: 44 }} />
+      <Efectivo n={d.efectivo} color={CARBON} />
       <Pie color={CARBON} abajo />
     </div>
   );
