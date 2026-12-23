@@ -7,12 +7,36 @@ import { compartidasRecientes, historiasRecientes } from "@/lib/historias";
 import { ofertasVigentes } from "@/lib/ofertasMuestras";
 import { novedadesParaInstagram } from "@/lib/novedadesInstagram";
 import NovedadesInstagram from "@/components/NovedadesInstagram";
+import { traerCombos } from "@/lib/combosServidor";
 
 export const dynamic = "force-dynamic";
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
 
-type Frenado = { nombre: string; bolsitas: number; usuario: string | null };
+/**
+ * Los combos que se pueden armar con lo que hay (Gonzalo, 23/12): con su historia para
+ * subir. Uno al que le falta stock de algo no se ofrece, como en la tienda y la asesora.
+ */
+async function combosParaHistoria(supabase: ReturnType<typeof getSupabaseServerClient>) {
+  const combos = await traerCombos(supabase);
+  if (!combos.length) return [];
+  const ids = [...new Set(combos.flatMap((c) => c.grupos.flatMap((g) => g.productos)))];
+  const { data: vars, error } = await supabase.from("variantes_producto").select("id_variante, id_producto").in("id_producto", ids);
+  if (error) return [];
+  const productoDe = new Map((vars ?? []).map((v) => [v.id_variante as string, v.id_producto as string]));
+  const { data: stock, error: e2 } = productoDe.size
+    ? await supabase.from("stock").select("id_variante, cantidad").in("id_variante", [...productoDe.keys()])
+    : { data: [], error: null };
+  if (e2) return [];
+  const hay = new Map<string, number>();
+  for (const s of (stock ?? []) as { id_variante: string; cantidad: number }[]) {
+    const p = productoDe.get(s.id_variante);
+    if (p) hay.set(p, (hay.get(p) ?? 0) + Math.max(0, Number(s.cantidad) || 0));
+  }
+  return combos.filter((c) => c.grupos.every((g) => g.productos.reduce((a, id) => a + (hay.get(id) ?? 0), 0) >= g.cantidad));
+}
+
+type Frenado ={ nombre: string; bolsitas: number; usuario: string | null };
 
 /**
  * Fraccionados empezados y sin sumar al stock (Gonzalo, 23/12): esas bolsitas no están a
@@ -42,12 +66,13 @@ export default async function HistoriasPage() {
   if (!puedeVerPantalla(sesion, "historias")) return <PantallaBloqueada />;
   const supabase = getSupabaseServerClient();
   const verOfertas = puedeVerPantalla(sesion, "aprobaciones");
-  const [datos, compartidas, ofertas, novedades, frenados] = await Promise.all([
+  const [datos, compartidas, ofertas, novedades, frenados, combos] = await Promise.all([
     historiasRecientes(supabase),
     compartidasRecientes(supabase),
     verOfertas ? ofertasVigentes(supabase, null).catch(() => []) : Promise.resolve([]),
     verOfertas ? novedadesParaInstagram(supabase).catch(() => ({ nuevos: [], volvieron: [] })) : Promise.resolve({ nuevos: [], volvieron: [] }),
     verOfertas ? fraccionadosFrenados(supabase).catch(() => []) : Promise.resolve([] as Frenado[]),
+    verOfertas ? combosParaHistoria(supabase).catch(() => []) : Promise.resolve([]),
   ]);
   const listaNovedades = [
     ...novedades.nuevos.map((p) => ({ ...p, tipo: "nuevo" as const })),
@@ -85,6 +110,21 @@ export default async function HistoriasPage() {
                 </span>
               </span>
               <HistoriaOferta oferta={o} />
+            </div>
+          ))}
+        </section>
+      )}
+      {combos.length > 0 && (
+        <section className="mx-auto mb-6 flex max-w-3xl flex-col gap-2 rounded-2xl bg-white p-4">
+          <h2 className="text-lg font-bold">📸 Combos para subir a Instagram</h2>
+          <p className="text-sm text-neutral-600">Los combos que se pueden armar con lo que hay hoy. Si a uno le falta algo, no aparece hasta que vuelva.</p>
+          {combos.map((c) => (
+            <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-2">
+              <span className="min-w-0 flex-1">
+                <b className="block">{c.nombre}</b>
+                <span className="text-sm text-neutral-600">{pesos(c.precio)}</span>
+              </span>
+              <HistoriaOferta oferta={{ idProducto: c.id, nombre: c.nombre }} tipo="combo" />
             </div>
           ))}
         </section>

@@ -10,23 +10,22 @@
 // La usan el portal de marcas y la pantalla Historias.
 import { useEffect, useRef, useState } from "react";
 import { CANTIDAD_DISENOS, type TipoHistoria } from "@/lib/historiaOfertaDiseno";
+import { CANTIDAD_DISENOS_COMBO } from "@/lib/historiaComboDiseno";
 
-const CLAVE = "wiigo.historia-oferta.diseno";
-
-function siguienteDiseno() {
-  let n = Math.floor(Math.random() * CANTIDAD_DISENOS);
+function siguienteDiseno(clave: string, cantidad: number) {
+  let n = Math.floor(Math.random() * cantidad);
   try {
-    const guardado = localStorage.getItem(CLAVE);
-    if (guardado !== null) n = (Number(guardado) + 1) % CANTIDAD_DISENOS;
+    const guardado = localStorage.getItem(clave);
+    if (guardado !== null) n = (Number(guardado) + 1) % cantidad;
   } catch {
     // Sin localStorage: queda al azar.
   }
   return n;
 }
 
-function recordarDiseno(n: number) {
+function recordarDiseno(clave: string, n: number) {
   try {
-    localStorage.setItem(CLAVE, String(n));
+    localStorage.setItem(clave, String(n));
   } catch {
     // Sin localStorage: no pasa nada.
   }
@@ -44,8 +43,23 @@ const nombreArchivo = (nombre: string) =>
 
 type Vista = { n: number; archivo: File; url: string };
 
-/** tipo: oferta (con el %), nuevo (entró al local) o volvio (volvió a la góndola). */
-export default function HistoriaOferta({ oferta, tipo = "oferta", className }: { oferta: { idProducto: string; nombre: string }; tipo?: TipoHistoria; className?: string }) {
+/**
+ * tipo: oferta (con el %), nuevo (entró al local) o volvio (volvió a la góndola).
+ * combo: la historia de un combo (oferta.idProducto es el id del combo; 3 diseños).
+ */
+export default function HistoriaOferta({
+  oferta,
+  tipo = "oferta",
+  className,
+}: {
+  oferta: { idProducto: string; nombre: string };
+  tipo?: TipoHistoria | "combo";
+  className?: string;
+}) {
+  const esCombo = tipo === "combo";
+  const CANTIDAD = esCombo ? CANTIDAD_DISENOS_COMBO : CANTIDAD_DISENOS;
+  const CLAVE = esCombo ? "wiigo.historia-combo.diseno" : "wiigo.historia-oferta.diseno";
+  const url = (d: number) => (esCombo ? `/api/historia-combo/${oferta.idProducto}?d=${d}` : `/api/historia-oferta/${oferta.idProducto}?d=${d}&tipo=${tipo}`);
   const [abierta, setAbierta] = useState(false);
   const [n, setN] = useState(0);
   const [vista, setVista] = useState<Vista | null>(null);
@@ -60,7 +74,7 @@ export default function HistoriaOferta({ oferta, tipo = "oferta", className }: {
     setEstado("armando");
     let blob: Blob | null = null;
     try {
-      const r = await fetch(`/api/historia-oferta/${oferta.idProducto}?d=${d}&tipo=${tipo}`);
+      const r = await fetch(url(d));
       if (r.ok) blob = await r.blob();
     } catch {
       blob = null;
@@ -83,7 +97,7 @@ export default function HistoriaOferta({ oferta, tipo = "oferta", className }: {
 
   function abrir() {
     setAbierta(true);
-    void armar(siguienteDiseno());
+    void armar(siguienteDiseno(CLAVE, CANTIDAD));
   }
 
   function cerrar() {
@@ -93,11 +107,11 @@ export default function HistoriaOferta({ oferta, tipo = "oferta", className }: {
     setEstado("");
   }
 
-  const mover = (paso: number) => void armar((n + paso + CANTIDAD_DISENOS) % CANTIDAD_DISENOS);
+  const mover = (paso: number) => void armar((n + paso + CANTIDAD) % CANTIDAD);
 
   async function usarEsta() {
     if (!vista) return;
-    recordarDiseno(vista.n);
+    recordarDiseno(CLAVE, vista.n);
     const archivo = vista.archivo;
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     let compartida = false;
@@ -134,7 +148,7 @@ export default function HistoriaOferta({ oferta, tipo = "oferta", className }: {
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/80 p-4" role="dialog" aria-modal="true" aria-label={`Historia de ${oferta.nombre}`} onClick={cerrar}>
           <div className="flex w-full max-w-md items-center justify-between text-white" onClick={(e) => e.stopPropagation()}>
             <span className="text-sm font-bold">
-              Diseño {n + 1} de {CANTIDAD_DISENOS}
+              Diseño {n + 1} de {CANTIDAD}
             </span>
             <button type="button" onClick={cerrar} className="rounded-full bg-white/15 px-3 py-1 text-sm font-bold">
               ✕ Cerrar
