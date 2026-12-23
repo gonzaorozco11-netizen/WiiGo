@@ -379,16 +379,31 @@ export function disenoHistoriaOferta(n: number, d: DatosHistoriaOferta, r: Recur
     case 6: // La previa (con frase)
       return (
         <Lienzo fondo={r.fondo.carbon} tinta={CREMA} s={{ gap: 26 }}>
-          <Cab t={tipo === "nuevo" ? "Recién llegado" : tipo === "volvio" ? "Lo pidieron y volvió" : "Ya se siente el finde"} s={{ background: SALVIA, color: CARBON, fontSize: 100 }} />
-          <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 130, lineHeight: 0.95, textTransform: "uppercase" }}>Y en la Estación</div>
-          <Cab t={frase} s={{ border: `5px solid ${CREMA}`, fontSize: 80, padding: "24px 56px 28px" }} />
+          {/* 23/12 (Gonzalo: «¿tiene sentido "Recién llegado / Y en la Estación / llegó algo nuevo"?»):
+              para nuevo y volvió decía «nuevo» tres veces y el producto iba en letra chica abajo.
+              Ahora: la frase, el NOMBRE grande y una línea corta. La oferta queda como estaba. */}
+          {/* next/og no acomoda bien un <></>: va en un bloque en columna. */}
+          {tipo === "oferta" ? (
+            <div style={col({ gap: 26 })}>
+              <Cab t="Ya se siente el finde" s={{ background: SALVIA, color: CARBON, fontSize: 100 }} />
+              <div style={{ display: "flex", fontFamily: C, fontWeight: 800, fontSize: 130, lineHeight: 0.95, textTransform: "uppercase" }}>Y en la Estación</div>
+              <Cab t={frase} s={{ border: `5px solid ${CREMA}`, fontSize: 80, padding: "24px 56px 28px" }} />
+            </div>
+          ) : (
+            <div style={col({ gap: 30 })}>
+              <Cab t={tipo === "nuevo" ? "Recién llegado" : "Lo pidieron y volvió"} s={{ background: SALVIA, color: CARBON, fontSize: 100 }} />
+              <div style={{ display: "flex", justifyContent: "center", fontFamily: C, fontWeight: 800, fontSize: nom.length > 22 ? 96 : 118, lineHeight: 0.95, textTransform: "uppercase", textAlign: "center", maxWidth: 940 }}>
+                {nombreCorto(d.nombre, 34)}
+              </div>
+            </div>
+          )}
           <Escena>
-            <Foto apretado={apretado} f={d.foto} w={640} h={460} />
+            <Foto apretado={apretado} f={d.foto} w={640} h={tipo === "oferta" ? 460 : 560} />
             <Off pct={p} palabra={sello} fondo={SALVIA} tinta={CARBON} s={{ top: 0, left: 20 }} />
           </Escena>
           <Encimados antes={d.lista} ahora={d.oferta} fondoAntes={GRIS} tintaAntes={CREMA} fondoAhora={CREMA} tintaAhora={CARBON} />
           {ef(CREMA)}
-          <Ret s={{ fontWeight: 500 }}>{`${nombreCorto(d.nombre, 30)} · ${STOCK}`}</Ret>
+          <Ret s={{ fontWeight: 500 }}>{tipo === "oferta" ? `${nombreCorto(d.nombre, 30)} · ${STOCK}` : `Retiralo en ${RETIRO}, en WiiGo`}</Ret>
           <W src={r.w.salvia} />
         </Lienzo>
       );
