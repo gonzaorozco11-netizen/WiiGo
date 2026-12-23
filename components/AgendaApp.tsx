@@ -50,7 +50,9 @@ export default function AgendaApp(props: {
   abrirGasto: boolean;
   categorias: Cat[];
   subcategorias: Sub[];
-  resultado: React.ReactNode;
+  resultado?: React.ReactNode;
+  /** Dentro de Cuentas del mes (23/12): solo los echeq y pagos con fecha, sin encabezado ni resultado. */
+  incrustado?: boolean;
 }) {
   const router = useRouter();
   const [modal, setModal] = useState<null | { tipo: "nuevo"; cual: "PAGO" | "COBRO" } | { tipo: "gasto" } | { tipo: "item"; item: ItemAgenda }>(
@@ -84,6 +86,31 @@ export default function AgendaApp(props: {
     setModal(null);
     setAviso(texto);
     router.refresh();
+  }
+
+  if (props.incrustado) {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="rounded-lg border-2 border-neutral-900 bg-white px-4 py-2 text-sm font-semibold" onClick={() => setModal({ tipo: "nuevo", cual: "PAGO" })}>
+            + Echeq o pago con fecha
+          </button>
+        </div>
+        {props.sinSql && (
+          <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3">
+            Falta correr <b>sql/agenda-pagos.sql</b> en Supabase. Hasta entonces no se pueden cargar echeq.
+          </p>
+        )}
+        {aviso && (
+          <p className="text-sm bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg p-3" role="status">
+            {aviso}
+          </p>
+        )}
+        <ListaSaldar titulo="Echeq y pagos de mercadería" tipo="PAGO" items={todos} hoy={props.hoy} onListo={listo} onAbrir={(it) => setModal({ tipo: "item", item: it })} />
+        {modal?.tipo === "nuevo" && <NuevoPago cual={modal.cual} hoy={props.hoy} categorias={props.categorias} subcategorias={props.subcategorias} onCerrar={() => setModal(null)} onListo={listo} />}
+        {modal?.tipo === "item" && <DetalleItem item={modal.item} onCerrar={() => setModal(null)} onListo={listo} />}
+      </div>
+    );
   }
 
   return (
@@ -266,7 +293,7 @@ function ListaSaldar({
 }
 
 /** El «Cobrado / Pagado» abierto: cómo, cuándo, cuánto y el comprobante. */
-function Saldar({ item, hoy, onListo }: { item: ItemAgenda; hoy: string; onListo: (t: string) => void }) {
+export function Saldar({ item, hoy, onListo }: { item: ItemAgenda; hoy: string; onListo: (t: string) => void }) {
   const cobro = item.tipo === "COBRO";
   const [medio, setMedio] = useState<string>(item.medio === "EFECTIVO" ? "Efectivo" : "Transferencia");
   const [fecha, setFecha] = useState(hoy);
@@ -327,7 +354,7 @@ function Saldar({ item, hoy, onListo }: { item: ItemAgenda; hoy: string; onListo
   );
 }
 
-function Modal({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: React.ReactNode }) {
+export function Modal({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onCerrar}>
       <div role="dialog" aria-modal="true" aria-label={titulo} className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>

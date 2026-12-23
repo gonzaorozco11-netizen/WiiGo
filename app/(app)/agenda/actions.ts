@@ -55,6 +55,10 @@ export type NuevoPago = {
   idCategoria?: string | null;
   idSubcategoria?: string | null;
   nota?: string;
+  /** A qué mes se imputa (Cuentas del mes, 23/12). Sin sql/cuentas-mes.sql se guarda sin esto. */
+  periodo?: string;
+  /** Ya está hecho (un cobro que ya entró). */
+  hecho?: boolean;
 };
 
 /** Carga uno o varios (echeq en serie) pagos o cobros con fecha. */
@@ -91,9 +95,13 @@ export async function crearPagosAgenda(p: NuevoPago): Promise<Resultado & { crea
     cuotas: cuantos > 1 ? cuantos : null,
     nota: (p.nota ?? "").trim() || null,
     creado_por: sesion.nombre,
+    ...(p.hecho ? { estado: "HECHO", hecho_el: `${p.fecha}T15:00:00.000Z`, hecho_por: sesion.nombre } : {}),
   }));
   const supabase = getSupabaseServerClient();
-  const { error } = await supabase.from("agenda_pagos").insert(filas);
+  const periodo = p.periodo && /^\d{4}-\d{2}$/.test(p.periodo) ? p.periodo : null;
+  let { error } = await supabase.from("agenda_pagos").insert(periodo ? filas.map((f) => ({ ...f, periodo })) : filas);
+  // Sin sql/cuentas-mes.sql no está la columna del mes: se guarda igual, cuenta por la fecha.
+  if (error && periodo && /periodo/.test(error.message)) ({ error } = await supabase.from("agenda_pagos").insert(filas));
   if (error) return { error: faltaSql(error.message) ? FALTA_SQL_AGENDA : friendlyDbError(error) };
   revalidatePath("/agenda");
   revalidatePath("/");
@@ -144,6 +152,10 @@ export async function marcarHechoAgenda(formData: FormData): Promise<Resultado &
     if (r.error) return { error: `No se pudo anotar el gasto: ${r.error}` };
     idGasto = r.idGasto ?? null;
     if (idGasto && path) await supabase.from("gastos").update({ pago_path: path }).eq("id_gasto", idGasto);
+    // El mes al que se imputa (Cuentas del mes): el gasto cuenta ahí, aunque se pague después.
+    if (idGasto && typeof item.periodo === "string" && /^\d{4}-\d{2}$/.test(item.periodo)) {
+      await supabase.from("gastos").update({ periodo: item.periodo }).eq("id_gasto", idGasto);
+    }
   }
 
   const { error: e2 } = await supabase
@@ -389,6 +401,9 @@ export async function cargarGastoRapido(formData: FormData): Promise<Resultado> 
   if (r.error) return { error: r.error };
 
   const upd: Record<string, unknown> = { tipo_factura: tipoFactura };
+  // A qué mes se imputa, si se dijo (Cuentas del mes, 23/12).
+  const periodo = String(formData.get("periodo") ?? "");
+  if (/^\d{4}-\d{2}$/.test(periodo)) upd.periodo = periodo;
   const pago = formData.get("pago") as File | null;
   if (r.idGasto && pago && pago.size > 0) {
     const path = await subirFoto(pago, `${r.idGasto}-pago`);

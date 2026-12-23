@@ -96,7 +96,7 @@ export const PANTALLAS_DISPONIBLES: PantallaDisponible[] = [
   { clave: "turnos", label: "Turnos", grupo: "Operaciones" },
   { clave: "gastos-ingresos", label: "Gastos e Ingresos", grupo: "Tesorería" },
   // Echeq, pagos y cobros con fecha, calendario y resultado del mes (17/12).
-  { clave: "agenda", label: "Pagos y cobros", grupo: "Tesorería" },
+  { clave: "agenda", label: "Cuentas del mes", grupo: "Tesorería" },
   { clave: "clientes", label: "Clientes", grupo: "Base de Datos" },
   { clave: "profesionales", label: "Profesionales", grupo: "Base de Datos" },
   // Los deportistas amateurs de la pantalla asesora (4/12): datos, carreras y lo que usan.
