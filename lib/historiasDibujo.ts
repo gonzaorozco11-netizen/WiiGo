@@ -22,6 +22,14 @@ export type Imagenes = { productos: Foto[]; logoNegro: HTMLImageElement | null; 
 const medidas = (f: Foto) => (f instanceof HTMLImageElement ? [f.naturalWidth, f.naturalHeight] : [f.width, f.height]);
 
 /**
+ * Las fotos que ya vienen sin fondo (transparentes). Esas se dibujan tal cual:
+ * con «multiply» lo blanco del envase tomaba el color de la historia y quedaba
+ * como agujereado (Gonzalo, 23/12: los chips Alpino, la pasta de maní). Las que
+ * traen fondo blanco siguen con «multiply», que es lo que les borra el fondo.
+ */
+const sinFondo = new WeakSet<Foto>();
+
+/**
  * Le saca a la foto el margen blanco (las del catálogo vienen en un cuadrado
  * blanco de 1000 px con el producto al medio). Así cada producto se acomoda
  * justo en su lugar y nunca pisa las letras (Gonzalo, 28/11).
@@ -39,6 +47,9 @@ export function recortarFoto(img: HTMLImageElement): Foto {
     if (!cx) return img;
     cx.drawImage(img, 0, 0, cw, ch);
     const px = cx.getImageData(0, 0, cw, ch).data;
+    // Sin fondo: al menos 3 de las 4 esquinas transparentes.
+    const alfa = (x: number, y: number) => px[(y * cw + x) * 4 + 3];
+    const transparente = [alfa(0, 0), alfa(cw - 1, 0), alfa(0, ch - 1), alfa(cw - 1, ch - 1)].filter((a) => a < 40).length >= 3;
     let x0 = cw, y0 = ch, x1 = -1, y1 = -1;
     for (let y = 0; y < ch; y++) {
       for (let x = 0; x < cw; x++) {
@@ -51,6 +62,7 @@ export function recortarFoto(img: HTMLImageElement): Foto {
         }
       }
     }
+    if (transparente) sinFondo.add(img);
     if (x1 < x0 || y1 < y0) return img;
     const m = 2; // un poquito de aire
     const sx = Math.max(0, (x0 - m) / k);
@@ -62,6 +74,7 @@ export function recortarFoto(img: HTMLImageElement): Foto {
     out.width = Math.round(sw * r);
     out.height = Math.round(sh * r);
     out.getContext("2d")?.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
+    if (transparente) sinFondo.add(out);
     return out;
   } catch {
     return img; // una foto que el navegador no deja leer: va entera
@@ -174,7 +187,7 @@ function linea(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, color: 
 
 /**
  * Una foto de producto metida entera en su lugar (x, y, w, h), apoyada abajo y
- * centrada; el fondo blanco desaparece sobre el papel (multiply). Si va
+ * centrada; si la foto trae fondo blanco, desaparece sobre el papel (multiply). Si va
  * girada, se achica un poco para que las puntas no se salgan del lugar.
  */
 function foto(ctx: Ctx, img: Foto, x: number, y: number, w: number, h: number, grados = 0) {
@@ -185,7 +198,7 @@ function foto(ctx: Ctx, img: Foto, x: number, y: number, w: number, h: number, g
   const dx = x + (w - dw) / 2;
   const dy = y + (h - dh) - (grados ? h * 0.03 : 0);
   girado(ctx, dx + dw / 2, dy + dh / 2, grados, () => {
-    ctx.globalCompositeOperation = "multiply";
+    ctx.globalCompositeOperation = sinFondo.has(img) ? "source-over" : "multiply";
     ctx.drawImage(img, dx, dy, dw, dh);
     ctx.globalCompositeOperation = "source-over";
   });

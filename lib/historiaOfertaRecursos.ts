@@ -72,6 +72,15 @@ export async function fotoSinFondo(url: string | null): Promise<Imagen | null> {
     const { data, info } = await sharp(buf).resize(900, 900, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const W = info.width;
     const H = info.height;
+    // Si la foto ya viene sin fondo (transparente en las esquinas), se usa tal cual: el borrado
+    // de abajo, que entra desde el borde, seguía de largo por lo transparente y se comía lo
+    // blanco y gris del envase (Gonzalo, 23/12: los chips Alpino, la pasta de maní).
+    const alfa = (x: number, y: number) => data[(y * W + x) * 4 + 3];
+    const esquinas = [alfa(0, 0), alfa(W - 1, 0), alfa(0, H - 1), alfa(W - 1, H - 1)].filter((a) => a < 40).length;
+    if (esquinas >= 3) {
+      const recortado = await sharp(buf).resize(900, 900, { fit: "inside" }).ensureAlpha().trim({ threshold: 1 }).png().toBuffer({ resolveWithObject: true });
+      return { src: dataUrl(recortado.data, "image/png"), w: recortado.info.width, h: recortado.info.height };
+    }
     // El color del fondo sale del borde de la foto (algunas no son blanco puro, sino gris claro).
     const borde: number[][] = [];
     for (let x = 0; x < W; x += 7) borde.push([x, 0], [x, H - 1]);
