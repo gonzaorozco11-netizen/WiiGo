@@ -88,13 +88,62 @@ export default function AgendaApp(props: {
     router.refresh();
   }
 
+  const calendario = (
+    <details className="bg-white border border-neutral-200 rounded-xl p-3 group" open={props.incrustado || undefined}>
+      <summary className="cursor-pointer text-sm font-semibold text-neutral-700 list-none flex items-center gap-2">
+        <span aria-hidden>📅</span> Ver en calendario <span className="text-neutral-400 group-open:rotate-90 transition-transform">›</span>
+      </summary>
+      <div className="mt-3">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-600 mb-2">
+          <span className="flex items-center gap-1.5">
+            <i className="h-3 w-3 rounded-sm bg-orange-200 inline-block" /> Pagar · pendiente {pesos(aPagar)}
+          </span>
+          {!props.incrustado && (
+            <span className="flex items-center gap-1.5">
+              <i className="h-3 w-3 rounded-sm bg-blue-200 inline-block" /> Cobrar · pendiente {pesos(aCobrar)}
+            </span>
+          )}
+          <span className="flex items-center gap-1.5">
+            <s>tachado</s> ya está
+          </span>
+        </div>
+        {/* El calendario, en compu y tablet. En el celular, la lista. */}
+        <div className="hidden sm:grid grid-cols-7 gap-1">
+          {DIAS.map((d) => (
+            <span key={d} className="text-center text-[11px] font-bold text-neutral-400 pb-1">
+              {d}
+            </span>
+          ))}
+          {celdas.map((c, i) => (
+            <div
+              key={i}
+              className={`min-h-24 rounded-lg p-1 flex flex-col gap-0.5 ${
+                c.dia == null ? "" : c.fecha === props.hoy ? "border-2 border-neutral-900 bg-white" : "border border-neutral-100 bg-neutral-50/50"
+              }`}
+            >
+              {c.dia != null && <span className={`text-[11px] font-semibold ${c.fecha < props.hoy ? "text-neutral-400" : "text-neutral-800"}`}>{c.dia}</span>}
+              {c.items.slice(0, 4).map((it) => (
+                <button key={it.id} type="button" className={chipClase(it)} title={`${it.titulo} · ${pesos(it.monto)}`} onClick={() => setModal({ tipo: "item", item: it })}>
+                  {it.titulo}
+                </button>
+              ))}
+              {c.items.length > 4 && <span className="text-[10px] text-neutral-500">+{c.items.length - 4} más</span>}
+            </div>
+          ))}
+        </div>
+        <p className="sm:hidden text-xs text-neutral-500">En el celular se ven en la lista de arriba.</p>
+      </div>
+    </details>
+  );
+
   if (props.incrustado) {
     return (
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className="rounded-lg border-2 border-neutral-900 bg-white px-4 py-2 text-sm font-semibold" onClick={() => setModal({ tipo: "nuevo", cual: "PAGO" })}>
-            + Echeq o pago con fecha
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="rounded-lg bg-neutral-900 text-white px-4 py-2.5 text-sm font-semibold" onClick={() => setModal({ tipo: "nuevo", cual: "PAGO" })}>
+            + Cargar echeq
           </button>
+          <span className="text-xs text-neutral-500">¿Emitiste varios? Poné cuántos y cada cuánto: los arma solos con el n.º correlativo. Te avisa 3 días antes y el mismo día.</span>
         </div>
         {props.sinSql && (
           <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-lg p-3">
@@ -106,7 +155,8 @@ export default function AgendaApp(props: {
             {aviso}
           </p>
         )}
-        <ListaSaldar titulo="Echeq y pagos de mercadería" tipo="PAGO" items={todos} hoy={props.hoy} onListo={listo} onAbrir={(it) => setModal({ tipo: "item", item: it })} />
+        <ListaSaldar titulo="Echeq y pagos con fecha" tipo="PAGO" items={todos} hoy={props.hoy} onListo={listo} onAbrir={(it) => setModal({ tipo: "item", item: it })} />
+        {calendario}
         {modal?.tipo === "nuevo" && <NuevoPago cual={modal.cual} hoy={props.hoy} categorias={props.categorias} subcategorias={props.subcategorias} onCerrar={() => setModal(null)} onListo={listo} />}
         {modal?.tipo === "item" && <DetalleItem item={modal.item} onCerrar={() => setModal(null)} onListo={listo} />}
       </div>
@@ -156,48 +206,7 @@ export default function AgendaApp(props: {
           <ListaSaldar titulo="A cobrar" tipo="COBRO" items={todos} hoy={props.hoy} onListo={listo} onAbrir={(it) => setModal({ tipo: "item", item: it })} />
           <ListaSaldar titulo="A pagar" tipo="PAGO" items={todos} hoy={props.hoy} onListo={listo} onAbrir={(it) => setModal({ tipo: "item", item: it })} />
 
-          <details className="bg-white border border-neutral-200 rounded-xl p-3 group">
-            <summary className="cursor-pointer text-sm font-semibold text-neutral-700 list-none flex items-center gap-2">
-              <span aria-hidden>📅</span> Ver en calendario <span className="text-neutral-400 group-open:rotate-90 transition-transform">›</span>
-            </summary>
-            <div className="mt-3">
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-neutral-600 mb-2">
-              <span className="flex items-center gap-1.5">
-                <i className="h-3 w-3 rounded-sm bg-orange-200 inline-block" /> Pagar · pendiente {pesos(aPagar)}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <i className="h-3 w-3 rounded-sm bg-blue-200 inline-block" /> Cobrar · pendiente {pesos(aCobrar)}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <s>tachado</s> ya está
-              </span>
-            </div>
-            {/* El calendario, en compu y tablet. En el celular, la lista de abajo. */}
-            <div className="hidden sm:grid grid-cols-7 gap-1">
-              {DIAS.map((d) => (
-                <span key={d} className="text-center text-[11px] font-bold text-neutral-400 pb-1">
-                  {d}
-                </span>
-              ))}
-              {celdas.map((c, i) => (
-                <div
-                  key={i}
-                  className={`min-h-24 rounded-lg p-1 flex flex-col gap-0.5 ${
-                    c.dia == null ? "" : c.fecha === props.hoy ? "border-2 border-neutral-900 bg-white" : "border border-neutral-100 bg-neutral-50/50"
-                  }`}
-                >
-                  {c.dia != null && <span className={`text-[11px] font-semibold ${c.fecha < props.hoy ? "text-neutral-400" : "text-neutral-800"}`}>{c.dia}</span>}
-                  {c.items.slice(0, 4).map((it) => (
-                    <button key={it.id} type="button" className={chipClase(it)} title={`${it.titulo} · ${pesos(it.monto)}`} onClick={() => setModal({ tipo: "item", item: it })}>
-                      {it.titulo}
-                    </button>
-                  ))}
-                  {c.items.length > 4 && <span className="text-[10px] text-neutral-500">+{c.items.length - 4} más</span>}
-                </div>
-              ))}
-            </div>
-            </div>
-          </details>
+          {calendario}
         </div>
 
         <aside className="flex-[1_1_320px] min-w-0 space-y-3">{props.resultado}</aside>

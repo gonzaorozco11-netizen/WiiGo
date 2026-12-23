@@ -99,6 +99,9 @@ export default function CuentasMesApp({ cuentas, echeq, abrirGasto = false }: { 
           <button type="button" className="flex-1 sm:flex-none rounded-lg border-2 border-blue-700 text-blue-800 bg-white px-4 py-2 text-sm font-semibold" onClick={() => setAbierto({ tipo: "ingreso" })}>
             + Anotar ingreso
           </button>
+          <a href="#echeq" className="flex-1 sm:flex-none text-center rounded-lg border-2 border-neutral-900 bg-white px-4 py-2 text-sm font-semibold">
+            Echeq
+          </a>
         </div>
       </div>
 
@@ -197,13 +200,11 @@ export default function CuentasMesApp({ cuentas, echeq, abrirGasto = false }: { 
             })}
           </section>
 
-          <details className="bg-white border border-neutral-200 rounded-2xl p-4 shadow-sm group">
-            <summary className="cursor-pointer text-sm font-semibold text-neutral-700 list-none flex items-center gap-2">
-              Echeq y pagos de mercadería <span className="text-neutral-400 group-open:rotate-90 transition-transform">›</span>
-            </summary>
-            <p className="text-xs text-neutral-500 mt-1">Lo que pagás con fecha que no es un gasto del local (la mercadería ya cuenta por Compras).</p>
-            <div className="mt-3">{echeq}</div>
-          </details>
+          <section id="echeq" className="bg-white border border-neutral-200 rounded-2xl p-5 shadow-sm">
+            <h2 className="text-lg font-bold text-neutral-900">Echeq y pagos con fecha</h2>
+            <p className="text-xs text-neutral-500 mb-3">Los echeq que emitiste, con su fecha de cobro. Si son de mercadería no se suman a los gastos (ya cuentan por Compras).</p>
+            {echeq}
+          </section>
         </div>
 
         <aside className="flex-[1_1_320px] min-w-0 space-y-4">

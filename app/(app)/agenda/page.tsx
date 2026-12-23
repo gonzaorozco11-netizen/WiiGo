@@ -66,8 +66,9 @@ async function Cuentas({ mes, hoy, abrirGasto }: { mes: string; hoy: string; abr
       </>
     );
   }
-  // Abajo solo lo que no es gasto ni ingreso: echeq y pagos de mercadería.
-  const soloEcheq = (i: (typeof agenda.items)[number]) => i.origen === "AGENDA" && i.tipo === "PAGO" && !i.esGasto;
+  // Abajo, el calendario de los echeq y pagos con fecha (todos los cargados a mano,
+  // también los de un gasto del local, que además cuentan arriba en Gastos).
+  const soloEcheq = (i: (typeof agenda.items)[number]) => i.origen === "AGENDA" && i.tipo === "PAGO";
 
   return (
     <CuentasMesApp

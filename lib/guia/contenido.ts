@@ -984,7 +984,8 @@ export const GUIAS: Guia[] = [
     donde: "Tesorería → Cuentas del mes → Echeq y pagos de mercadería",
     rutas: ["/agenda"],
     pasos: [
-      "Abrí <b>Echeq y pagos de mercadería</b> (abajo de los gastos) y tocá <b>+ Echeq o pago con fecha</b>. Poné qué es, a quién, el monto y la fecha.",
+      "Tocá <b>Echeq</b> arriba (o bajá a «Echeq y pagos con fecha») y tocá <b>+ Cargar echeq</b>. Abajo los ves en el calendario del mes.",
+      "Cargá cada uno con su <b>fecha de cobro</b>. Poné qué es, a quién, el monto y la fecha.",
       "¿Son varios (por ejemplo 5 echeq)? Poné cuántos y cada cuánto: los arma solos, con el n.º correlativo.",
       "Decí si es un <b>gasto del local</b> o un <b>pago de mercadería</b>. Solo el gasto se anota en Gastos al pagarlo; la mercadería ya cuenta por Compras y no se suma dos veces.",
       "Te avisa en el Inicio («Esta semana») y por mail <b>3 días antes y el mismo día</b>.",
