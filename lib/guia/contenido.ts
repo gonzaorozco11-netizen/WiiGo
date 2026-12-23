@@ -1152,7 +1152,7 @@ export const GUIAS: Guia[] = [
       "<b>Por vencer en el local:</b> ves lo tuyo que vence en los próximos 3 meses. Lo vencido lo apartamos para que lo retires.",
       "<b>Poner en oferta:</b> elegís 10, 15, 20 o 30 % y si dura 1 o 2 semanas. WiiGo la revisa y entra cuando el local cambia los carteles.",
       "<b>Dar de muestra para que conozcan tu producto:</b> elegís cuántas unidades y para qué (degustación o regalo con la compra). Se descuentan de tu stock y no se cobran. Hasta 3 por producto por mes.",
-      "<b>Historia para Instagram:</b> cada oferta vigente tiene el botón «📸 Historia para Instagram»: ves la historia, pasás con ‹ › entre los 10 diseños y con «Usar esta» la compartís o descargás. Etiquetá a @wiigo.arg.",
+      "<b>Historia para Instagram:</b> cada oferta vigente tiene el botón «📸 Historia para Instagram»: ves todas las opciones juntas, tocás la que más te guste y con «Descargar» la bajás o compartís. Etiquetá a @wiigo.arg.",
     ],
   },
   {

@@ -5,8 +5,8 @@
 // La imagen la arma el servidor (app/api/historia-oferta/[id]) con uno de los 10 diseños
 // de lib/historiaOfertaDiseno.tsx.
 // 23/12 (Gonzalo: «antes de descargar poder ver cuál es la historia así la elijo»): el botón
-// abre una vista previa con ‹ › para pasar de diseño, y recién ahí se comparte o descarga.
-// Arranca en el siguiente al último que se usó, así no se suben dos iguales seguidas.
+// abre todas las opciones juntas en miniatura; toca una y recién ahí la descarga o comparte.
+// Viene marcada la siguiente a la última que se usó, así no se suben dos iguales seguidas.
 // La usan el portal de marcas y la pantalla Historias.
 import { useEffect, useRef, useState } from "react";
 import { CANTIDAD_DISENOS, type TipoHistoria } from "@/lib/historiaOfertaDiseno";
@@ -107,8 +107,6 @@ export default function HistoriaOferta({
     setEstado("");
   }
 
-  const mover = (paso: number) => void armar((n + paso + CANTIDAD) % CANTIDAD);
-
   async function usarEsta() {
     if (!vista) return;
     recordarDiseno(CLAVE, vista.n);
@@ -133,7 +131,7 @@ export default function HistoriaOferta({
     setEstado("listo");
   }
 
-  const flecha = "grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white text-2xl font-black text-[#2d2d2d] disabled:opacity-40";
+  const disenos = Array.from({ length: CANTIDAD }, (_, i) => i);
 
   return (
     <>
@@ -145,45 +143,58 @@ export default function HistoriaOferta({
         📸 Historia para Instagram
       </button>
       {abierta && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/80 p-4" role="dialog" aria-modal="true" aria-label={`Historia de ${oferta.nombre}`} onClick={cerrar}>
-          <div className="flex w-full max-w-md items-center justify-between text-white" onClick={(e) => e.stopPropagation()}>
-            <span className="text-sm font-bold">
-              Diseño {n + 1} de {CANTIDAD}
+        // 23/12 (Gonzalo): todas las opciones juntas a la vista; toca la que quiere y descarga.
+        <div className="fixed inset-0 z-50 flex flex-col bg-black/85" role="dialog" aria-modal="true" aria-label={`Historias de ${oferta.nombre}`}>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 text-white">
+            <span className="min-w-0 text-sm font-bold">
+              Elegí la historia · <span className="font-normal text-white/70">{oferta.nombre}</span>
             </span>
-            <button type="button" onClick={cerrar} className="rounded-full bg-white/15 px-3 py-1 text-sm font-bold">
+            <button type="button" onClick={cerrar} className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-sm font-bold">
               ✕ Cerrar
             </button>
           </div>
-          <div className="flex w-full max-w-md items-center justify-center gap-2" onClick={(e) => e.stopPropagation()}>
-            <button type="button" className={flecha} onClick={() => mover(-1)} aria-label="Diseño anterior">
-              ‹
-            </button>
-            <div className="relative grid aspect-[9/16] h-[min(68vh,calc((100vw-8rem)*16/9))] place-items-center overflow-hidden rounded-2xl bg-neutral-800">
-              {vista && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={vista.url} alt={`Diseño ${vista.n + 1}`} className={`h-full w-full object-contain ${estado === "armando" ? "opacity-40" : ""}`} />
-              )}
-              {estado === "armando" && <span className="absolute rounded-full bg-black/60 px-3 py-1 text-sm font-bold text-white">Armando…</span>}
-              {estado === "error" && (
-                <button type="button" onClick={() => void armar(n)} className="absolute rounded-xl bg-white px-3 py-2 text-sm font-bold text-[#2d2d2d]">
-                  No se pudo armar · probá de nuevo
-                </button>
-              )}
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+            <div className={`mx-auto grid max-w-4xl gap-3 ${CANTIDAD <= 3 ? "grid-cols-3" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-5"}`}>
+              {disenos.map((d) => {
+                const elegida = n === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => void armar(d)}
+                    aria-pressed={elegida}
+                    aria-label={`Opción ${d + 1}`}
+                    className={`relative aspect-[9/16] overflow-hidden rounded-xl bg-neutral-800 ${elegida ? "ring-4 ring-emerald-400" : "opacity-80 hover:opacity-100"}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url(d)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    <span className={`absolute left-1.5 top-1.5 rounded-full px-2 py-0.5 text-xs font-black ${elegida ? "bg-emerald-400 text-[#1d2d1d]" : "bg-black/60 text-white"}`}>
+                      {elegida ? "✓ " : ""}
+                      {d + 1}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <button type="button" className={flecha} onClick={() => mover(1)} aria-label="Diseño siguiente">
-              ›
-            </button>
           </div>
-          <div className="flex w-full max-w-md flex-col gap-1" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              onClick={usarEsta}
-              disabled={!vista || estado === "armando" || estado === "error"}
-              className="w-full rounded-xl bg-white py-3 text-base font-black text-[#2d2d2d] disabled:opacity-50"
-            >
-              {estado === "listo" ? "✓ Lista · tocá para bajarla de nuevo" : "Usar esta: compartir o descargar"}
-            </button>
-            <p className="text-center text-xs text-white/70">Pasá con ‹ › hasta la que más te guste.</p>
+          <div className="border-t border-white/10 bg-black/60 px-4 py-3">
+            <div className="mx-auto flex max-w-md flex-col gap-1">
+              <button
+                type="button"
+                onClick={usarEsta}
+                disabled={!vista || vista.n !== n || estado === "armando" || estado === "error"}
+                className="w-full rounded-xl bg-white py-3 text-base font-black text-[#2d2d2d] disabled:opacity-50"
+              >
+                {estado === "armando"
+                  ? "Preparando la opción " + (n + 1) + "…"
+                  : estado === "error"
+                    ? "No se pudo armar · tocala de nuevo"
+                    : estado === "listo"
+                      ? "✓ Lista · tocá para bajarla de nuevo"
+                      : `⬇ Descargar la opción ${n + 1}`}
+              </button>
+              <p className="text-center text-xs text-white/70">Tocá la que más te guste y después Descargar.</p>
+            </div>
           </div>
         </div>
       )}
