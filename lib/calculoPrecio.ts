@@ -230,6 +230,42 @@ export function calcularPrecio(p: ProductoPrecio, cfg: ConfigPrecios, granel: Ma
   };
 }
 
+/**
+ * Cuánto ganás de verdad a un precio dado (Gonzalo, 23/12): lo que queda limpio
+ * después de la mercadería, la bolsita, IVA, IIBB y la tarjeta, con la misma
+ * cuenta que «Margen real». `medio` = el escenario de la tarjeta o "efectivo".
+ */
+export function gananciaConPrecio(p: ProductoPrecio, cfg: ConfigPrecios, granel: Map<string, Granel>, envases: Map<string, Envase>, medio: Medio, precio: number | null): Ganancia | null {
+  if (!precio || precio <= 0) return null;
+  const costo = costoDe(p, cfg, granel, envases);
+  if (!costo) return null;
+  const iva = (p.iva ?? cfg.ivaGeneral) / 100;
+  const iibb = cfg.iibb / 100;
+  const d = cfg.descuenta[medio];
+  const netoReal = d.iva ? precio / (1 + iva) : precio;
+  const g = netoReal - costo.total - (d.iibb ? netoReal * iibb : 0) - precio * costosSobreTotal(medio, cfg);
+  return { ganancia: g, margen: netoReal > 0 ? g / netoReal : 0 };
+}
+
+/**
+ * El margen (en %) con el que la cuenta da justo ese precio de tarjeta, o null si
+ * no hay ninguno (no cubre el costo). Lo usa «Se queda»: así no se vuelve a ofrecer bajarlo.
+ */
+export function margenParaPrecio(p: ProductoPrecio, cfg: ConfigPrecios, granel: Map<string, Granel>, envases: Map<string, Envase>, precio: number): number | null {
+  const costo = costoDe(p, cfg, granel, envases);
+  if (!costo || !(precio > 0)) return null;
+  const iva = (p.iva ?? cfg.ivaGeneral) / 100;
+  const exacto = 1 - cfg.iibb / 100 - (1 + iva) * costosSobreTotal(cfg.escenario, cfg) - costo.total / (precio / (1 + iva));
+  let m = Math.floor(exacto * 10000) / 100;
+  for (let i = 0; i < 20 && m > 0; i++) {
+    const prueba = calcularPrecio({ ...p, margen: m }, cfg, granel, envases);
+    if (prueba.ok && prueba.publico === precio) return m;
+    if (prueba.ok && prueba.publico < precio) return null;
+    m = Math.round((m - 0.01) * 100) / 100;
+  }
+  return null;
+}
+
 /** ¿El precio de hoy está lejos del que da la cuenta? Con tolerancia, para no cambiar la góndola por $100. */
 export function hayQueActualizar(publico: number, hoy: number | null, tolerancia: number) {
   if (!hoy || hoy <= 0) return true;

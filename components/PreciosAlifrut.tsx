@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { calcularPrecio, costoPorKg, type ConfigPrecios, type Envase, type Granel } from "@/lib/calculoPrecio";
+import { calcularPrecio, costoPorKg, gananciaConPrecio, type ConfigPrecios, type Envase, type Ganancia, type Granel } from "@/lib/calculoPrecio";
 import type { GranelDelModulo, ProductoDelModulo, RubroDelModulo } from "@/lib/datosPrecios";
 import { granelDesdeItem, type EstadoAlifrut, type ItemCatalogo } from "@/lib/catalogoProveedor";
 import { normalizar, type UnidadLista } from "@/lib/listaAlifrut";
@@ -18,6 +18,8 @@ const pctCambio = (nuevo: number, viejo: number) => {
   const v = (nuevo / viejo - 1) * 100;
   return `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("es-AR", { maximumFractionDigits: 1 })} %`;
 };
+/** 0,307 → «30,7 %». */
+const pct = (f: number | null | undefined) => (f == null || !Number.isFinite(f) ? "—" : `${(Math.round(f * 1000) / 10).toLocaleString("es-AR")} %`);
 const fechaCorta = (iso: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" }) : "—");
 const DIA = 86400000;
 
@@ -25,7 +27,16 @@ export type Pendiente = {
   granel: GranelDelModulo;
   item: ItemCatalogo;
   nuevo: Omit<Granel, "id">;
-  afectados: { p: ProductoDelModulo; antes: number | null; despues: number | null }[];
+  afectados: {
+    p: ProductoDelModulo;
+    antes: number | null;
+    despues: number | null;
+    /** Cuánto ganás de verdad (con el costo nuevo) si queda el precio de hoy o si pasa al nuevo (23/12). */
+    ganaAntes: Ganancia | null;
+    ganaDespues: Ganancia | null;
+    ganaAntesEfvo: Ganancia | null;
+    ganaDespuesEfvo: Ganancia | null;
+  }[];
 };
 
 /** Lo que Alifrut cambió y todavía no se pasó a lo que usa WiiGo, con el precio que daría cada producto. */
@@ -48,8 +59,17 @@ export function calcularPendientes(
     const afectados = productos
       .filter((p) => p.idGranel === g.id)
       .map((p) => {
-        const r = calcularPrecio(conRubro(p), cfg, mapa, envases);
-        return { p, antes: p.precioHoy, despues: r.ok ? r.publico : null };
+        const pr = conRubro(p);
+        const r = calcularPrecio(pr, cfg, mapa, envases);
+        return {
+          p,
+          antes: p.precioHoy,
+          despues: r.ok ? r.publico : null,
+          ganaAntes: gananciaConPrecio(pr, cfg, mapa, envases, cfg.escenario, p.precioHoy),
+          ganaDespues: r.ok ? gananciaConPrecio(pr, cfg, mapa, envases, cfg.escenario, r.publico) : null,
+          ganaAntesEfvo: gananciaConPrecio(pr, cfg, mapa, envases, "efectivo", p.efectivoHoy ?? p.precioHoy),
+          ganaDespuesEfvo: r.ok ? gananciaConPrecio(pr, cfg, mapa, envases, "efectivo", r.efectivo) : null,
+        };
       });
     salida.push({ granel: g, item, nuevo, afectados });
   }
@@ -204,7 +224,7 @@ export function TraerLista({ onCerrar }: { onCerrar: (recargar: boolean) => void
 
 // ---------- Ver cambios y actualizar ----------
 
-export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente[]; onCerrar: (recargar: boolean) => void }) {
+export function CambiosAlifrut({ pendientes, onCerrar, minimo = 0.1 }: { pendientes: Pendiente[]; onCerrar: (recargar: boolean) => void; /** Margen mínimo (fracción). */ minimo?: number }) {
   const [elegidos, setElegidos] = useState<Set<string>>(() => new Set(pendientes.map((x) => x.granel.id)));
   const [pasando, setPasando] = useState(false);
   const [resultado, setResultado] = useState<{ texto: string; mal?: boolean } | null>(null);
@@ -283,6 +303,55 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
             const baja = Boolean(a.antes && a.despues != null && a.despues < a.antes);
             const queda = baja && noBajar && !bajarIgual.has(a.p.id);
             const muchaBaja = baja && a.antes && a.despues != null && (a.antes - a.despues) / a.antes >= 0.1;
+            // Bajó el costo (Gonzalo, 23/12): dos opciones con cuánto ganás de verdad en cada una.
+            if (baja && noBajar && !resultado && a.antes && a.despues != null) {
+              const opcion = (dejar: boolean) => {
+                const elegida = dejar ? !bajarIgual.has(a.p.id) : bajarIgual.has(a.p.id);
+                const g = dejar ? a.ganaAntes : a.ganaDespues;
+                const ge = dejar ? a.ganaAntesEfvo : a.ganaDespuesEfvo;
+                const sano = g != null && g.margen >= minimo + 0.05;
+                return (
+                  <button
+                    key={dejar ? "dejar" : "bajar"}
+                    type="button"
+                    aria-pressed={elegida}
+                    onClick={() => tilde(a.p.id, setBajarIgual, !dejar)}
+                    style={{
+                      textAlign: "left",
+                      cursor: "pointer",
+                      background: elegida ? (dejar ? "#ecfdf5" : "#fff7ed") : "#fff",
+                      border: `2px solid ${elegida ? (dejar ? "#047857" : "#b45309") : "#e5e7eb"}`,
+                      borderRadius: 12,
+                      padding: "10px 12px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 4,
+                      minWidth: 0,
+                    }}
+                  >
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "#4b5563" }}>{dejar ? "Dejarlo en" : "Bajarlo a"}</span>
+                    <b style={{ fontSize: 22, lineHeight: 1 }}>{pesos(dejar ? a.antes : a.despues)}</b>
+                    <span style={{ fontSize: 13 }}>
+                      Ganás <b style={{ fontSize: 16, color: sano ? "#047857" : "#b45309" }}>{pct(g?.margen)}</b>
+                    </span>
+                    <span style={{ fontSize: 12, color: "#4b5563" }}>
+                      {g ? `${pesos(g.ganancia)} por unidad` : ""}
+                      {ge ? ` · efectivo ${pct(ge.margen)}` : ""}
+                    </span>
+                  </button>
+                );
+              };
+              return (
+                <div key={a.p.id} style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 14 }}>
+                  {x.afectados.length > 1 && <span style={gris}>{a.p.nombre}</span>}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, maxWidth: 420 }}>
+                    {opcion(true)}
+                    {opcion(false)}
+                  </div>
+                  {queda && muchaBaja && <span style={{ color: "#b45309", fontWeight: 600, fontSize: 13 }}>Mirá la competencia</span>}
+                </div>
+              );
+            }
             return (
               <div key={a.p.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", fontSize: 14 }}>
                 <span style={gris}>{x.afectados.length > 1 ? `Góndola · ${a.p.nombre}` : "Góndola"}</span>
@@ -293,6 +362,11 @@ export function CambiosAlifrut({ pendientes, onCerrar }: { pendientes: Pendiente
                 ) : (
                   <span>
                     {pesos(a.antes)} → <b>{pesos(a.despues)}</b>
+                  </span>
+                )}
+                {a.antes && a.ganaDespues && !queda && (
+                  <span style={gris}>
+                    ganás {pct(a.ganaAntes?.margen)} → <b style={{ color: "#111827" }}>{pct(a.ganaDespues.margen)}</b>
                   </span>
                 )}
                 {baja && noBajar && !resultado && (

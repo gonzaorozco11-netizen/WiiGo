@@ -226,6 +226,8 @@ export const GUIAS: Guia[] = [
       "Si cambiás el % del rubro, te pregunta si lo querés aplicar a todos los productos del rubro.",
       "Tocá <b>Pasar a la venta</b>.",
       "Si el producto ya tenía precio, el precio nuevo entra en lo que pase primero: cuando el operativo pone el cartel y toca <b>Lo puse</b>, o al cierre del turno (13:00 o 21:00). Mientras, ves «Espera cartel». Si es nuevo y no tenía precio, queda a la venta en el momento.",
+      "La columna <b>Ganás</b> te dice lo que te queda limpio de cada venta (después de la mercadería, la bolsita, IVA, IIBB y la tarjeta), en % y en pesos. En «Pasar a la venta» ves cuánto ganás hoy y con el precio nuevo; los que bajan el precio vienen destildados.",
+      "Cuando Alifrut baja un costo, en <b>Ver cambios y actualizar</b> elegís <b>Dejarlo</b> en el precio de hoy o <b>Bajarlo</b>, y cada opción dice cuánto ganás. Si lo dejás, el margen se ajusta solo y no te vuelve a ofrecer bajarlo.",
     ],
     tip: "Los datos del producto (costo, tamaño) están detrás del candado de «Datos del producto», para no cambiarlos sin querer.",
     rel: ["competencia", "carteles"],

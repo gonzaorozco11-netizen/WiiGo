@@ -5,7 +5,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import { esRolInterno } from "@/lib/rolesInternos";
 import { obtenerSesionConPermisos, tienePermiso, PERMISOS } from "@/lib/permisos";
-import { calcularPrecio, mercaderiaDe, MEDIOS, type Granel, type Medio, type Descuenta } from "@/lib/calculoPrecio";
+import { calcularPrecio, margenParaPrecio, mercaderiaDe, MEDIOS, type Granel, type Medio, type Descuenta } from "@/lib/calculoPrecio";
 import { CLAVES_PRECIOS } from "@/lib/configPrecios";
 import { nombreConTamano } from "@/lib/nombreProducto";
 import { insertarTareasEtiqueta } from "@/lib/tareasEtiqueta";
@@ -421,6 +421,10 @@ export async function pasarALaVenta(
     if (!r.ok) continue;
     if (opciones?.noBajar && p.precioHoy && r.publico < p.precioHoy && !bajarIgual.has(p.id)) {
       mantenidos++;
+      // «Se queda» (Gonzalo, 23/12): el margen pasa a ser el que da el precio de hoy,
+      // así «Pasar a la venta» no le vuelve a ofrecer bajarlo.
+      const m = margenParaPrecio(p, datos.config, granel, envases, p.precioHoy);
+      if (m != null && m > 0 && m <= 95) await supabase.from("productos").update({ margen_objetivo: m }).eq("id_producto", p.id);
       continue;
     }
     // Lo que cobra hoy la caja (y dice el cartel puesto).

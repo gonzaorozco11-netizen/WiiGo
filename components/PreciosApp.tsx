@@ -6,6 +6,7 @@ import {
   calcularPrecio,
   costoPorKg,
   costosSobreTotal,
+  gananciaConPrecio,
   hayQueActualizar,
   margenMinimo,
   MEDIOS,
@@ -13,6 +14,7 @@ import {
   type ConfigPrecios,
   type Descuenta,
   type Envase,
+  type Ganancia,
   type Granel,
   type Medio,
   type ResultadoPrecio,
@@ -304,7 +306,7 @@ export default function PreciosApp(props: Props) {
             </small>
           </div>
           <div className="pr-kpi ok">
-            <span>Margen real promedio</span>
+            <span>Ganás en promedio</span>
             <b>{pct(promedio)}</b>
             <small>pagando con {nombreMedio(cfg.escenario).toLowerCase()}</small>
           </div>
@@ -397,7 +399,7 @@ export default function PreciosApp(props: Props) {
           />
         )}
         {ventanaAlifrut === "traer" && <TraerLista onCerrar={cerrarVentanaAlifrut} />}
-        {ventanaAlifrut === "cambios" && <CambiosAlifrut pendientes={pendientesAlifrut} onCerrar={cerrarVentanaAlifrut} />}
+        {ventanaAlifrut === "cambios" && <CambiosAlifrut pendientes={pendientesAlifrut} onCerrar={cerrarVentanaAlifrut} minimo={minimo} />}
         {pestana === "costos" && (
           <Costos
             granel={granel}
@@ -419,6 +421,9 @@ export default function PreciosApp(props: Props) {
       {pasando && (
         <PasarALaVenta
           marcasFabrica={props.marcasFabrica}
+          minimo={minimo}
+          ganaHoy={(p) => gananciaConPrecio(conRubro(p), cfg, granelPorId, envasePorId, cfg.escenario, p.precioHoy)}
+          soloUno={Boolean(soloUno)}
           // Desde el botón del producto abierto: solo ese. Desde arriba: todos los que hay que actualizar.
           items={(soloUno ? calculados.filter((c) => c.p.id === soloUno && c.r.ok) : paraActualizar).map(({ p, r }) => ({ p, r: r as Extract<ResultadoPrecio, { ok: true }> }))}
           onCerrar={() => {
@@ -777,7 +782,7 @@ function Lista(props: {
                 <th>Precio</th>
                 <th>Hoy en venta</th>
                 <th>
-                  Margen real<small>lo que te queda</small>
+                  Ganás<small>limpio, lo que te queda</small>
                 </th>
                 <th>
                   Alifrut<small>al público, a tu tamaño</small>
@@ -934,7 +939,9 @@ function Lista(props: {
                             {r.ok ? (
                               <>
                                 <Margen m={r.enEscenario.margen} minimo={minimo} />
-                                <small className="pr-hoy-ef">pagando con {nombreMedio(cfg.escenario).split(" ")[0].toLowerCase()}</small>
+                                <small className="pr-hoy-ef">
+                                  {pesos(r.enEscenario.ganancia)} por unidad · pagando con {nombreMedio(cfg.escenario).split(" ")[0].toLowerCase()}
+                                </small>
                               </>
                             ) : (
                               "—"
@@ -1809,14 +1816,27 @@ function PasarALaVenta({
   onListo,
   onError,
   marcasFabrica,
+  minimo,
+  ganaHoy,
+  soloUno,
 }: {
   items: { p: ProductoDelModulo; r: Extract<ResultadoPrecio, { ok: true }> }[];
   onCerrar: () => void;
   onListo: (n: number, ids: string[], esperan: number) => void;
   onError: (e: string) => void;
   marcasFabrica?: Record<string, string>;
+  /** Margen mínimo (fracción): por debajo, «Ganás» va en naranja. */
+  minimo: number;
+  /** Cuánto se gana hoy, al precio de la góndola y con el costo de ahora. */
+  ganaHoy: (p: ProductoDelModulo) => Ganancia | null;
+  /** Desde el botón de un producto: ese va tildado aunque baje. */
+  soloUno: boolean;
 }) {
-  const [elegidos, setElegidos] = useState<Set<string>>(() => new Set(items.map((i) => i.p.id)));
+  // Los que bajan el precio vienen destildados (Gonzalo, 23/12): se pasan solo si los tilda.
+  const baja = (i: (typeof items)[number]) => Boolean(i.p.precioHoy && i.r.publico < i.p.precioHoy);
+  const [elegidos, setElegidos] = useState<Set<string>>(() => new Set(items.filter((i) => soloUno || !baja(i)).map((i) => i.p.id)));
+  const pctG = (g: Ganancia | null | undefined) => (g == null || !Number.isFinite(g.margen) ? "—" : `${(Math.round(g.margen * 1000) / 10).toLocaleString("es-AR")} %`);
+  const colorG = (g: Ganancia | null | undefined) => (g && g.margen >= minimo + 0.05 ? "#047857" : "#b45309");
   const [enviando, setEnviando] = useState(false);
 
   async function confirmar() {
@@ -1859,12 +1879,24 @@ function PasarALaVenta({
                   <td>
                     {p.nombre}
                     {marcasFabrica?.[p.id] && <span className="pr-tenue"> ({marcasFabrica[p.id]})</span>}
+                    {baja({ p, r }) && (
+                      <span style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#b45309" }}>Baja el precio{soloUno ? "" : ": tildalo solo si querés bajarlo"}</span>
+                    )}
                   </td>
                   <td className="n">
                     {pesos(p.precioHoy)} → <b>{pesos(r.publico)}</b>
                   </td>
                   <td className="n pr-tenue">
                     efectivo {pesos(p.efectivoHoy ?? p.precioHoy)} → {pesos(r.efectivo)}
+                  </td>
+                  <td className="n" title="Lo que te queda limpio, pagando con tarjeta">
+                    ganás{" "}
+                    {p.precioHoy ? (
+                      <>
+                        <span style={{ color: colorG(ganaHoy(p)) }}>{pctG(ganaHoy(p))}</span> →{" "}
+                      </>
+                    ) : null}
+                    <b style={{ color: colorG(r.enEscenario) }}>{pctG(r.enEscenario)}</b>
                   </td>
                 </tr>
               ))}
