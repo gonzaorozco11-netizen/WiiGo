@@ -9,7 +9,10 @@ import PadFirma from "@/components/PadFirma";
 // sobres (cambio para el que sigue y recaudación), la foto de la plata
 // contada y la firma. Se usa al fichar la salida y en Operaciones → Turnos.
 
-const BILLETES = [20000, 10000, 2000, 1000, 500, 200];
+// 23/12 (Gonzalo): también los de 100, 50, 20 y 10, contados por cantidad como los demás.
+// Antes el de 100 iba junto con las monedas en pesos y los chicos ponían la cantidad
+// de billetes: no les cuadraba y no podían cerrar.
+const BILLETES = [20000, 10000, 2000, 1000, 500, 200, 100, 50, 20, 10];
 
 type Resumen = Awaited<ReturnType<typeof resumenTurnoAbierto>>;
 
@@ -262,21 +265,24 @@ export default function ArqueoCaja({
                 value={cantidades[b] ?? ""}
                 onChange={(e) => setCantidades((c) => ({ ...c, [b]: e.target.value.replace(/[^\d]/g, "") }))}
                 className="w-16 border border-neutral-300 rounded-lg px-2 py-1 text-right"
-                aria-label={`Billetes de ${b}`}
+                aria-label={`Cantidad de billetes de ${b}`}
               />
+              <span className="text-neutral-400 text-[11px]">billetes</span>
               <span className="ml-auto text-neutral-500">{pesos(b * numero(cantidades[b] ?? ""))}</span>
             </label>
           ))}
           <label className="flex items-center gap-2 text-[13px] tabular-nums">
-            <span className="w-20 font-semibold leading-tight">$100 y monedas</span>
+            <span className="w-20 font-semibold leading-tight">Monedas</span>
             <span className="text-neutral-400">$</span>
             <input
               inputMode="numeric"
               value={otros}
               onChange={(e) => setOtros(e.target.value.replace(/[^\d]/g, ""))}
               className="w-24 border border-neutral-300 rounded-lg px-2 py-1 text-right"
-              aria-label="Billetes de 100 y monedas, en pesos"
+              aria-label="Monedas, el total en pesos"
             />
+            <span className="text-neutral-400 text-[11px]">en total</span>
+            <span className="ml-auto text-neutral-500">{pesos(numero(otros))}</span>
           </label>
         </div>
         {algoContado && (

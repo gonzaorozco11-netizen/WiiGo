@@ -594,7 +594,7 @@ function DetalleArqueo({ turno, puedeAdministrar }: { turno: Turno; puedeAdminis
         {billetes.length > 0 && (
           <p className="text-neutral-500">
             Contó:{" "}
-            {billetes.map(([b, n]) => (b === "otros" ? `$${formatearMonto(Number(n))} en billetes chicos y monedas` : `${n} de $${formatearMonto(Number(b))}`)).join(" · ")}
+            {billetes.map(([b, n]) => (b === "otros" ? `$${formatearMonto(Number(n))} en monedas` : `${n} de $${formatearMonto(Number(b))}`)).join(" · ")}
           </p>
         )}
         {turno.observaciones && <p className="text-neutral-500">Observaciones: {turno.observaciones}</p>}

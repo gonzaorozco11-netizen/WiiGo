@@ -506,7 +506,7 @@ export const GUIAS: Guia[] = [
     rutas: ["/turnos"],
     pasos: [
       "En <b>Turnos</b>, tocá <b>🔒 Cerrar turno (arqueo)</b>. Arriba ves cuánto <b>tendría que haber</b>.",
-      "En <b>Contá por billete</b>, cargá cuántos billetes hay de cada uno. Te dice si <b>cuadra ✓</b> o cuánto sobra o falta. Si no cuadra, escribí qué pasó.",
+      "En <b>Contá por billete</b>, cargá cuántos billetes hay de cada uno (de $20.000 a $10). Las monedas van aparte, el total en pesos. Te dice si <b>cuadra ✓</b> o cuánto sobra o falta. Si no cuadra, escribí qué pasó.",
       "Separá la plata en dos sobres: el <b>de cambio</b>, para el que sigue (billetes chicos), y el <b>de recaudación</b> de tu turno, con tu nombre, la fecha y el monto, cerrado.",
       "Tocá <b>📷 Sacar la foto</b> de la plata contada y los dos sobres, y firmá.",
       "Tocá <b>Confirmar cierre</b>. Si falta algo, el botón te dice qué.",

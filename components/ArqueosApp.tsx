@@ -452,7 +452,7 @@ function Detalle({ f, onCerrar, onControlada }: { f: ArqueoFila; onCerrar: () =>
               {billetes.map(([b, n]) => (
                 <div key={b} className="border border-neutral-200 rounded-lg py-1.5">
                   <b className="block text-sm">{b === "otros" ? pesos(Number(n)) : n}</b>
-                  {b === "otros" ? "chicos y monedas" : pesos(Number(b))}
+                  {b === "otros" ? "monedas" : pesos(Number(b))}
                 </div>
               ))}
             </div>
