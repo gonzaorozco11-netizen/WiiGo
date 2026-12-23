@@ -3,10 +3,12 @@
 // La historia de Instagram de una oferta (Gonzalo, 19/12: «que se genere una historia
 // de las ofertas para que podamos subir a Instagram tanto las marcas como yo»).
 // La imagen la arma el servidor (app/api/historia-oferta/[id]) con uno de los 10 diseños
-// de lib/historiaOfertaDiseno.tsx. Van rotando: cada vez que se toca sale el siguiente,
-// así no se suben dos iguales seguidas. Abre «Compartir» del celular (o la descarga en la compu).
+// de lib/historiaOfertaDiseno.tsx.
+// 23/12 (Gonzalo: «antes de descargar poder ver cuál es la historia así la elijo»): el botón
+// abre una vista previa con ‹ › para pasar de diseño, y recién ahí se comparte o descarga.
+// Arranca en el siguiente al último que se usó, así no se suben dos iguales seguidas.
 // La usan el portal de marcas y la pantalla Historias.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CANTIDAD_DISENOS, type TipoHistoria } from "@/lib/historiaOfertaDiseno";
 
 const CLAVE = "wiigo.historia-oferta.diseno";
@@ -16,11 +18,18 @@ function siguienteDiseno() {
   try {
     const guardado = localStorage.getItem(CLAVE);
     if (guardado !== null) n = (Number(guardado) + 1) % CANTIDAD_DISENOS;
-    localStorage.setItem(CLAVE, String(n));
   } catch {
     // Sin localStorage: queda al azar.
   }
   return n;
+}
+
+function recordarDiseno(n: number) {
+  try {
+    localStorage.setItem(CLAVE, String(n));
+  } catch {
+    // Sin localStorage: no pasa nada.
+  }
 }
 
 const nombreArchivo = (nombre: string) =>
@@ -33,22 +42,63 @@ const nombreArchivo = (nombre: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 40);
 
+type Vista = { n: number; archivo: File; url: string };
+
 /** tipo: oferta (con el %), nuevo (entró al local) o volvio (volvió a la góndola). */
 export default function HistoriaOferta({ oferta, tipo = "oferta", className }: { oferta: { idProducto: string; nombre: string }; tipo?: TipoHistoria; className?: string }) {
-  const [estado, setEstado] = useState<"" | "armando" | "listo" | "error">("");
+  const [abierta, setAbierta] = useState(false);
+  const [n, setN] = useState(0);
+  const [vista, setVista] = useState<Vista | null>(null);
+  const [estado, setEstado] = useState<"" | "armando" | "error" | "listo">("");
+  const pedido = useRef(0);
 
-  async function compartir() {
+  // Arma la imagen del diseño n. Ya queda lista para compartir: así el «Compartir» del
+  // iPhone abre en el toque (si se espera al servidor después del toque, Safari lo bloquea).
+  async function armar(d: number) {
+    const id = ++pedido.current;
+    setN(d);
     setEstado("armando");
-    const n = siguienteDiseno();
     let blob: Blob | null = null;
     try {
-      const r = await fetch(`/api/historia-oferta/${oferta.idProducto}?d=${n}&tipo=${tipo}`);
+      const r = await fetch(`/api/historia-oferta/${oferta.idProducto}?d=${d}&tipo=${tipo}`);
       if (r.ok) blob = await r.blob();
     } catch {
       blob = null;
     }
+    if (id !== pedido.current) return; // ya pidió otro diseño
     if (!blob) return setEstado("error");
-    const archivo = new File([blob], `wiigo-${tipo}-${nombreArchivo(oferta.nombre)}-${n + 1}.png`, { type: "image/png" });
+    const archivo = new File([blob], `wiigo-${tipo}-${nombreArchivo(oferta.nombre)}-${d + 1}.png`, { type: "image/png" });
+    setVista((v) => {
+      if (v) URL.revokeObjectURL(v.url);
+      return { n: d, archivo, url: URL.createObjectURL(archivo) };
+    });
+    setEstado("");
+  }
+
+  useEffect(() => {
+    return () => {
+      if (vista) URL.revokeObjectURL(vista.url);
+    };
+  }, [vista]);
+
+  function abrir() {
+    setAbierta(true);
+    void armar(siguienteDiseno());
+  }
+
+  function cerrar() {
+    pedido.current++;
+    setAbierta(false);
+    setVista(null);
+    setEstado("");
+  }
+
+  const mover = (paso: number) => void armar((n + paso + CANTIDAD_DISENOS) % CANTIDAD_DISENOS);
+
+  async function usarEsta() {
+    if (!vista) return;
+    recordarDiseno(vista.n);
+    const archivo = vista.archivo;
     const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
     let compartida = false;
     if (nav.share && nav.canShare?.({ files: [archivo] })) {
@@ -61,24 +111,68 @@ export default function HistoriaOferta({ oferta, tipo = "oferta", className }: {
       }
     }
     if (!compartida) {
-      const url = URL.createObjectURL(archivo);
       const a = document.createElement("a");
-      a.href = url;
+      a.href = vista.url;
       a.download = archivo.name;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
     setEstado("listo");
   }
 
+  const flecha = "grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white text-2xl font-black text-[#2d2d2d] disabled:opacity-40";
+
   return (
-    <button
-      type="button"
-      onClick={compartir}
-      disabled={estado === "armando"}
-      className={className ?? "rounded-xl border-2 border-[#2d2d2d] bg-white px-3 py-2 text-sm font-bold text-[#2d2d2d] disabled:opacity-50"}
-    >
-      {estado === "armando" ? "Armando…" : estado === "error" ? "No se pudo armar, probá de nuevo" : estado === "listo" ? "✓ Lista · tocá para otro diseño" : "📸 Historia para Instagram"}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={abrir}
+        className={className ?? "rounded-xl border-2 border-[#2d2d2d] bg-white px-3 py-2 text-sm font-bold text-[#2d2d2d]"}
+      >
+        📸 Historia para Instagram
+      </button>
+      {abierta && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/80 p-4" role="dialog" aria-modal="true" aria-label={`Historia de ${oferta.nombre}`} onClick={cerrar}>
+          <div className="flex w-full max-w-md items-center justify-between text-white" onClick={(e) => e.stopPropagation()}>
+            <span className="text-sm font-bold">
+              Diseño {n + 1} de {CANTIDAD_DISENOS}
+            </span>
+            <button type="button" onClick={cerrar} className="rounded-full bg-white/15 px-3 py-1 text-sm font-bold">
+              ✕ Cerrar
+            </button>
+          </div>
+          <div className="flex w-full max-w-md items-center justify-center gap-2" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className={flecha} onClick={() => mover(-1)} aria-label="Diseño anterior">
+              ‹
+            </button>
+            <div className="relative grid aspect-[9/16] h-[min(68vh,calc((100vw-8rem)*16/9))] place-items-center overflow-hidden rounded-2xl bg-neutral-800">
+              {vista && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={vista.url} alt={`Diseño ${vista.n + 1}`} className={`h-full w-full object-contain ${estado === "armando" ? "opacity-40" : ""}`} />
+              )}
+              {estado === "armando" && <span className="absolute rounded-full bg-black/60 px-3 py-1 text-sm font-bold text-white">Armando…</span>}
+              {estado === "error" && (
+                <button type="button" onClick={() => void armar(n)} className="absolute rounded-xl bg-white px-3 py-2 text-sm font-bold text-[#2d2d2d]">
+                  No se pudo armar · probá de nuevo
+                </button>
+              )}
+            </div>
+            <button type="button" className={flecha} onClick={() => mover(1)} aria-label="Diseño siguiente">
+              ›
+            </button>
+          </div>
+          <div className="flex w-full max-w-md flex-col gap-1" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={usarEsta}
+              disabled={!vista || estado === "armando" || estado === "error"}
+              className="w-full rounded-xl bg-white py-3 text-base font-black text-[#2d2d2d] disabled:opacity-50"
+            >
+              {estado === "listo" ? "✓ Lista · tocá para bajarla de nuevo" : "Usar esta: compartir o descargar"}
+            </button>
+            <p className="text-center text-xs text-white/70">Pasá con ‹ › hasta la que más te guste.</p>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
