@@ -1121,6 +1121,15 @@ export default function AsesorApp({
     setMargen(nuevo);
     guardarMargenDePantalla(nuevo);
   }
+  // ?ver=nutris (Gonzalo, 26/12): el link para mostrarle a una nutricionista cómo se ven
+  // las fichas. Abre directo en la lista de profesionales y no cuenta visitas.
+  const esMuestraRef = useRef(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("ver") !== "nutris") return;
+    esMuestraRef.current = true;
+    const id = window.setTimeout(() => setPantalla("profesionales"), 0);
+    return () => window.clearTimeout(id);
+  }, []);
   // ?diagnostico=1: qué aparato es, cuánto mide y si la página se pasa de ancho.
   const [diagnostico, setDiagnostico] = useState<ReturnType<typeof datosDelAparato> | null>(null);
   useEffect(() => {
@@ -1504,6 +1513,9 @@ export default function AsesorApp({
   // igual.
   function contarVisita(idProfesional: string | null, evento: "FICHA" | "CONOCEME_FIN" | "RESERVAR") {
     if (!idProfesional) return;
+    // Abierta desde el link para mostrarle a una nutri nueva (?ver=nutris): no cuenta
+    // como visita del local, así no se inflan los números de las que ya están.
+    if (esMuestraRef.current) return;
     fetch("/api/asesor/evento", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1639,7 +1651,8 @@ export default function AsesorApp({
     limpiarTimersInactividad();
     setIdleWarning(false);
     setIdleCountdown(IDLE_COUNTDOWN_S);
-    if (pantalla === "home") return;
+    // Desde el link de muestra (?ver=nutris) no vuelve sola al inicio: la nutri lee tranquila.
+    if (pantalla === "home" || esMuestraRef.current) return;
     idleTimerRef.current = setTimeout(() => {
       setIdleWarning(true);
       let restante = IDLE_COUNTDOWN_S;
