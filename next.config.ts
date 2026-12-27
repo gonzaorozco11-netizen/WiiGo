@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   // del disco: sin esto Vercel no los sube junto con la función.
   outputFileTracingIncludes: {
     "/api/historia-oferta/[id]": ["./assets/historias/**"],
+    "/api/historia-combo/[id]": ["./assets/historias/**"],
   },
   // Las Server Actions rechazan de entrada cualquier request de más de 1MB
   // (default de Next) — una foto de producto sacada con el celular pesa
