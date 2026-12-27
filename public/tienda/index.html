@@ -1005,12 +1005,24 @@ label.fc-t{display:block}
   .pf-hero{margin:0;border-radius:22px;height:420px}
   .pf-turno{max-width:560px}
 }
+/* Ofertas (27/12): el precio de antes tachado, el nuevo y el % en rojo */
+.of-antes{color:#8a857b;font:600 .85em var(--texto);letter-spacing:0;margin-right:6px}
+.it-pr .of-antes{font-size:13.5px;margin-right:0}
+.t-precio .of-antes{display:block;font-size:13.5px}
+.t-precio .of-antes+b{display:inline-block}
+.f-precio .of-antes{display:block;font-size:18px}
+.of-pct{display:inline-block;font:800 12px/1.5 var(--texto);letter-spacing:0;background:#c8553d;color:#fff;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle;white-space:nowrap}
+.it-pr .of-pct{margin-left:0;align-self:center}
+.eleg-tx .of-pct{margin:0 0 0 4px}.eleg-tx .of-antes{margin-right:4px}
+.f-precio .of-pct{font-size:14px;padding:3px 10px;margin-left:10px}
+.linea-ped small strong{color:var(--tinta)}
+.total.of-ahorro{font-size:14px;color:#b5452e}.total.of-ahorro b{font-size:15px;color:#b5452e}
 </style>
 </head>
 <body>
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=60"></script>
+<script src="app.js?v=61"></script>
 </body>
 </html>

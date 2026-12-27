@@ -183,6 +183,14 @@
   var PROD = D.productos.map(function (p) {
     var x = {}; for (var k in p) x[k] = p[k];
     x.t = titulo(p.n); x.busca = norm([p.n, p.m, p.mf, p.sc, p.c, (p.ob || []).join(' '), p.o, (p.v || []).map(function (v) { return v.n; }).join(' ')].join(' '));
+    // Oferta (27/12): la misma cuenta que el servidor (lib/precios.ts). `p` y `e` quedan con lo que se cobra;
+    // `l` guarda el precio de antes, para tacharlo, y `eb` el de efectivo de antes. La oferta y el efectivo
+    // no se suman: se cobra el menor (Gonzalo, 27/12).
+    if (Number(p.dto) > 0) {
+      x.l = p.p; x.eb = p.e || null;
+      x.p = Math.round(p.p * (1 - Number(p.dto) / 100));
+      x.e = p.e ? Math.min(p.e, x.p) : null;
+    }
     x.dias = p.alta ? Math.floor((HOY - new Date(p.alta + 'T12:00:00').getTime()) / 864e5) : 999;
     x.lugar = p.o ? lugarClave(p.o) : null; return x;
   });
@@ -383,11 +391,20 @@
   }
   function conPromo(p, activa) {
     if (!activa || !PROMO || p.m !== PROMO.m) return { g: p.p, e: p.e || p.p };
-    var g = Math.round(p.p * (1 - PROMO.pct / 100));
+    // Con una oferta propia, no se suman: vale el % más grande, sobre el precio de antes.
+    var g = Math.round((p.l || p.p) * (1 - Math.max(PROMO.pct, Number(p.dto) || 0) / 100));
     return { g: g, e: Math.min(p.e || p.p, g) };
   }
+  // El precio en oferta (Gonzalo, 27/12, maqueta aprobada): el de antes tachado, el nuevo y el %.
+  function tachado(p) { return p.l ? '<s class="of-antes">' + plata(p.l) + '</s>' : ''; }
+  function chapaOferta(p, larga) { return p.l ? '<em class="of-pct">−' + Number(p.dto) + '%' + (larga ? ' OFERTA' : '') + '</em>' : ''; }
+  function textoEfectivo(p) { return p.l && (p.e || p.p) >= p.p ? 'mismo precio en efectivo' : plata(p.e || p.p) + ' efectivo'; }
+  function precioLinea(p, q) {
+    return (p.l ? '<s class="of-antes">' + plata(p.l * q) + '</s> <strong>' + plata(p.p * q) + '</strong>' : plata(p.p * q)) + ' · efectivo ' + plata((p.e || p.p) * q);
+  }
   function totales() {
-    var t = { u: 0, g: 0, e: 0, p: 0, promoD: 0 };
+    var t = { u: 0, g: 0, e: 0, p: 0, promoD: 0, of: 0 };
+    carrito.forEach(function (l) { var p = POR_ID[l.id]; if (p.l) t.of += (p.l - p.p) * l.q; });
     var act = promoActiva();
     carrito.forEach(function (l) { var p = POR_ID[l.id]; var c = conPromo(p, act); t.u += l.q; t.g += c.g * l.q; t.e += c.e * l.q; t.promoD += (p.p - c.g) * l.q; });
     t.promo = act && t.promoD > 0;
@@ -401,7 +418,9 @@
     var promo = '';
     if (PROMO && t.promo) promo = '<div class="total combo-ok"' + (estilo || '') + '><span>🏷️ Promo ' + esc(PROMO.m) + ' −' + PROMO.pct + '%</span><b>−' + plata(t.promoD) + '</b></div>';
     else if (PROMO && carrito.some(function (l) { var p = POR_ID[l.id]; return p && p.m === PROMO.m; })) promo = '<div class="total combo-ok"' + (estilo || '') + '><span>🏷️ Sumá cualquier otro producto y ' + esc(PROMO.m) + ' baja −' + PROMO.pct + '%</span></div>';
-    return promo + (t.combos || []).map(function (a) { return '<div class="total combo-ok"' + (estilo || '') + '><span>🎁 Combo ' + esc(a.c.n) + (a.veces > 1 ? ' ×' + a.veces : '') + '</span><b>−' + plata(a.d) + '</b></div>'; }).join('');
+    // Informativo: los renglones ya van con el precio de oferta.
+    var ofertas = t.of > 0 ? '<div class="total of-ahorro"><span>🏷️ Ahorrás por ofertas</span><b>−' + plata(t.of) + '</b></div>' : '';
+    return ofertas + promo + (t.combos || []).map(function (a) { return '<div class="total combo-ok"' + (estilo || '') + '><span>🎁 Combo ' + esc(a.c.n) + (a.veces > 1 ? ' ×' + a.veces : '') + '</span><b>−' + plata(a.d) + '</b></div>'; }).join('');
   }
   function aviso(t) { var d = document.createElement('div'); d.className = 'aviso'; d.setAttribute('role', 'status'); d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 1800); }
 
@@ -436,7 +455,7 @@
       precioTarjeta(p) + '<div data-acc="' + p.id + '">' + boton(p) + '</div></div></article>';
   }
   // Sin stock se muestra el producto, pero sin precio (Gonzalo, 2026-11-14).
-  function precioTarjeta(p) { return p.s > 0 ? '<div class="t-precio"><b>' + plata(p.p) + '</b><span>' + plata(p.e || p.p) + ' efectivo</span></div>' : '<div class="t-precio"><span style="color:var(--gris)">Sin stock por ahora</span></div>'; }
+  function precioTarjeta(p) { return p.s > 0 ? '<div class="t-precio">' + tachado(p) + '<b>' + plata(p.p) + '</b>' + chapaOferta(p) + '<span>' + textoEfectivo(p) + '</span></div>' : '<div class="t-precio"><span style="color:var(--gris)">Sin stock por ahora</span></div>'; }
   // Formato de app de delivery (Gonzalo, 16/11, maqueta aprobada): texto a la izquierda y la foto a la
   // derecha con el «+» encima, que pasa a «− cantidad +». Con sabores, el «+» abre la ficha para elegirlo.
   function cuantosDe(p) { return carrito.filter(function (l) { return l.id === p.id; }).reduce(function (a, l) { return a + l.q; }, 0); }
@@ -472,7 +491,7 @@
       '<span class="it-nom">' + esc(nm.nom) + '</span><span class="it-mar">' + esc(nm.mar) + '</span>' +
       // Las estrellas de los clientes (18/11), si tiene opiniones.
       (p.rc ? '<span class="it-est">' + estrellas(p.r) + ' ' + coma(p.r) + ' <small>(' + p.rc + ')</small></span>' : '') +
-      (sin ? '<span class="it-sin">Sin stock por ahora</span>' : '<span class="it-pr"><b>' + plata(p.p) + '</b><span>' + plata(p.e || p.p) + ' efectivo</span></span>' + (p.s <= 2 ? '<span class="it-poco">Últimas ' + p.s + '</span>' : '')) +
+      (sin ? '<span class="it-sin">Sin stock por ahora</span>' : (p.l ? '<span class="it-pr">' + tachado(p) + '<b>' + plata(p.p) + '</b>' + chapaOferta(p) + '</span><span class="it-pr"><span>' + textoEfectivo(p) + '</span></span>' : '<span class="it-pr"><b>' + plata(p.p) + '</b><span>' + textoEfectivo(p) + '</span></span>') + (p.s <= 2 ? '<span class="it-poco">Últimas ' + p.s + '</span>' : '')) +
       '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></article>';
   }
   void kcalItem;
@@ -544,7 +563,7 @@
   // calificado y lo más vendido primero. Siempre dice por qué se lo mostramos.
   function tarjetaChica(p, abajo) {
     return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
-      '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(partirNombre(p).nom) + '</span><b>' + plata(p.p) + '</b>' + (abajo ? '<small class="eleg-por">' + abajo + '</small>' : '') + '</button></article>';
+      '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(partirNombre(p).nom) + '</span><b>' + tachado(p) + plata(p.p) + chapaOferta(p) + '</b>' + (abajo ? '<small class="eleg-por">' + abajo + '</small>' : '') + '</button></article>';
   }
   function paraVos() {
     var u = S.usuario; if (!u || !u.compras || !u.compras.length) return '';
@@ -595,14 +614,14 @@
     }).join('') + '</div>';
     var elegido = S.marcaIni ? '' : '<section class="rubro-sec" id="s-elegido"><h2 class="seccion">Lo más elegido</h2><div class="elegidos">' + dest.map(function (p) {
       return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
-        '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + plata(p.p) + '</b></button></article>';
+        '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + tachado(p) + plata(p.p) + chapaOferta(p) + '</b></button></article>';
     }).join('') + '</div>' +
       (OFERTAS.length ? '<button class="ver-mas" data-a="ofertas">🏷️ Ofertas (' + OFERTAS.length + ')</button>' : '') + '</section>' +
       // «¡Volvieron!» (Gonzalo, 17/12): entre «Lo más elegido» y «Productos nuevos», las mismas tarjetas.
       (VOLVIERON.length ? '<section class="rubro-sec" id="s-volvieron"><h2 class="seccion">¡Volvieron! 🙌</h2><p class="rub-cant">Se habían agotado y ya los tenemos de nuevo</p><div class="elegidos">' +
         VOLVIERON.map(function (p) {
           return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<span class="eleg-nuevo eleg-volvio">¡Volvió!</span><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
-            '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + plata(p.p) + '</b></button></article>';
+            '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + tachado(p) + plata(p.p) + chapaOferta(p) + '</b></button></article>';
         }).join('') + '</div></section>' : '') +
       // «Productos nuevos» (Gonzalo, 21/11): lo último que se sumó al sistema, con stock, el más nuevo primero.
       // Mismas tarjetas que «Lo más elegido»; «Ver todos» abre la lista completa.
@@ -610,7 +629,7 @@
         (NUEVOS.length > 10 ? '<button data-a="nuevos">Ver todos (' + NUEVOS.length + ') ›</button>' : '') + '</div><div class="elegidos">' +
         NUEVOS.slice(0, 10).map(function (p) {
           return '<article class="eleg"><div class="it-ft">' + botonFav(p) + '<span class="eleg-nuevo">Nuevo</span><button class="it-foto" data-a="ficha" data-id="' + p.id + '" aria-label="Ver ' + esc(p.t) + '">' + foto(p, 256) + '</button><div class="it-acc" data-acc="' + p.id + '" data-tipo="item">' + botonItem(p) + '</div></div>' +
-            '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + plata(p.p) + '</b></button></article>';
+            '<button class="eleg-tx" data-a="ficha" data-id="' + p.id + '"><span>' + esc(p.t) + '</span><b>' + tachado(p) + plata(p.p) + chapaOferta(p) + '</b></button></article>';
         }).join('') + '</div></section>' : '');
     var secciones = subsMarca ? subsMarca.map(function (s, i) {
       return '<section class="rubro-sec" id="s-s' + i + '"><h2 class="seccion">' + esc(s[0]) + '</h2><p class="rub-cant">' + s[1].length + (s[1].length === 1 ? ' producto' : ' productos') + ' de ' + esc(nombreMarca(S.marcaIni)) + '</p>' + grilla(ordenar(s[1])) + '</section>';
@@ -794,8 +813,8 @@
     return '<div class="fondo" data-a="cerrar-ficha"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="' + esc(p.t) + '"><div class="hoja-cab"><span></span><button class="redondo" data-a="cerrar-ficha" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div><div class="hoja-cuerpo">' +
       '<div class="f-foto">' + foto(p, 828) + '</div><h2 class="f-nombre">' + esc(p.t) + '</h2><span class="f-de">' + esc(nombreMarca(p.mf || p.m)) + ' · ' + esc(p.sc) + '</span>' +
       (p.rc ? '<div class="f-est">' + estrellas(p.r) + ' <b>' + coma(p.r) + '</b> · ' + p.rc + (p.rc === 1 ? ' opinión' : ' opiniones') + '</div>' : '') +
-      (p.s > 0 ? '<div class="f-precio"><b>' + plata(p.p) + '</b><span>' + plata(p.e || p.p) + ' efectivo</span></div>' : '<div class="f-precio"><span style="color:var(--gris)">Sin stock por ahora. Preguntá en la estación cuándo entra.</span></div>') +
-      (PROMO && p.m === PROMO.m && p.s > 0 ? '<p class="combo-ok" style="margin:6px 0 0;padding:6px 10px;border-radius:10px;font-size:13px">🏷️ <b>' + plata(Math.round(p.p * (1 - PROMO.pct / 100))) + '</b> llevando cualquier otro producto (−' + PROMO.pct + '% hasta el ' + esc(PROMO.hasta) + ')</p>' : '') + sabores(p) + '<div style="margin-top:10px" data-acc="' + p.id + '">' + boton(p) + '</div>' +
+      (p.s > 0 ? '<div class="f-precio">' + tachado(p) + '<b>' + plata(p.p) + chapaOferta(p, true) + '</b><span>' + textoEfectivo(p) + '</span></div>' : '<div class="f-precio"><span style="color:var(--gris)">Sin stock por ahora. Preguntá en la estación cuándo entra.</span></div>') +
+      (PROMO && p.m === PROMO.m && p.s > 0 && conPromo(p, true).g < p.p ? '<p class="combo-ok" style="margin:6px 0 0;padding:6px 10px;border-radius:10px;font-size:13px">🏷️ <b>' + plata(conPromo(p, true).g) + '</b> llevando cualquier otro producto (−' + PROMO.pct + '% hasta el ' + esc(PROMO.hasta) + ')</p>' : '') + sabores(p) + '<div style="margin-top:10px" data-acc="' + p.id + '">' + boton(p) + '</div>' +
       // Compartir con un amigo (Gonzalo, 16/11): WhatsApp o lo que tenga el celu.
       '<button class="compartir" data-a="compartir" data-id="' + p.id + '">' + ic('compartir', 18) + 'Compartir con un amigo</button>' +
       // Nutrición en números, sin explicación. Después, el texto chico.
@@ -1067,7 +1086,7 @@
     if (!S.pedido) return '';
     var t = totales();
     return '<div class="fondo" data-a="cerrar-pedido"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="Mi pedido"><div class="hoja-cab"><h2>Mi pedido</h2><button class="redondo" data-a="cerrar-pedido" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div><div class="hoja-cuerpo">' +
-      (carrito.length ? carrito.map(function (l) { var p = POR_ID[l.id]; return '<div class="linea-ped" data-k="' + esc(l.id + '|' + (l.v || '')) + '"><span class="mini">' + foto(p) + '</span><span><b>' + esc(p.t) + (l.v ? ' — ' + esc(l.v) : '') + '</b><small>' + plata(p.p * l.q) + ' · efectivo ' + plata((p.e || p.p) * l.q) + '</small></span><div class="paso"><button data-a="p-restar" data-id="' + l.id + '" data-v="' + esc(l.v || '') + '" aria-label="Uno menos">−</button><span>' + l.q + '</span><button data-a="p-sumar" data-id="' + l.id + '" data-v="' + esc(l.v || '') + '" aria-label="Uno más">+</button></div></div>'; }).join('') : '<div class="vacio">Todavía no agregaste nada.</div>') + '</div>' +
+      (carrito.length ? carrito.map(function (l) { var p = POR_ID[l.id]; return '<div class="linea-ped" data-k="' + esc(l.id + '|' + (l.v || '')) + '"><span class="mini">' + foto(p) + '</span><span><b>' + esc(p.t) + (l.v ? ' — ' + esc(l.v) : '') + '</b><small>' + precioLinea(p, l.q) + '</small></span><div class="paso"><button data-a="p-restar" data-id="' + l.id + '" data-v="' + esc(l.v || '') + '" aria-label="Uno menos">−</button><span>' + l.q + '</span><button data-a="p-sumar" data-id="' + l.id + '" data-v="' + esc(l.v || '') + '" aria-label="Uno más">+</button></div></div>'; }).join('') : '<div class="vacio">Todavía no agregaste nada.</div>') + '</div>' +
       (carrito.length ? '<div class="hoja-pie">' + filasCombos(t) + '<div class="total"><span>Total</span><b>' + plata(t.g) + '</b></div><div class="total ef"><span>Pagando en efectivo al retirar</span><b>' + plata(t.e) + '</b></div>' +
       '<div class="total" style="font-size:14px"><span>' + (S.usuario ? 'Sumás en WiiGo Club' : '<button data-a="cuenta" style="border:0;background:none;padding:0;color:var(--energia);font-weight:800;text-decoration:underline">Entrá con tu DNI</button> y sumás') + '</span><b style="font-size:16px;color:var(--energia)">+' + t.p + ' puntos</b></div><span class="nota">Lo retirás en <a class="dir-mapa" href="' + MAPA + '" target="_blank" rel="noopener">Arístides Villanueva 256</a>, listo en menos de 15 minutos.</span><button class="agregar" style="min-height:52px" data-a="continuar">Continuar</button></div>' : '') + '</section>';
   }
@@ -1128,7 +1147,7 @@
       var boton = q > 0
         ? '<div class="paso reco-paso"><button data-a="reco-restar" data-id="' + esc(id) + '" aria-label="Uno menos">−</button><span>' + q + '</span><button data-a="reco-sumar" data-id="' + esc(id) + '" aria-label="Uno más">+</button></div>'
         : '<button class="reco-mas" data-a="reco-sumar" data-id="' + esc(id) + '">+ Agregar</button>';
-      return '<div class="reco"><span class="reco-foto">' + foto(p) + '</span><b>' + esc(partirNombre(p).nom) + '</b>' + (v ? '<small>' + esc(v) + '</small>' : '') + '<small class="reco-precio">' + plata(p.p) + '</small>' + boton + '</div>';
+      return '<div class="reco"><span class="reco-foto">' + foto(p) + '</span><b>' + esc(partirNombre(p).nom) + '</b>' + (v ? '<small>' + esc(v) + '</small>' : '') + '<small class="reco-precio">' + tachado(p) + plata(p.p) + '</small>' + boton + '</div>';
     }).join('');
     return '<div class="fondo" data-a="reco-seguir"></div><section class="hoja" role="dialog" aria-modal="true" aria-label="Te recomendamos"><div class="hoja-cab"><h2 style="font-size:19px;text-wrap:balance">' + tit + '</h2><button class="redondo" data-a="reco-seguir" aria-label="Cerrar">' + ic('cruz', 20) + '</button></div>' +
       '<div class="hoja-cuerpo"><p class="reco-sub">' + sub + '</p><div class="recos">' + tarjetas + '</div></div>' +
@@ -1713,7 +1732,7 @@
       if (!l) fila.remove();
       else {
         var q = fila.querySelector('.paso span'); if (q) q.textContent = l.q;
-        var sm = fila.querySelector('small'); if (sm) sm.textContent = plata(p.p * l.q) + ' · efectivo ' + plata((p.e || p.p) * l.q);
+        var sm = fila.querySelector('small'); if (sm) sm.innerHTML = precioLinea(p, l.q);
       }
     }
     // El pie (totales, combos, puntos) se arma de nuevo: no tiene fotos.
