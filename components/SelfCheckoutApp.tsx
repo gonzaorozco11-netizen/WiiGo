@@ -1653,7 +1653,7 @@ export default function SelfCheckoutApp({
     return () => clearInterval(t);
   }, []);
   const idsCargados = useMemo(() => new Set(variantes.map((v) => v.id_variante)), [variantes]);
-  const productosCargados = useMemo(() => new Set(productos.map((p) => p.id_producto)), [productos]);
+  const productosCargados = useMemo(() => new Map(productos.map((p) => [p.id_producto, p.nombre])), [productos]);
 
   useEffect(() => {
     let cancelado = false;
@@ -1672,7 +1672,14 @@ export default function SelfCheckoutApp({
         const distinto =
           p.variantes.length !== idsCargados.size ||
           p.variantes.some((v) => !idsCargados.has(v.idVariante)) ||
-          p.productos.some((x) => (x.precio ?? 0) > 0 && !productosCargados.has(x.idProducto));
+          p.productos.some((x) => (x.precio ?? 0) > 0 && !productosCargados.has(x.idProducto)) ||
+          // Y un nombre cambiado: si no, el precio nuevo se veía con el nombre viejo hasta
+          // las 4 (las bananitas a $4.500 decían «100 g», 28/12).
+          // El cargado puede traer la marca atrás, «(Entre Nuts)»: eso no es un cambio.
+          (p.nombres ?? []).some((x) => {
+            const cargado = productosCargados.get(x.idProducto);
+            return cargado !== undefined && cargado !== x.nombre && !cargado.startsWith(`${x.nombre} (`);
+          });
         if (distinto) setHayCatalogoNuevo(true);
         // Los combos, con la misma consulta: si cambió un precio, se ve sin recargar (17/11).
         if (p.combos) {

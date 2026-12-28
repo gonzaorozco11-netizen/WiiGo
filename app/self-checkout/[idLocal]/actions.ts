@@ -90,15 +90,21 @@ export async function obtenerPreciosLocal(): Promise<{
   combos: Awaited<ReturnType<typeof traerCombos>> | null;
   /** La promo de marca vigente (lib/promoMarca.ts); null si no hay. */
   promoMarca?: Awaited<ReturnType<typeof traerPromoMarca>>;
+  /** Los productos tocados en la última media hora, con su nombre (sin la marca de fábrica): si alguno cambió de nombre, el tótem recarga (28/12, las bananitas de 100 a 200 g). */
+  nombres?: { idProducto: string; nombre: string }[];
 }> {
   const supabase = getSupabaseServerClient();
-  const [v, p, combos, promoMarca] = await Promise.all([
+  const desde = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const [v, p, combos, promoMarca, tocados] = await Promise.all([
     supabase.from("variantes_producto").select("id_variante, precio_venta, precio_efectivo").eq("estado", "ACTIVO"),
     supabase.from("productos").select("id_producto, precio_venta, precio_efectivo").eq("estado", "ACTIVO"),
     traerCombos(supabase).catch(() => null),
     traerPromoMarca(supabase),
+    // Solo lo recién tocado: casi siempre vuelve vacío y no gasta tráfico.
+    supabase.from("productos").select("id_producto, nombre").eq("estado", "ACTIVO").gte("fecha_actualizacion", desde),
   ]);
   return {
+    nombres: (tocados.data ?? []).map((r) => ({ idProducto: r.id_producto as string, nombre: r.nombre as string })),
     combos,
     promoMarca,
     variantes: (v.data ?? []).map((r) => ({

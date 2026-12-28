@@ -18,7 +18,7 @@ const IMPULSO = [
   "fc7e9ef5-f1c7-4400-ace8-79704e2201f1", // Barritas proteicas frutilla
   "608e3eca-9610-4540-9e9d-744995aea303", // Barritas proteicas chocolate y avellanas
   "829e37ac-5fa3-4398-a0d5-251c22efc2c7", // Maní con sal 250 g $2.000 (44 %)
-  "671e839c-7d15-4816-bb90-519c85cc5162", // Bananitas chips 100 g $2.300
+  "671e839c-7d15-4816-bb90-519c85cc5162", // Bananitas chips 200 g $4.500
 ];
 const MEMBRILLO = "0a761494-a33c-4db5-9c84-788cfc8e6e1c";
 const BARRITAS = ["ab5df983-920a-4009-a85d-e33b30a2440f", "fc7e9ef5-f1c7-4400-ace8-79704e2201f1", "608e3eca-9610-4540-9e9d-744995aea303", "e1e3049d-b828-471c-941e-49eb0779ab01", "5d0cfce7-e3c8-4658-9b7d-fa9879b9bb50"];
