@@ -9,6 +9,7 @@ import {
   cargarGastoRapido,
   crearPagosAgenda,
   deshacerAgenda,
+  editarAgenda,
   marcarHechoAgenda,
   saldarAgenda,
   verFotoAgenda,
@@ -46,6 +47,8 @@ export default function AgendaApp(props: {
   hoy: string;
   items: ItemAgenda[];
   atrasados: ItemAgenda[];
+  /** Los pendientes de los meses que siguen (28/12): van en la lista, no en el calendario del mes. */
+  masAdelante?: ItemAgenda[];
   sinSql: boolean;
   abrirGasto: boolean;
   categorias: Cat[];
@@ -77,7 +80,7 @@ export default function AgendaApp(props: {
     return out;
   }, [anio, mesN, props.items, props.mes]);
 
-  const todos = useMemo(() => [...props.atrasados, ...props.items], [props.atrasados, props.items]);
+  const todos = useMemo(() => [...props.atrasados, ...props.items, ...(props.masAdelante ?? [])], [props.atrasados, props.items, props.masAdelante]);
   const pendientes = props.items.filter((i) => !i.hecho);
   const aPagar = pendientes.filter((i) => i.tipo === "PAGO").reduce((a, i) => a + (i.monto ?? 0), 0);
   const aCobrar = pendientes.filter((i) => i.tipo === "COBRO").reduce((a, i) => a + (i.monto ?? 0), 0);
@@ -251,7 +254,10 @@ function ListaSaldar({
 
   const fila = (it: ItemAgenda) => {
     const vencido = !it.hecho && it.fecha < hoy;
-    const cuando = it.hecho ? null : it.fecha === hoy ? "vence hoy" : vencido ? `venció el ${fechaDdMm(it.fecha)}` : `vence el ${fechaDdMm(it.fecha)}`;
+    // Con el año si no es el de hoy: los echeq de diciembre vencen el año que viene (28/12).
+    const dia = (iso: string) => `${fechaDdMm(iso)}${iso.slice(0, 4) !== hoy.slice(0, 4) ? `/${iso.slice(0, 4)}` : ""}`;
+    const semana = new Date(`${it.fecha}T12:00:00Z`).toLocaleDateString("es-AR", { weekday: "long", timeZone: "UTC" });
+    const cuando = it.fecha === hoy && !it.hecho ? "vence hoy" : `${it.hecho ? "vencía" : vencido ? "venció" : "vence"} el ${semana} ${dia(it.fecha)}`;
     const detalle = [it.nota, it.medio === "ECHEQ" ? `Echeq${it.numero ? ` n.º ${it.numero}` : ""}` : null].filter(Boolean).join(" · ");
     return (
       <li key={it.id} className="py-3">
@@ -260,9 +266,10 @@ function ListaSaldar({
             <b className={`block text-[15px] ${it.hecho ? "line-through text-neutral-400" : "text-neutral-900"}`}>{it.titulo}</b>
             <span className="block text-[13px] text-neutral-500">
               {detalle}
-              {detalle && cuando ? " · " : ""}
-              {cuando && <span className={vencido ? "text-red-700 font-semibold" : ""}>{cuando}</span>}
+              {detalle ? " · " : ""}
+              <span className={`font-semibold ${vencido ? "text-red-700" : it.hecho ? "" : "text-neutral-800"}`}>{cuando}</span>
             </span>
+            {it.cargado && <span className="block text-[12px] text-neutral-400">cargado el {dia(it.cargado)}</span>}
           </button>
           <b className={`tabular-nums shrink-0 ${it.hecho ? "line-through text-neutral-400" : ""}`}>{pesos(it.monto)}</b>
           {it.hecho ? (
@@ -596,7 +603,8 @@ function NuevoPago({
   const [medio, setMedio] = useState(cual === "PAGO" ? "ECHEQ" : "TRANSFERENCIA");
   const [numero, setNumero] = useState("");
   const [cuantos, setCuantos] = useState("1");
-  const [cada, setCada] = useState("30");
+  // El mismo día de cada mes (28/12): con «30 días» los echeq del 21 caían el 20 y el 22.
+  const [cada, setCada] = useState("0");
   const [esGasto, setEsGasto] = useState<"NO" | "SI" | null>(cual === "COBRO" ? "NO" : null);
   const [cat, setCat] = useState({ idCategoria: "", idSubcategoria: "", nuevaSub: "" });
   const [guardando, setGuardando] = useState(false);
@@ -666,10 +674,10 @@ function NuevoPago({
           <input className={`${campo} w-20`} inputMode="numeric" value={cuantos} onChange={(e) => setCuantos(e.target.value)} aria-label="Cuántos" />
           <span>en total, cada</span>
           <select className={`${campo} w-auto`} value={cada} onChange={(e) => setCada(e.target.value)} aria-label="Cada cuánto">
+            <option value="0">mes (mismo día)</option>
             <option value="7">7 días</option>
             <option value="15">15 días</option>
             <option value="30">30 días</option>
-            <option value="0">mes (mismo día)</option>
           </select>
         </div>
       </div>
@@ -702,6 +710,9 @@ function DetalleItem({ item, onCerrar, onListo }: { item: ItemAgenda; onCerrar: 
   const [foto, setFoto] = useState<File | null>(null);
   const [trabajando, setTrabajando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const montoInicial = item.monto ? String(Math.round(item.monto)) : "";
+  const [nuevaFecha, setNuevaFecha] = useState(item.fecha);
+  const [nuevoMonto, setNuevoMonto] = useState(montoInicial);
   const deAgenda = item.origen === "AGENDA";
   const hoyAr = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 
@@ -719,7 +730,24 @@ function DetalleItem({ item, onCerrar, onListo }: { item: ItemAgenda; onCerrar: 
     onListo(item.tipo === "COBRO" ? "Marcado como cobrado." : r.gasto ? "Marcado como pagado y anotado en Gastos." : "Marcado como pagado.");
   }
 
-  async function otra(accion: "deshacer" | "anular" | "anularSerie") {
+  async function guardarCambios() {
+    setError(null);
+    const m = Number(nuevoMonto.replace(/\./g, "").replace(",", "."));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha)) return setError("Elegí la fecha.");
+    if (nuevoMonto.trim() && !(m > 0)) return setError("El monto no es válido.");
+    // Solo lo que cambió: un monto con centavos no se redondea por tocar la fecha.
+    const cambios: { fecha?: string; monto?: number | null } = {};
+    if (nuevaFecha !== item.fecha) cambios.fecha = nuevaFecha;
+    if (nuevoMonto !== montoInicial) cambios.monto = m > 0 ? m : null;
+    if (!Object.keys(cambios).length) return setError("No cambiaste nada.");
+    setTrabajando(true);
+    const r = await editarAgenda(item.id, cambios).catch(() => ({ error: "No se pudo guardar. Revisá la conexión." }));
+    setTrabajando(false);
+    if (r.error) return setError(r.error);
+    onListo(`${item.titulo}: cambios guardados.`);
+  }
+
+  async function otra(accion:"deshacer" | "anular" | "anularSerie") {
     setError(null);
     setTrabajando(true);
     const r = await (accion === "deshacer" ? deshacerAgenda(item.id) : anularAgenda(item.id, accion === "anularSerie")).catch(() => ({ error: "No se pudo. Revisá la conexión." }));
@@ -778,6 +806,23 @@ function DetalleItem({ item, onCerrar, onListo }: { item: ItemAgenda; onCerrar: 
         </>
       ) : (
         <>
+          {/* Corregir uno mal cargado (Gonzalo, 28/12: «que pueda modificar la fecha manualmente»). */}
+          <details className="rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+            <summary className="cursor-pointer text-sm font-semibold">✏️ Cambiar la fecha o el monto</summary>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className={etiqueta}>Vence el</span>
+                <input type="date" className={campo} value={nuevaFecha} onChange={(e) => setNuevaFecha(e.target.value)} />
+              </label>
+              <label className="block">
+                <span className={etiqueta}>Monto</span>
+                <input className={campo} inputMode="decimal" value={nuevoMonto} onChange={(e) => setNuevoMonto(e.target.value)} />
+              </label>
+            </div>
+            <button type="button" className="mt-2 w-full rounded-lg border-2 border-neutral-900 bg-white py-2.5 text-sm font-bold disabled:opacity-50" disabled={trabajando} onClick={guardarCambios}>
+              {trabajando ? "Guardando…" : "Guardar cambios"}
+            </button>
+          </details>
           <label className="block">
             <span className={etiqueta}>Monto {item.tipo === "COBRO" ? "cobrado" : "pagado"}</span>
             <input className={campo} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} />

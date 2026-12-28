@@ -4,7 +4,7 @@ import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import AgendaApp from "@/components/AgendaApp";
 import CuentasMesApp from "@/components/CuentasMesApp";
-import { cargarAgenda } from "@/lib/agenda";
+import { cargarAgenda, pagosMasAdelante } from "@/lib/agenda";
 import { calcularCuentasMes } from "@/lib/cuentasMes";
 import { fechaHoraArgentina } from "@/lib/horarios";
 import { listarCategorias, listarSubcategorias } from "@/app/(app)/gastos/actions";
@@ -45,7 +45,7 @@ async function Cuentas({ mes, hoy, abrirGasto }: { mes: string; hoy: string; abr
   const desde = `${mes}-01`;
   const hasta = `${mes}-${String(new Date(a, m, 0).getDate()).padStart(2, "0")}`;
   const supabase = getSupabaseServerClient();
-  const [cuentas, agenda, categorias, subcategorias] = await Promise.all([
+  const [cuentas, agenda, categorias, subcategorias, masAdelante] = await Promise.all([
     calcularCuentasMes(supabase, mes, hoy).catch((e) => {
       console.error("[cuentas-mes]", e);
       return null;
@@ -53,6 +53,7 @@ async function Cuentas({ mes, hoy, abrirGasto }: { mes: string; hoy: string; abr
     cargarAgenda(supabase, desde, hasta, hoy),
     listarCategorias().catch(() => []),
     listarSubcategorias().catch(() => []),
+    pagosMasAdelante(supabase, hasta).catch(() => []),
   ]);
   const cats = (categorias as { id_categoria: string; nombre: string }[]).map((c) => ({ id: c.id_categoria, nombre: c.nombre }));
   const subs = (subcategorias as { id_subcategoria: string; id_categoria: string; nombre: string }[]).map((s) => ({ id: s.id_subcategoria, idCategoria: s.id_categoria, nombre: s.nombre }));
@@ -81,6 +82,7 @@ async function Cuentas({ mes, hoy, abrirGasto }: { mes: string; hoy: string; abr
           hoy={hoy}
           items={agenda.items.filter(soloEcheq)}
           atrasados={agenda.atrasados.filter(soloEcheq)}
+          masAdelante={masAdelante}
           sinSql={agenda.sinSql}
           abrirGasto={false}
           categorias={cats}

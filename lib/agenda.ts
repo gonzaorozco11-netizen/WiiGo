@@ -33,7 +33,41 @@ export type ItemAgenda = {
   nota: string | null;
   /** Dónde se resuelve, si no es de la agenda. */
   href: string | null;
+  /** El día que se cargó (YYYY-MM-DD, hora argentina). Solo lo cargado a mano. */
+  cargado?: string | null;
 };
+
+function itemDeAgenda(r: Record<string, unknown>): ItemAgenda {
+  return {
+    id: r.id_item as string,
+    origen: "AGENDA",
+    tipo: r.tipo as "PAGO" | "COBRO",
+    titulo: r.titulo as string,
+    aQuien: (r.a_quien as string | null) ?? null,
+    monto: r.monto == null ? null : Number(r.monto),
+    fecha: String(r.fecha).slice(0, 10),
+    hecho: r.estado === "HECHO",
+    medio: (r.medio as string | null) ?? null,
+    numero: (r.numero as string | null) ?? null,
+    cuota: (r.cuota as number | null) ?? null,
+    cuotas: (r.cuotas as number | null) ?? null,
+    esGasto: Boolean(r.id_categoria),
+    comprobantePath: (r.comprobante_path as string | null) ?? null,
+    nota: (r.nota as string | null) ?? null,
+    href: null,
+    // La base guarda en UTC: tres horas menos es la fecha de acá.
+    cargado: r.creado_el ? new Date(new Date(String(r.creado_el)).getTime() - 3 * 3600000).toISOString().slice(0, 10) : null,
+  };
+}
+
+/**
+ * Los pagos cargados a mano, pendientes, que vencen después de `despuesDe` (Gonzalo, 28/12):
+ * los echeq de enero a marzo no se veían en diciembre porque la pantalla traía solo su mes.
+ */
+export async function pagosMasAdelante(supabase: SupabaseClient, despuesDe: string): Promise<ItemAgenda[]> {
+  const { data, error } = await supabase.from("agenda_pagos").select("*").eq("tipo", "PAGO").eq("estado", "PENDIENTE").gt("fecha", despuesDe).order("fecha").limit(200);
+  return error ? [] : (data ?? []).map(itemDeAgenda);
+}
 
 export const FALTA_SQL_AGENDA = "Falta correr sql/agenda-pagos.sql en Supabase (SQL Editor → New query → pegar → Run).";
 
@@ -82,27 +116,8 @@ export async function cargarAgenda(
   ]);
   const sinSql = Boolean(agendaRes.error);
 
-  const deAgenda = (r: Record<string, unknown>): ItemAgenda => ({
-    id: r.id_item as string,
-    origen: "AGENDA",
-    tipo: r.tipo as "PAGO" | "COBRO",
-    titulo: r.titulo as string,
-    aQuien: (r.a_quien as string | null) ?? null,
-    monto: r.monto == null ? null : Number(r.monto),
-    fecha: String(r.fecha).slice(0, 10),
-    hecho: r.estado === "HECHO",
-    medio: (r.medio as string | null) ?? null,
-    numero: (r.numero as string | null) ?? null,
-    cuota: (r.cuota as number | null) ?? null,
-    cuotas: (r.cuotas as number | null) ?? null,
-    esGasto: Boolean(r.id_categoria),
-    comprobantePath: (r.comprobante_path as string | null) ?? null,
-    nota: (r.nota as string | null) ?? null,
-    href: null,
-  });
-
-  const items: ItemAgenda[] = sinSql ? [] : (agendaRes.data ?? []).map(deAgenda);
-  const atrasados: ItemAgenda[] = sinSql ? [] : (atrasadosRes.data ?? []).map(deAgenda);
+  const items: ItemAgenda[] = sinSql ? [] : (agendaRes.data ?? []).map(itemDeAgenda);
+  const atrasados: ItemAgenda[] = sinSql ? [] : (atrasadosRes.data ?? []).map(itemDeAgenda);
 
   // Gastos fijos: uno por mes, en su día. Hecho = ya se cargó ese mes. Se pagan a mes vencido
   // (el del 10 de diciembre es lo de noviembre, Gonzalo 17/12). Un mes marcado sin gasto anotado

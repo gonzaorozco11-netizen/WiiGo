@@ -986,9 +986,9 @@ export const GUIAS: Guia[] = [
     donde: "Tesorería → Cuentas del mes → Echeq y pagos de mercadería",
     rutas: ["/agenda"],
     pasos: [
-      "Tocá <b>Echeq</b> arriba (o bajá a «Echeq y pagos con fecha») y tocá <b>+ Cargar echeq</b>. Abajo los ves en el calendario del mes.",
+      "Tocá <b>Echeq</b> arriba (o bajá a «Echeq y pagos con fecha») y tocá <b>+ Cargar echeq</b>. En la lista ves todos los pendientes, también los de los meses que siguen, con el día que vencen y el día que los cargaste. Abajo, los del mes en el calendario.",
       "Cargá cada uno con su <b>fecha de cobro</b>. Poné qué es, a quién, el monto y la fecha.",
-      "¿Son varios (por ejemplo 5 echeq)? Poné cuántos y cada cuánto: los arma solos, con el n.º correlativo.",
+      "¿Son varios (por ejemplo 5 echeq)? Poné cuántos y cada cuánto: los arma solos, el mismo día de cada mes y con el n.º correlativo. Si uno quedó mal, tocalo y usá <b>Cambiar la fecha o el monto</b>.",
       "Decí si es un <b>gasto del local</b> o un <b>pago de mercadería</b>. Solo el gasto se anota en Gastos al pagarlo; la mercadería ya cuenta por Compras y no se suma dos veces.",
       "Te avisa en el Inicio («Esta semana») y por mail <b>3 días antes y el mismo día</b>.",
       "Cuando se paga, tocá <b>Pagado</b>: elegí cómo (transferencia, efectivo o Mercado Pago), cuándo, el monto y, si querés, el comprobante. Lo vencido sale en rojo.",
