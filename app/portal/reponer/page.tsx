@@ -1,6 +1,10 @@
 import { miReposicion } from "@/app/portal/reponer/actions";
 import { reposicionPortal } from "@/app/portal/actions";
 import PortalReponer from "@/components/PortalReponer";
+import PortalCambiosVencidos from "@/components/PortalCambiosVencidos";
+import { cambiosDeMarca } from "@/lib/cambiosMarca";
+import { sesionDelPortal } from "@/lib/marcaSesion";
+import { getSupabaseServerClient } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -12,5 +16,13 @@ export default async function ReponerPage() {
   // Sin sesión de marca o sin local activo no hay nada que mostrar: el layout
   // del portal ya manda al login, así que acá alcanza con no romper.
   if (!datos) return null;
-  return <PortalReponer datos={datos} envios={envios} />;
+  // Lo que cambió por estar por vencer (30/12, lib/cambiosMarca.ts).
+  const sesion = await sesionDelPortal();
+  const cambios = sesion ? await cambiosDeMarca(getSupabaseServerClient(), sesion.idMarca) : [];
+  return (
+    <>
+      <PortalReponer datos={datos} envios={envios} />
+      <PortalCambiosVencidos cambios={cambios} />
+    </>
+  );
 }

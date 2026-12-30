@@ -42,7 +42,12 @@ export default async function VencimientosPage() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 pb-10">
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-extrabold">Por vencer</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold">Por vencer</h1>
+          <Link href="/vencimientos/cambio" className="rounded-xl bg-neutral-900 px-4 py-3 font-bold text-white">
+            🔄 Vino una marca a cambiar
+          </Link>
+        </div>
         <div className="flex flex-wrap gap-2">
           {GRUPOS.map((g) => (
             <span key={g.clave} className={`rounded-full px-3 py-1 text-sm font-bold ${g.chip}`}>
@@ -92,7 +97,7 @@ export default async function VencimientosPage() {
                       unidades={p.lotes.filter((x) => diasHasta(x.vence) < 0).reduce((a, x) => a + x.cantidad, 0)}
                       deMarca={!propio}
                     />
-                  ) : g.clave !== "TRES" ? (
+                  ) : g.clave !== "TRES" && puedeVerPantalla(sesion, propio ? "precios" : "marcas") ? (
                     <Link href={propio ? "/precios" : p.idMarca ? `/marcas/${p.idMarca}` : "/marcas"} className="rounded-lg border border-neutral-900 px-2.5 py-1.5 text-center text-xs font-bold">
                       {propio ? "Ponerle oferta" : "Ver la marca"}
                     </Link>

@@ -366,6 +366,18 @@ export async function armarInicioOperativo(
     agregar({ clave: "club", titulo: "Club WiiGo", detalle: "Buscá los puntos de un cliente por DNI o sumá uno nuevo", href: "/club/sumar", icono: "⭐", badge: null, deshabilitado: false });
   if (puede("compras-recepcion"))
     agregar({ clave: "recibir", titulo: "Recibir mercadería", detalle: "Cuando llega un pedido de una marca", href: "/compras/recepcion", icono: "📥", badge: pendientes.recibir || null, badgeTono: "ambar", deshabilitado: false });
+  // La marca vino a llevarse lo que está por vencer y a dejar nuevo (Gonzalo, 30/12). Siempre a mano:
+  // la marca pasa sin avisar. Lo hace quien recibe mercadería.
+  if (puede("compras-recepcion") || puede("vencimientos"))
+    agregar({
+      clave: "cambio-marca",
+      titulo: "Vino una marca a cambiar productos",
+      detalle: "Se lleva lo que está por vencer y deja nuevos: anotalo y firman los dos",
+      href: "/vencimientos/cambio",
+      icono: "🔄",
+      badge: null,
+      deshabilitado: false,
+    });
   // El pedido a Alifrut con lo que llegó al mínimo (Gonzalo, 2026-11-12).
   if (puede("compras-pedir"))
     agregar({ clave: "pedir", titulo: "Pedido a Alifrut", detalle: "Lo que llegó al mínimo: armalo y mandáselo a Gonzalo", href: "/compras/pedir", icono: "🛒", badge: null, deshabilitado: false });
@@ -467,7 +479,7 @@ export async function armarInicioOperativo(
         agregar({
           clave: "por-vencer",
           titulo: vencidos ? `⚠️ ${vencidos} ${vencidos === 1 ? "producto vencido" : "productos vencidos"} en la góndola` : `⚠️ ${mes} ${mes === 1 ? "producto vence" : "productos vencen"} este mes`,
-          detalle: vencidos && mes ? `Y ${mes} más vencen este mes` : "Mirá cuáles y decidí ofertas",
+          detalle: vencidos && mes ? `Y ${mes} más vencen este mes` : puede("precios") ? "Mirá cuáles y decidí ofertas" : "Mirá cuáles son y ponelos adelante en la góndola",
           href: "/vencimientos",
           icono: "📅",
           badge: vencidos + mes,

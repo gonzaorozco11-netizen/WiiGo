@@ -691,6 +691,24 @@ export const GUIAS: Guia[] = [
     tip: "No se puede anotar merma de más unidades de las que hay. Lo vencido es más fácil desde <b>Por vencer</b>: tocá <b>Dar de baja</b>; si es de una marca, apartalo y queda en «Para devolverle a la marca» (Compras → Recepción) hasta que lo retire.",
   },
   {
+    id: "cambio-marca",
+    audiencias: [...I],
+    pantalla: "compras-recepcion",
+    tema: "Stock",
+    titulo: "La marca vino a cambiar productos por vencer",
+    donde: "Inicio → «Vino una marca a cambiar productos» (o Por vencer)",
+    rutas: ["/vencimientos/cambio"],
+    pasos: [
+      "En el Inicio tocá <b>Vino una marca a cambiar productos</b> y elegí la marca.",
+      "Tocá cada producto que se lleva y poné cuántos. Si no está en la lista, tocá <b>Se lleva otro que no está acá</b>.",
+      "Si dejó nuevos, tocá <b>Lo cambió por otro igual</b>: cuántos dejó y cuándo vencen, mirando el paquete. Si vencen distinto, tocá <b>+ Otros vencen en otra fecha</b> y poné cuántos hay de cada una.",
+      "Si no dejó nada, tocá <b>Se lo llevó y no dejó nada</b>: el stock baja solo.",
+      "Revisen el resumen juntos, poné el nombre de quien vino y <b>firman los dos</b>. Tocá <b>Confirmar el cambio</b>.",
+      "En la góndola, adelante va lo que vence antes y los nuevos van atrás.",
+    ],
+    tip: "No corrijas el stock aparte ni lo cargues como recepción: con esto ya queda el stock, las fechas y el comprobante firmado, que la marca ve en su portal.",
+  },
+  {
     id: "orden-compra",
     audiencias: [...I],
     pantalla: "compras",
@@ -1482,6 +1500,8 @@ export const GLOSARIO: Termino[] = [
 // Las de "marca" de los últimos 30 días les salen solas al entrar al portal como «✨ Nueva mejora»
 // (components/NovedadesPortal.tsx). Para avisarles una mejora, alcanza con sumar una línea acá.
 export const NOVEDADES: Novedad[] = [
+  { audiencias: ["marca"], fecha: "2026-12-30", titulo: "Cambiá en el local lo que está por vencer", detalle: "Cuando venís y cambiás productos por otros con fecha nueva, el equipo lo anota en la tablet y firman los dos. Después lo ves en «Reponer», en Cambios por vencimiento." },
+  { audiencias: ["interno"], fecha: "2026-12-30", titulo: "Vino una marca a cambiar productos", detalle: "Está en el Inicio: anotás qué se lleva, si dejó nuevos y sus fechas, y firman los dos. El stock y los vencimientos se acomodan solos." },
   { audiencias: ["marca"], fecha: "2026-12-19", titulo: "Ofertas y muestras desde tu tablero", detalle: "Poné en oferta cualquier producto (10 a 30 %, 1 o 2 semanas) o dalo de muestra para que la gente lo conozca. Está en tu Tablero → Ofertas y muestras." },
   { audiencias: ["marca"], fecha: "2026-12-19", titulo: "Historia para Instagram de tus ofertas", detalle: "Cada oferta vigente tiene el botón «📸 Historia para Instagram» con la imagen lista para subir. Etiquetá a @wiigo.arg y la compartimos." },
   { audiencias: ["marca"], fecha: "2026-12-19", titulo: "Por vencer en el local", detalle: "En tu Tablero ves lo tuyo que vence en los próximos 3 meses, para moverlo a tiempo. Lo vencido lo apartamos para que lo retires." },
