@@ -7,6 +7,7 @@ import { calcularBeneficioReferido, resolverCodigoProfesional, resolverReferidoV
 import { buscarProfesionalPorDni, verificarPinProfesional, calcularDescuentoCanje, esProfesionalActivo } from "@/lib/canjesProfesionales";
 import { calcularCanjePuntos, type LineaPuntos } from "@/lib/puntosWiigo";
 import { crearOrdenQrMp } from "@/lib/mercadopago";
+import { hayPagoEnCurso } from "@/lib/pagoTardio";
 import { precioDe } from "@/lib/precios";
 import { turnoAbiertoDeLocal } from "@/app/(app)/turnos/actions";
 import { montoQuePideDni } from "@/lib/arca/config";
@@ -575,8 +576,12 @@ export async function estadoPedido(idVenta: string) {
 
 // El cliente puede arrepentirse mientras espera el pago (Efectivo o
 // Mercado Pago) y cancelar desde la propia pantalla del totem.
-export async function cancelarPedidoCliente(idVenta: string): Promise<{ error: string | null }> {
+//
+// Si ya pagó y Mercado Pago lo está aprobando, no se cancela: `pagoEnCurso`.
+// La venta queda pendiente y se registra sola (ver lib/pagoTardio.ts).
+export async function cancelarPedidoCliente(idVenta: string): Promise<{ error: string | null; pagoEnCurso?: boolean }> {
   const supabase = getSupabaseServerClient();
+  if (await hayPagoEnCurso(supabase, idVenta)) return { error: null, pagoEnCurso: true };
   const { error } = await supabase
     .from("ventas")
     .update({ estado: "CANCELADA", motivo_cancelacion: "Cancelado por el cliente", fecha_cancelacion: new Date().toISOString() })

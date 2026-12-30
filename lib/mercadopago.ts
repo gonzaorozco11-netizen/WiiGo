@@ -299,6 +299,50 @@ export async function obtenerOrdenMp(idOrden: string) {
   return mpFetch(`/v1/orders/${idOrden}`);
 }
 
+/**
+ * Anula el QR en Mercado Pago, para que no se pueda pagar un pedido cancelado.
+ *
+ * Mercado Pago no deja anularlo si hay un pago en curso (error
+ * instore_order_locked_error) o si ya se pagó: es la forma de saber que el
+ * cliente YA pagó aunque todavía no esté aprobado. El 24/12 la venta #272 se
+ * pagó por transferencia a las 12:10:14, se canceló a las 12:11:15 y Mercado
+ * Pago la aprobó a las 12:20: entró la plata y la venta quedó cancelada.
+ *
+ *   ANULADA   → el QR ya no sirve, se puede cancelar tranquilo
+ *   PAGADA    → la plata ya entró
+ *   EN_CURSO  → pagó y falta que lo aprueben
+ *   NO_SE_SUPO → Mercado Pago no contestó o contestó otra cosa. Se cancela
+ *                igual: si después entra el pago, lo registra el aviso
+ *                (app/api/mercadopago-webhook).
+ */
+export async function anularOrdenMp(idOrden: string): Promise<"ANULADA" | "PAGADA" | "EN_CURSO" | "NO_SE_SUPO"> {
+  try {
+    const res = await fetch(`${MP_API}/v1/orders/${idOrden}/cancel`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken()}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": randomUUID(),
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
+    if (res.ok) return "ANULADA";
+    const texto = await res.text().catch(() => "");
+    if (texto.includes("instore_order_locked_error")) return "EN_CURSO";
+    if (texto.includes("order_already_canceled")) return "ANULADA";
+
+    const orden = await mpFetch(`/v1/orders/${idOrden}`, { signal: AbortSignal.timeout(6000) });
+    if (orden?.status === "processed") return "PAGADA";
+    if (["canceled", "expired", "refunded"].includes(orden?.status)) return "ANULADA";
+    console.error("MP: no se pudo anular la orden", idOrden, res.status, texto.slice(0, 300));
+    return "NO_SE_SUPO";
+  } catch (err) {
+    console.error("MP: no se pudo anular la orden", idOrden, err);
+    return "NO_SE_SUPO";
+  }
+}
+
 // Traduce la forma de pago real que usó el cliente (que informa Mercado
 // Pago dentro de la propia orden, en transactions.payments[0].payment_method)
 // a las mismas categorías que ya se cargan en Configuración → Comisión de

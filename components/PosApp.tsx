@@ -721,7 +721,9 @@ export default function PosApp({
     cancelarPedido(pedidoMp.idVenta, "Cancelado por el personal desde Vender (POS)")
       .then((r) => {
         if (r.error) setError(r.error);
-        else setPedidoMp(null);
+        // Ya pagó y se está aprobando: se registra sola, así que la caja queda libre para
+        // el que sigue. Si es un pedido de la web o de una nutri se espera, para cerrarlo.
+        if (!r.error || (r.pagoEnCurso && !pedidoActivo)) setPedidoMp(null);
       })
       .catch((e) => setError(e instanceof Error ? e.message : "No se pudo cancelar el pedido"))
       .finally(() => setCancelandoMp(false));

@@ -58,7 +58,7 @@ type Item = {
 
 type ItemCarrito = Item & { cantidad: number };
 
-type Paso = "reposo" | "escaneo" | "identificar" | "dni-factura" | "pagar" | "efectivo-esperando" | "mp-esperando" | "pagado" | "cancelado";
+type Paso = "reposo" | "escaneo" | "identificar" | "dni-factura" | "pagar" | "efectivo-esperando" | "mp-esperando" | "pago-en-curso" | "pagado" | "cancelado";
 type MedioPago = "EFECTIVO" | "MERCADO_PAGO";
 
 const POLL_MS = 3000;
@@ -2631,7 +2631,7 @@ export default function SelfCheckoutApp({
   // pocos segundos si ya cambió de estado — así pasa a la pantalla final
   // sin que el cliente tenga que tocar nada.
   useEffect(() => {
-    if ((paso !== "efectivo-esperando" && paso !== "mp-esperando") || !pedido) return;
+    if ((paso !== "efectivo-esperando" && paso !== "mp-esperando" && paso !== "pago-en-curso") || !pedido) return;
     const intervalo = setInterval(() => {
       // Endpoint con URL fija en vez de Server Action: ver el comentario en
       // app/api/self-checkout/estado-pedido/route.ts. El totem queda abierto
@@ -2717,7 +2717,7 @@ export default function SelfCheckoutApp({
   useEffect(() => {
     const armandoPedido =
       paso === "escaneo" || paso === "identificar" || paso === "dni-factura" || paso === "pagar";
-    const pantallaFinal = paso === "pagado" || paso === "cancelado";
+    const pantallaFinal = paso === "pagado" || paso === "cancelado" || paso === "pago-en-curso";
     if (!armandoPedido && !pantallaFinal) {
       setAvisoInactividad(null);
       return;
@@ -2780,7 +2780,14 @@ export default function SelfCheckoutApp({
       volverAEmpezar();
       return;
     }
-    cancelarPedidoCliente(pedido.idVenta).finally(volverAEmpezar);
+    if (enviando) return;
+    // Si ya pagó y el banco todavía lo está aprobando, no se cancela: la venta
+    // se registra sola cuando se aprueba, aunque el tótem siga con otro cliente.
+    setEnviando(true);
+    cancelarPedidoCliente(pedido.idVenta)
+      .then((r) => (r.pagoEnCurso ? setPaso("pago-en-curso") : volverAEmpezar()))
+      .catch(volverAEmpezar)
+      .finally(() => setEnviando(false));
   }
 
   return (
@@ -3622,6 +3629,22 @@ export default function SelfCheckoutApp({
             <span className="sc-dot" />
             Esperando el pago...
           </div>
+        </div>
+      )}
+
+      {paso === "pago-en-curso" && pedido && (
+        <div className="sc-final">
+          <div className="sc-final-emoji">⏳</div>
+          <h2 className="sc-final-titulo">Tu pago está en camino</h2>
+          <p className="sc-final-texto" style={{ marginBottom: 12 }}>
+            Tu banco lo está aprobando. No vuelvas a pagar: avisale al equipo con tu número de pedido.
+          </p>
+          <p className="sc-final-pedido" style={{ marginBottom: 26 }}>
+            Pedido #{formatearPedido(pedido.numero)} · ${formatearMonto(pedido.total)}
+          </p>
+          <button onClick={volverAEmpezar} className="sc-btn-primary">
+            Terminar
+          </button>
         </div>
       )}
 

@@ -20,6 +20,7 @@ import { descontarStockDeVenta } from "@/lib/stockVenta";
 import { CLAVE_COMISION_COBRO, POSNET_POR_DEFECTO } from "@/lib/formasPago";
 import { aplicarUsoSaldo, moverSaldo, validarVueltoAGuardar } from "@/lib/saldoFavor";
 import { quienCobra, validarVueltoEmpleado, faltaSqlVueltoEmpleado, AVISO_FALTA_SQL_VUELTO_EMPLEADO } from "@/lib/vueltoEmpleado";
+import { AVISO_PAGO_EN_CURSO, hayPagoEnCurso } from "@/lib/pagoTardio";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 async function usuarioActual() {
@@ -417,9 +418,11 @@ export async function confirmarCobro(
   }
 }
 
-export async function cancelarPedido(idVenta: string, motivo: string): Promise<{ error: string | null }> {
+export async function cancelarPedido(idVenta: string, motivo: string): Promise<{ error: string | null; pagoEnCurso?: boolean }> {
   try {
     const supabase = getSupabaseServerClient();
+    // Con QR: si el cliente ya pagó, no se cancela (30/12, lib/pagoTardio.ts).
+    if (await hayPagoEnCurso(supabase, idVenta)) return { error: AVISO_PAGO_EN_CURSO, pagoEnCurso: true };
     const { error } = await supabase
       .from("ventas")
       .update({

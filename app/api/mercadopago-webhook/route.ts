@@ -13,6 +13,7 @@ import { obtenerOrdenMp, mapearFormaPagoMp } from "@/lib/mercadopago";
 import { confirmarCobro } from "@/app/(app)/cobros-efectivo/actions";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { avisarVenta } from "@/lib/avisosEnviar";
+import { anotarPagoTardio, reabrirCancelada } from "@/lib/pagoTardio";
 
 function firmaValida(req: Request, dataId: string): boolean {
   const secret = process.env.MP_WEBHOOK_SECRET;
@@ -85,7 +86,11 @@ export async function POST(req: Request) {
     const formaPagoMp = mapearFormaPagoMp(paymentMethod ?? {});
 
     const total = Number(orden?.total_amount ?? 0);
+    // Si el pedido se canceló mientras el pago se aprobaba, se reabre: la
+    // plata entró, así que es una venta (30/12, ver lib/pagoTardio.ts).
+    const reabierto = await reabrirCancelada(getSupabaseServerClient(), idVenta);
     const resultado = await confirmarCobro(idVenta, total, formaPagoMp, "Mercado Pago (automático)");
+    if (reabierto) await anotarPagoTardio(getSupabaseServerClient(), idVenta, reabierto, resultado.error);
     if (resultado.error) {
       console.error(`MP webhook: no se pudo confirmar el cobro de la venta ${idVenta}:`, resultado.error);
       return new Response(null, { status: 200 });

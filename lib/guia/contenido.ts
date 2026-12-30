@@ -549,8 +549,9 @@ export const GUIAS: Guia[] = [
       "Si paga en efectivo, cargá <b>Pagó con</b> y te dice el vuelto. Si paga con Mercado Pago, elegí cómo pagó.",
       "Tocá <b>Confirmar cobro</b>.",
       "Si el cliente se fue sin pagar, tocá <b>Cancelar pedido</b> (podés escribir el motivo).",
+      "Si pagó con QR y el tótem dice <b>Tu pago está en camino</b>, que no pague de nuevo: el banco lo está aprobando y la venta se registra sola. Buscá el número de pedido en <b>Ventas</b> antes de que se lleve el producto.",
     ],
-    tip: "Hace falta el turno de caja abierto en ese local.",
+    tip: "Hace falta el turno de caja abierto en ese local. Si un pago con QR entra después de cancelar el pedido, el sistema lo registra igual y queda marcado <b>A revisar</b> en Ventas.",
     rel: ["abrir-caja"],
   },
   {
