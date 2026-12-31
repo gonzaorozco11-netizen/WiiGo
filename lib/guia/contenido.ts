@@ -940,6 +940,7 @@ export const GUIAS: Guia[] = [
       "El producto vuelve a salir en el próximo conteo, mejor para otra persona. Si da lo mismo, dice <b>Se confirmó</b>.",
       "Elegí qué pasó: <b>Contaron mal</b>, <b>Faltante</b> (rotura, robo o vencido) o <b>La recepción se cargó mal</b>. Podés dejar una nota.",
       "Con <b>Contaron mal</b> elegís: <b>Volver el stock a N y cerrar</b> (deshace lo que cambió el conteo; si hubo ventas después, se respetan) o <b>Cerrar y dejar</b> el número de hoy.",
+      "Si cuentan algo que nunca se compró, aparece como <b>Nunca se compró</b> y el stock sigue en 0. Elegí <b>No, nunca llegó</b> o <b>Sí, cargar N</b>.",
       "Abajo están los conteos de las últimas dos semanas con la firma de cada uno.",
     ],
     tip: "Si fue un error de conteo, corregí el número en Stock como cualquier ajuste.",

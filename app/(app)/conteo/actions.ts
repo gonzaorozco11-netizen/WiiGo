@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { friendlyDbError } from "@/lib/errors";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
-import { personaDeUsuario } from "@/lib/conteoStock";
+import { personaDeUsuario, NUNCA_ENTRO } from "@/lib/conteoStock";
 import { enBolsasOnline } from "@/lib/pedidosOnline";
 import { sinEtiquetarPorVariante } from "@/lib/fraccionado";
 
@@ -48,6 +48,8 @@ export type ResultadoConteo = { error?: string; resultado?: "OK" | "RECONTAR" | 
  *                          «¿Estás seguro de que hay N unidades?» (Gonzalo, 18/11)
  *   confirmado            → DIFERENCIA: el stock queda en lo contado y la
  *                          diferencia le llega a Gonzalo
+ *   nunca entró al local  → DIFERENCIA, pero el stock NO se toca: Gonzalo dice
+ *                          si lo trajo (30/12)
  */
 export async function registrarConteo(idItem: string, cantidad: number, confirmado = false): Promise<ResultadoConteo> {
   const n = Math.round(Number(cantidad));
@@ -76,46 +78,63 @@ export async function registrarConteo(idItem: string, cantidad: number, confirma
   const ahora = new Date().toISOString();
   const quien = conteo.nombre ?? "Equipo";
 
-  const { data: abiertas } = await supabase
+  const { data: pendientes, error: ePend } = await supabase
     .from("diferencias_stock")
-    .select("id_diferencia")
+    .select("id_diferencia, contado, estado, nota")
     .eq("id_local", conteo.id_local)
     .eq("id_variante", idVariante)
-    .eq("estado", "ABIERTA");
+    .neq("estado", "RESUELTA");
+  if (ePend) return { error: friendlyDbError(ePend) };
+  // Las de «nunca entró» van aparte: no cambiaron el stock.
+  const sinEntrar = (pendientes ?? []).find((d) => d.nota === NUNCA_ENTRO);
+  const abiertas = (pendientes ?? []).filter((d) => d.estado === "ABIERTA" && d.nota !== NUNCA_ENTRO);
 
-  // Primer conteo de algo que nunca tuvo stock cargado (hoy casi todo lo de
-  // WiiGo está en 0): es la carga inicial, no una diferencia. Si no, el primer
-  // mes le llenaría a Gonzalo la pantalla de diferencias que no son tales.
-  if (esperado === 0 && n > 0) {
-    const [{ count: antes }, { count: movs }] = await Promise.all([
-      supabase
-        .from("conteos_stock_items")
-        .select("id_item, conteos_stock!inner(id_local)", { count: "exact", head: true })
-        .eq("conteos_stock.id_local", conteo.id_local)
-        .eq("id_variante", idVariante)
-        .not("contado_en", "is", null),
-      supabase.from("movimientos_stock").select("id_movimiento", { count: "exact", head: true }).eq("id_local", conteo.id_local).eq("id_variante", idVariante),
-    ]);
-    if ((antes ?? 0) === 0 && (movs ?? 0) === 0) {
+  // Contaron algo que nunca entró al local (sin compra, recepción ni carga). Al
+  // principio se cargaba solo como stock inicial; desde el 30/12 el stock queda
+  // en 0 y le llega a Gonzalo: casi siempre contaron otro producto parecido.
+  if (enStock === 0 && n > 0 && sinEtiquetar === 0) {
+    const { count: movs, error: eMovs } = await supabase
+      .from("movimientos_stock")
+      .select("id_movimiento", { count: "exact", head: true })
+      .eq("id_local", conteo.id_local)
+      .eq("id_variante", idVariante);
+    if (eMovs) return { error: friendlyDbError(eMovs) };
+    if ((movs ?? 0) === 0) {
+      const coincideConOtro = sinEntrar != null && Number(sinEntrar.contado) === n;
+      if (!coincideConOtro) {
+        if (item.primer_conteo == null) {
+          const { error } = await supabase.from("conteos_stock_items").update({ primer_conteo: n }).eq("id_item", idItem);
+          if (error) return { error: friendlyDbError(error) };
+          return { resultado: "RECONTAR" };
+        }
+        if (!confirmado) return { resultado: "CONFIRMAR" };
+      }
+      // Primero el aviso y después el ítem: si algo falla, el producto sigue sin contar y se reintenta.
+      const { error: eDif } = sinEntrar
+        ? await supabase
+            .from("diferencias_stock")
+            .update({ recuento: n, recontado_por: quien, recontado_en: ahora, ...(coincideConOtro ? { estado: "CONFIRMADA" } : {}) })
+            .eq("id_diferencia", sinEntrar.id_diferencia as string)
+        : await supabase.from("diferencias_stock").insert({
+            id_local: conteo.id_local,
+            id_variante: idVariante,
+            id_item: idItem,
+            esperado: 0,
+            contado: n,
+            diferencia: n,
+            contado_por: quien,
+            contado_en: ahora,
+            nota: NUNCA_ENTRO,
+          });
+      if (eDif) return { error: friendlyDbError(eDif) };
       const { error } = await supabase
         .from("conteos_stock_items")
-        .update({ contado: n, esperado, contado_en: ahora, resultado: "OK" })
+        .update({ contado: n, esperado: 0, contado_en: ahora, resultado: "DIFERENCIA" })
         .eq("id_item", idItem);
       if (error) return { error: friendlyDbError(error) };
-      await supabase
-        .from("stock")
-        .upsert({ id_variante: idVariante, id_local: conteo.id_local, cantidad: n + embolsado, fecha_actualizacion: ahora }, { onConflict: "id_variante,id_local" });
-      await supabase.from("movimientos_stock").insert({
-        id_variante: idVariante,
-        id_local: conteo.id_local,
-        tipo: "AJUSTE",
-        cantidad: n,
-        motivo: `Primer conteo (el stock estaba sin cargar): ${quien} contó ${n}`,
-        usuario: quien,
-      });
       revalidatePath("/conteo");
-      revalidatePath("/stock");
-      return { resultado: "OK" };
+      revalidatePath("/stock/conteos");
+      return { resultado: "DIFERENCIA" };
     }
   }
 
@@ -125,12 +144,16 @@ export async function registrarConteo(idItem: string, cantidad: number, confirma
       .update({ contado: n === esperado ? n : esperado, esperado, contado_en: ahora, resultado: "OK" })
       .eq("id_item", idItem);
     if (error) return { error: friendlyDbError(error) };
+    // Volvieron a mirar algo que nunca entró y no hay ninguno: queda anotado para Gonzalo.
+    if (sinEntrar && n === 0) {
+      await supabase.from("diferencias_stock").update({ recuento: 0, recontado_por: quien, recontado_en: ahora }).eq("id_diferencia", sinEntrar.id_diferencia as string);
+    }
     // Otra persona contó lo mismo que quedó después de la diferencia: se confirmó.
-    if ((abiertas ?? []).length > 0) {
+    if (abiertas.length > 0) {
       await supabase
         .from("diferencias_stock")
         .update({ estado: "CONFIRMADA", recuento: n, recontado_por: quien, recontado_en: ahora })
-        .in("id_diferencia", (abiertas ?? []).map((a) => a.id_diferencia as string));
+        .in("id_diferencia", abiertas.map((a) => a.id_diferencia as string));
     }
     revalidatePath("/conteo");
     return { resultado: "OK" };
@@ -167,11 +190,11 @@ export async function registrarConteo(idItem: string, cantidad: number, confirma
 
   // Si ya había una abierta, este conteo no la confirmó: se anota el recuento
   // y la nueva queda al lado para que Gonzalo vea las dos.
-  if ((abiertas ?? []).length > 0) {
+  if (abiertas.length > 0) {
     await supabase
       .from("diferencias_stock")
       .update({ recuento: n, recontado_por: quien, recontado_en: ahora })
-      .in("id_diferencia", (abiertas ?? []).map((a) => a.id_diferencia as string));
+      .in("id_diferencia", abiertas.map((a) => a.id_diferencia as string));
   }
   const { error: e3 } = await supabase.from("diferencias_stock").insert({
     id_local: conteo.id_local,

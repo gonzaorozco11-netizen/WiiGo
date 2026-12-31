@@ -4,9 +4,80 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { friendlyDbError } from "@/lib/errors";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
+import { NUNCA_ENTRO } from "@/lib/conteoStock";
 
 export type CausaDiferencia = "CONTARON_MAL" | "FALTANTE" | "RECEPCION";
 const CAUSAS: CausaDiferencia[] = ["CONTARON_MAL", "FALTANTE", "RECEPCION"];
+
+/**
+ * Contaron algo que nunca entró al local. «Sí, lo traje» carga lo contado;
+ * «No, nunca llegó» cierra y el stock sigue en 0 (30/12).
+ */
+export async function resolverNuncaEntro(idDiferencia: string, loTrajo: boolean, nota: string) {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !puedeVerPantalla(sesion, "stock-conteos")) return { error: "No tenés permiso para resolver diferencias." };
+  const supabase = getSupabaseServerClient();
+  const { data: d } = await supabase
+    .from("diferencias_stock")
+    .select("id_variante, id_local, contado, recuento, estado, nota")
+    .eq("id_diferencia", idDiferencia)
+    .maybeSingle();
+  if (!d || d.estado === "RESUELTA" || d.nota !== NUNCA_ENTRO) return { error: "Ese aviso ya estaba cerrado." };
+
+  if (loTrajo) {
+    // Si mientras tanto se cargó una compra, sumarlo otra vez lo duplicaría.
+    const { count: movs, error: eMovs } = await supabase
+      .from("movimientos_stock")
+      .select("id_movimiento", { count: "exact", head: true })
+      .eq("id_local", d.id_local)
+      .eq("id_variante", d.id_variante);
+    if (eMovs) return { error: friendlyDbError(eMovs) };
+    if ((movs ?? 0) > 0) return { error: "Este producto ya tiene mercadería cargada después del conteo. Revisá el número en Stock y cerralo con «No, nunca llegó»." };
+  }
+
+  // Se cierra primero: si tocan dos veces, la segunda no vuelve a cargar.
+  const { data: cerrada, error } = await supabase
+    .from("diferencias_stock")
+    .update({
+      estado: "RESUELTA",
+      causa: loTrajo ? "RECEPCION" : "CONTARON_MAL",
+      nota: nota.trim().slice(0, 500) || (loTrajo ? "Lo trajeron sin cargar la compra." : "Nunca llegó: contaron otro producto."),
+      resuelto_por: sesion.nombre,
+      resuelto_en: new Date().toISOString(),
+    })
+    .eq("id_diferencia", idDiferencia)
+    .neq("estado", "RESUELTA")
+    .select("id_diferencia");
+  if (error) return { error: friendlyDbError(error) };
+  if (!cerrada?.length) return { error: "Ese aviso ya estaba cerrado." };
+
+  if (loTrajo) {
+    const cantidad = Number(d.recuento) > 0 ? Number(d.recuento) : Number(d.contado);
+    const { error: e1 } = await supabase
+      .from("stock")
+      .upsert({ id_variante: d.id_variante, id_local: d.id_local, cantidad, fecha_actualizacion: new Date().toISOString() }, { onConflict: "id_variante,id_local" });
+    if (e1) {
+      await supabase
+        .from("diferencias_stock")
+        .update({ estado: d.estado, causa: null, nota: NUNCA_ENTRO, resuelto_por: null, resuelto_en: null })
+        .eq("id_diferencia", idDiferencia);
+      return { error: friendlyDbError(e1) };
+    }
+    const { error: e2 } = await supabase.from("movimientos_stock").insert({
+      id_variante: d.id_variante,
+      id_local: d.id_local,
+      tipo: "AJUSTE",
+      cantidad,
+      motivo: `Primera carga: lo contaron y no tenía compra. ${sesion.nombre} confirmó que lo trajo`,
+      usuario: sesion.nombre,
+    });
+    if (e2) return { error: `El stock quedó en ${cantidad}, pero no se guardó en el historial: ${friendlyDbError(e2)}` };
+    revalidatePath("/stock");
+  }
+  revalidatePath("/stock/conteos");
+  revalidatePath("/");
+  return { ok: true as const };
+}
 
 /**
  * Cierra una diferencia con lo que pasó. El stock no se toca: ya quedó en lo

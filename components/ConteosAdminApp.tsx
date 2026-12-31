@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { resolverDiferencia, type CausaDiferencia } from "@/app/(app)/stock/conteos/actions";
+import { resolverDiferencia, resolverNuncaEntro, type CausaDiferencia } from "@/app/(app)/stock/conteos/actions";
 
 // Conteos del local, del lado de Gonzalo: las diferencias que quedan abiertas
 // (con su historia: quién contó, cuánto, y si otra persona lo confirmó) y los
@@ -23,6 +23,8 @@ export type DiferenciaVista = {
   recontadoEn: string | null;
   /** El stock de hoy (puede haber ventas después del conteo). */
   stockHoy: number;
+  /** Lo contaron, pero nunca tuvo compra, recepción ni carga: el stock no se tocó. */
+  nuncaEntro: boolean;
 };
 
 export type ConteoFirmadoVista = {
@@ -85,9 +87,7 @@ export default function ConteosAdminApp({
           </p>
         ) : (
           <div className="flex flex-col gap-3">
-            {diferencias.map((d) => (
-              <Diferencia key={d.id} d={d} />
-            ))}
+            {diferencias.map((d) => (d.nuncaEntro ? <NuncaEntro key={d.id} d={d} /> : <Diferencia key={d.id} d={d} />))}
           </div>
         )}
         <p className="text-xs text-neutral-500 mt-3 leading-relaxed max-w-2xl">
@@ -170,6 +170,67 @@ function Pill({ tono, children }: { tono: "ok" | "mal" | "ojo" | "gris"; childre
     gris: "bg-neutral-100 text-neutral-600",
   }[tono];
   return <span className={`inline-block text-[11px] font-bold rounded-full px-2.5 py-0.5 whitespace-nowrap ${c}`}>{children}</span>;
+}
+
+/** Contaron algo que nunca se compró: Gonzalo dice si lo trajo. Hasta entonces, el stock sigue en 0. */
+function NuncaEntro({ d }: { d: DiferenciaVista }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, startTransition] = useTransition();
+  const cantidad = d.recuento ? d.recuento : d.contado;
+
+  function resolver(loTrajo: boolean) {
+    setError(null);
+    startTransition(async () => {
+      const r = await resolverNuncaEntro(d.id, loTrajo, "");
+      if (r.error) setError(r.error);
+      else router.refresh();
+    });
+  }
+
+  return (
+    <div className="rounded-xl border border-l-4 border-amber-200 border-l-amber-500 bg-white p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="font-semibold text-neutral-900">{d.producto}</p>
+          {d.local && <p className="text-xs text-neutral-400">{d.local}</p>}
+        </div>
+        <Pill tono="ojo">Nunca se compró</Pill>
+      </div>
+      <p className="mt-2 text-sm text-neutral-800">
+        <b>{d.contadoPor}</b> contó <b className="tabular-nums">{d.contado}</b>, pero este producto no tiene ninguna compra ni carga. Puede
+        que haya contado otro parecido. <b>El stock no se tocó.</b>
+      </p>
+      <p className="mt-1 text-xs text-neutral-500">
+        {cuando(d.contadoEn)}
+        {d.recuento != null && ` · ${d.recontadoPor ?? "Otra persona"} volvió a mirar: ${d.recuento === 0 ? "no hay ninguno" : `contó ${d.recuento}`}`}
+      </p>
+      <p className="mt-3 text-sm font-semibold text-neutral-900">¿Lo trajiste?</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={guardando}
+          onClick={() => resolver(false)}
+          className="min-h-[44px] rounded-lg border border-neutral-300 bg-white px-4 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-40"
+        >
+          No, nunca llegó
+        </button>
+        <button
+          type="button"
+          disabled={guardando}
+          onClick={() => resolver(true)}
+          className="min-h-[44px] rounded-lg bg-neutral-900 px-4 text-sm font-semibold text-white disabled:opacity-40"
+        >
+          Sí, cargar {cantidad}
+        </button>
+      </div>
+      {error && (
+        <p className="mt-2 text-sm text-red-600" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function Diferencia({ d }: { d: DiferenciaVista }) {

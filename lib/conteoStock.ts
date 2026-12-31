@@ -117,6 +117,14 @@ async function vendidasDesde(supabase: SupabaseClient, idLocal: string, desde: s
 }
 
 /**
+ * Marca (en diferencias_stock.nota) de algo que contaron y que nunca entró al
+ * local: ni compra, ni recepción, ni carga. El stock queda en 0 hasta que
+ * Gonzalo diga si lo trajo (30/12: castañas de cajú de Brasil y zapallo pelado
+ * se habían cargado solos con 5, y nunca llegaron).
+ */
+export const NUNCA_ENTRO = "NUNCA_ENTRO";
+
+/**
  * Elige qué tiene que contar una persona. Mezcla, en este orden:
  *   1. lo que tiene una diferencia abierta (seguimiento), mejor si la contó otro;
  *   2. lo que más se vendió desde que se contó por última vez;

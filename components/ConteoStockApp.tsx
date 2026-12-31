@@ -265,7 +265,7 @@ function FilaConteo({ item, resaltado }: { item: ItemConteo; resaltado: boolean 
         <>
           {estado === "RECONTAR" && (
             <p className="mt-2 text-sm font-medium text-red-700">
-              No coincide. Contalo de nuevo con calma: mirá atrás, en el cajón de abajo, en el depósito y colgado en otro lugar.
+              No coincide. Fijate que el nombre sea el mismo y contalo de nuevo con calma: mirá atrás, en el cajón de abajo, en el depósito y colgado en otro lugar.
             </p>
           )}
           <div className="mt-3 flex items-center gap-2">

@@ -3,6 +3,7 @@ import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import ConteosAdminApp, { type DiferenciaVista, type ConteoFirmadoVista } from "@/components/ConteosAdminApp";
 import { marcasFabricaParaPantalla, conMarca } from "@/lib/marcaFabrica";
+import { NUNCA_ENTRO } from "@/lib/conteoStock";
 
 export const dynamic = "force-dynamic";
 
@@ -82,6 +83,7 @@ export default async function ConteosPage() {
     recontadoPor: (d.recontado_por as string | null) ?? null,
     recontadoEn: (d.recontado_en as string | null) ?? null,
     stockHoy: stockDe.get(`${d.id_variante}|${d.id_local}`) ?? 0,
+    nuncaEntro: d.nota === NUNCA_ENTRO,
   }));
 
   const semana = listaConteos.filter((c) => c.creado_en >= haceDias(7));
