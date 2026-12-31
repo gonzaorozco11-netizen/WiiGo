@@ -16,6 +16,7 @@ import { marcarCartelesPuestos } from "@/app/(app)/carteles/actions";
 import { logout } from "@/app/login/actions";
 import PadFirma from "@/components/PadFirma";
 import ArqueoCaja from "@/components/ArqueoCaja";
+import { FraseDelDia } from "@/components/ObjetivosAvisos";
 
 // Ficha Asistencia: fichar la entrada y la salida, en la tablet del local.
 //
@@ -85,7 +86,7 @@ export default function FichaAsistenciaApp({ antesDeSalir = false }: { antesDeSa
     // caja, o salir del usuario si vino a eso).
     const quedaAlgo =
       Boolean(res.sancion) || res.estado === "TARDE" || (res.tipo === "ENTRADA" && res.caja && !res.caja.abierta) || (antesDeSalir && res.tipo === "SALIDA");
-    if (!quedaAlgo) volverRef.current = setTimeout(volverAlInicio, res.turnoAbiertoLocal ? 9000 : 6000);
+    if (!quedaAlgo) volverRef.current = setTimeout(volverAlInicio, res.tipo === "ENTRADA" ? 14000 : res.turnoAbiertoLocal ? 9000 : 6000);
   }
 
   function handleFichar(firmaUsada: string | null = firma) {
@@ -169,6 +170,8 @@ export default function FichaAsistenciaApp({ antesDeSalir = false }: { antesDeSa
 
     return (
       <div className="max-w-md mx-auto py-10 space-y-4">
+        {/* La frase del día (31/12): recién cuando ya fichó. Si llegó tarde, la ve después en el Inicio. */}
+        {esEntrada && resultado.estado !== "TARDE" && <FraseDelDia />}
         {esEntrada && llegada ? (
           <AvisoLlegada llegada={llegada} nombre={nombre} minutosTarde={resultado.minutos ?? 0} />
         ) : (

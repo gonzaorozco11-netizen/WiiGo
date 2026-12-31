@@ -12,6 +12,9 @@ import { datosFraccionar, fraccionadosEnCurso } from "@/lib/fraccionado";
 import { PASO_PARA_ETIQUETAR, conLoYaFraccionado, loQueFalta, paraEtiquetar, paraFraccionar } from "@/lib/fraccionarSugerido";
 import { comentariosPendientes } from "@/lib/opinionesProducto";
 import { muestrasRecientes } from "@/lib/ofertasMuestras";
+import { TOTAL, cumplidos, objetivosDe } from "@/lib/objetivosMes";
+import { datosDelMes, eventosDe, festejosDe, visibleDesde } from "@/lib/objetivosDatos";
+import { textoFestejo } from "@/lib/objetivosTextos";
 import { fechaCorta, leerRetiros, paraLaTablet, unidades } from "@/lib/retiros";
 
 // El Inicio del operativo en la tablet del local (pedido de Gonzalo,
@@ -48,6 +51,8 @@ export type InicioOperativo = {
   accesos: AccesoRapido[];
   ventasHoy: number;
   productosHoy: number;
+  /** Mis objetivos (31/12): el botón de arriba. null si todavía no se publicó o no tiene metas. */
+  objetivos: { cumplidos: number; total: number; texto: string; festejos: ReturnType<typeof textoFestejo>[] } | null;
 };
 
 const pesos = (n: number) => `$${Math.round(n).toLocaleString("es-AR")}`;
@@ -230,6 +235,8 @@ export async function armarInicioOperativo(
     idL ? supabase.from("inventarios").select("id_inventario").eq("id_local", idL).eq("estado", "ABIERTO").limit(1).then((r) => !r.error && (r.data?.length ?? 0) > 0) : false
   );
   const pFaltan = puede("conteo") ? faltanContar(supabase, sesion.idUsuario).catch(() => 0) : Promise.resolve(0);
+
+  const pObjetivos = resumenObjetivos(supabase, sesion.idUsuario).catch(() => null);
 
   const accesos: AccesoRapido[] = [];
   const agregar = (a: Omit<AccesoRapido, "badgeTono"> & { badgeTono?: AccesoRapido["badgeTono"] }) => accesos.push({ badgeTono: "rojo", ...a });
@@ -550,5 +557,24 @@ export async function armarInicioOperativo(
   if (puede("turnos"))
     agregar({ clave: "caja", titulo: "Mi caja", detalle: "Ver tu turno de caja y sus ventas", href: "/turnos", icono: "💵", badge: null, deshabilitado: false });
 
-  return { principal, estado, accesos, ventasHoy: idsVenta.length, productosHoy };
+  return { principal, estado, accesos, ventasHoy: idsVenta.length, productosHoy, objetivos: await pObjetivos };
+}
+
+/** Cuántos lleva, qué le conviene mirar y si hay algo para festejar. */
+async function resumenObjetivos(supabase: SupabaseClient, idUsuario: string): Promise<InicioOperativo["objetivos"]> {
+  const visible = await visibleDesde(supabase);
+  if (!visible) return null;
+  const [datos] = await Promise.all([datosDelMes(supabase, visible)]);
+  const yo = datos?.personas.find((p) => p.idUsuario === idUsuario);
+  if (!datos || !yo) return null;
+  const objs = objetivosDe(yo, datos);
+  const n = cumplidos(objs);
+  const atras = objs.filter((o) => !o.ok && o.k !== "tk" && o.k !== "ca" && o.k !== "st").sort((a, b) => a.p - b.p)[0];
+  const eventos = await eventosDe(supabase, idUsuario, datos.mes);
+  return {
+    cumplidos: n,
+    total: TOTAL,
+    texto: n === TOTAL ? "¡Cumplís los 7! Mirá tu premio" : datos.cerrado ? `Así cerró ${datos.nombreMes}` : `Llevás ${n} de ${TOTAL}.${atras ? ` Hoy probá con ${atras.k === "di" ? "lo que no sale" : atras.k === "ma" ? "las marcas" : atras.k === "co" ? "un combo" : "un WhatsApp"}.` : ""}`,
+    festejos: eventos.faltaSql ? [] : festejosDe(yo, datos, eventos.logros).map((f) => textoFestejo(f, yo, datos)),
+  };
 }

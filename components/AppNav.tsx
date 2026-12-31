@@ -244,6 +244,7 @@ function itemActivo(pathname: string): { grupo: string | null; item: NavItem } |
   const candidatos: { grupo: string | null; item: NavItem }[] = [
     ...GROUPS.flatMap((g) => g.items.map((item) => ({ grupo: g.label, item }))),
     { grupo: null, item: { href: "/mis-tareas", label: "Mis Tareas" } },
+    { grupo: null, item: { href: "/mis-objetivos", label: "Objetivos del equipo" } },
     { grupo: null, item: { href: "/junta", label: "Junta" } },
     { grupo: null, item: { href: "/configuracion", label: "Configuración" } },
     { grupo: null, item: { href: "/auditoria", label: "Auditoría" } },
@@ -371,6 +372,13 @@ export default function AppNav({
         </Link>
         {/* Sin filtro de pantalla: todo el mundo tiene tareas, y la lista ya
             viene recortada a lo que cada uno puede ver. */}
+        {/* Los objetivos del mes de cada operativo (31/12). Ellos entran desde su Inicio. */}
+        {esAdmin && (
+          <Link href="/mis-objetivos" className={`mt-0.5 ${claseLink(activo?.item.href === "/mis-objetivos")}`}>
+            <Icono nombre="equipo" className={activo?.item.href === "/mis-objetivos" ? "text-accent" : "text-neutral-500"} />
+            Objetivos del equipo
+          </Link>
+        )}
         <Link href="/mis-tareas" className={`mt-0.5 ${claseLink(activo?.item.href === "/mis-tareas")}`}>
           <Icono nombre="tareas" className={activo?.item.href === "/mis-tareas" ? "text-accent" : "text-neutral-500"} />
           Mis Tareas

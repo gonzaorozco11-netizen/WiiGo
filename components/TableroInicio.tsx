@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Tablero } from "@/lib/tablero";
 import InicioDueno from "@/components/InicioDueno";
+import { Festejos, FraseDelDia } from "@/components/ObjetivosAvisos";
 
 // La pantalla de inicio: cómo viene el día.
 //
@@ -170,6 +171,44 @@ function InicioLocal({ tablero }: { tablero: Tablero }) {
           ))}
         </div>
       </div>
+
+      {/* Mis objetivos (Gonzalo, 31/12): siempre arriba; los accesos de siempre quedan igual. */}
+      {o.objetivos && (
+        <>
+          <Link
+            href="/mis-objetivos"
+            className="flex items-center gap-4 rounded-2xl px-5 py-4 text-white shadow-sm"
+            style={{ background: "radial-gradient(60% 140% at 100% 0,#1c63b8,transparent 75%),radial-gradient(50% 140% at 78% 100%,#5a3fae,transparent 75%),#0f6a3c" }}
+          >
+            <svg viewBox="0 0 100 100" className="h-14 w-14 shrink-0" aria-hidden="true">
+              {Array.from({ length: o.objetivos.total }, (_, i) => (
+                <circle
+                  key={i}
+                  cx="50"
+                  cy="50"
+                  r="42"
+                  fill="none"
+                  stroke={i < o.objetivos!.cumplidos ? "#8df0b4" : "#ffd047"}
+                  strokeOpacity={i < o.objetivos!.cumplidos ? 1 : 0.38}
+                  strokeWidth="12"
+                  strokeDasharray="31.7 232.2"
+                  transform={`rotate(${(i * 360) / o.objetivos!.total - 88} 50 50)`}
+                />
+              ))}
+              <text x="50" y="62" textAnchor="middle" fill="#fff" fontSize="35" fontWeight="700">
+                {o.objetivos.cumplidos}
+              </text>
+            </svg>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xl font-bold">Mis objetivos</span>
+              <span className="block text-sm opacity-95">{o.objetivos.texto}</span>
+            </span>
+            <span className="rounded-full bg-[#ffd047] px-5 py-2 font-bold text-neutral-900">Ver</span>
+          </Link>
+          <FraseDelDia />
+          <Festejos key={o.objetivos.festejos.map((f) => f.clave).join()} lista={o.objetivos.festejos} />
+        </>
+      )}
 
       <Link href={o.principal.href} className={`flex items-center gap-4 rounded-2xl px-5 py-5 text-white shadow-sm ${TONO_PRINCIPAL[o.principal.tono]}`}>
         <span className="text-4xl" aria-hidden="true">
