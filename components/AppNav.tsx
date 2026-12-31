@@ -100,6 +100,8 @@ const GROUPS: NavGroup[] = [
       { href: "/fraccionar", label: "Fraccionar" },
       // Lo vencido y lo que vence en 1, 2 y 3 meses (16/12).
       { href: "/vencimientos", label: "Por vencer" },
+      // Personas que habilita una marca (o Gonzalo) para llevarse algo sin pagar (31/12).
+      { href: "/retiros", label: "Retiros sin cobrar", tambien: "compras-recepcion" },
       { href: "/inventario", label: "Inventario", tambien: "conteo" },
       { href: "/stock/conteos", label: "Conteos y diferencias" },
       // Cuánto tiene que haber, no cuánto hay. Al lado de Stock porque se

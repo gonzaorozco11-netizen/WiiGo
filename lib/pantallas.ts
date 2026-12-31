@@ -54,6 +54,8 @@ export const PANTALLAS_DISPONIBLES: PantallaDisponible[] = [
   { clave: "conteo", label: "Contar stock en el turno", grupo: "Stock" },
   // Lo vencido y lo que vence en 1, 2 y 3 meses, para decidir ofertas (Gonzalo, 16/12).
   { clave: "vencimientos", label: "Por vencer", grupo: "Stock" },
+  // Influencers y otros que se llevan algo sin pagar (31/12). Quien tiene POS o Recepción ya entra.
+  { clave: "retiros", label: "Retiros sin cobrar", grupo: "Stock" },
   // Pasar el granel de Alifrut (en kilos, en el depósito) a bolsitas: suma a la
   // góndola y deja los stickers para imprimir. Del equipo del local.
   { clave: "fraccionar", label: "Fraccionar (granel → bolsitas)", grupo: "Stock" },

@@ -12,6 +12,8 @@ import {
 } from "@/app/portal/actions";
 import PortalTablero from "@/components/PortalTablero";
 import PortalOfertasMuestras from "@/components/PortalOfertasMuestras";
+import PortalRetiros from "@/components/PortalRetiros";
+import { leerRetiros } from "@/lib/retiros";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { porVencerDeMarca, productosDeMarca, ofertasVigentes } from "@/lib/ofertasMuestras";
 
@@ -47,10 +49,12 @@ export default async function PortalPage() {
 
   // Ofertas y muestras con lo que está por vencer (19/12). Si algo falla, el tablero sale igual.
   const supabase = getSupabaseServerClient();
-  const [porVencer, productos, ofertas] = await Promise.all([
+  const [porVencer, productos, ofertas, retiros] = await Promise.all([
     porVencerDeMarca(supabase, sesion.idMarca).catch(() => []),
     productosDeMarca(supabase, sesion.idMarca).catch(() => []),
     ofertasVigentes(supabase, sesion.idMarca).catch(() => []),
+    // Retiros sin cobrar (31/12). Sin sql/retiros-sin-cobrar.sql da null y no se muestra.
+    leerRetiros(supabase, { idMarca: sesion.idMarca, tope: 40 }).catch(() => null),
   ]);
 
   // Los costos y los productos viven en /portal/productos, no acá.
@@ -75,7 +79,12 @@ export default async function PortalPage() {
         conGold={conGold}
         puedeVerMas={conAnalisis}
         plan={sesion.plan}
-        ofertasMuestras={<PortalOfertasMuestras porVencer={porVencer} productos={productos} ofertas={ofertas} />}
+        ofertasMuestras={
+          <>
+            <PortalOfertasMuestras porVencer={porVencer} productos={productos} ofertas={ofertas} />
+            {retiros && <PortalRetiros retiros={retiros} productos={productos} />}
+          </>
+        }
       />
     </>
   );

@@ -12,6 +12,7 @@ import { datosFraccionar, fraccionadosEnCurso } from "@/lib/fraccionado";
 import { PASO_PARA_ETIQUETAR, conLoYaFraccionado, loQueFalta, paraEtiquetar, paraFraccionar } from "@/lib/fraccionarSugerido";
 import { comentariosPendientes } from "@/lib/opinionesProducto";
 import { muestrasRecientes } from "@/lib/ofertasMuestras";
+import { fechaCorta, leerRetiros, paraLaTablet, unidades } from "@/lib/retiros";
 
 // El Inicio del operativo en la tablet del local (pedido de Gonzalo,
 // 2026-10-22): arriba un botón grande con lo que toca hacer AHORA, y abajo
@@ -232,6 +233,31 @@ export async function armarInicioOperativo(
 
   const accesos: AccesoRapido[] = [];
   const agregar = (a: Omit<AccesoRapido, "badgeTono"> & { badgeTono?: AccesoRapido["badgeTono"] }) => accesos.push({ badgeTono: "rojo", ...a });
+  // Retiros sin cobrar (31/12): alguien que viene a llevarse algo sin pagar. Primero lo que hay que
+  // hacer ya (devolver a la góndola, después apartar). Sin timbre: se ve al volver al Inicio.
+  const idLocalRetiros = puede("retiros") || puede("pos") || puede("compras-recepcion") ? (idLocalPersona ?? (await localDeSesion(supabase, sesion.idUsuario).catch(() => null))) : null;
+  if (idLocalRetiros) {
+    const retiros = paraLaTablet((await leerRetiros(supabase, { idLocal: idLocalRetiros, abiertos: true, tope: 100 }).catch(() => null)) ?? []);
+    const r = retiros[0];
+    if (r) {
+      const n = `${unidades(r.items)} ${unidades(r.items) === 1 ? "producto" : "productos"}`;
+      const volver = r.estado === "APARTADO" && (r.vencido || r.cancelado);
+      agregar({
+        clave: "retiros",
+        titulo: volver ? `Volvé a la góndola lo de ${r.nombre}` : r.estado === "HABILITADO" ? `Apartá ${n} para ${r.nombre}` : `${r.nombre} viene a retirar ${n}`,
+        detalle: volver
+          ? r.cancelado
+            ? `${r.marca} lo canceló`
+            : "No lo vino a buscar"
+          : `No paga nada. Lo habilitó ${r.marca}, viene hasta el ${fechaCorta(r.hasta)}${retiros.length > 1 ? `. Hay ${retiros.length} retiros` : ""}`,
+        href: "/retiros",
+        icono: "🎁",
+        badge: retiros.length,
+        badgeTono: "ambar",
+        deshabilitado: false,
+      });
+    }
+  }
   // Un fraccionado que quedó por la mitad: primero y en rojo, para que lo termine (Gonzalo, 16/11).
   if (puede("fraccionar")) {
     const delLocal = await pFraccLocal;

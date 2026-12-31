@@ -709,6 +709,22 @@ export const GUIAS: Guia[] = [
     tip: "No corrijas el stock aparte ni lo cargues como recepción: con esto ya queda el stock, las fechas y el comprobante firmado, que la marca ve en su portal.",
   },
   {
+    id: "retiros-sin-cobrar",
+    audiencias: [...I],
+    pantalla: "compras-recepcion",
+    tema: "Stock",
+    titulo: "Viene alguien a retirar sin pagar (influencers)",
+    donde: "Inicio → el aviso con el nombre (o Stock → Retiros sin cobrar)",
+    rutas: ["/retiros"],
+    pasos: [
+      "La marca habilita a la persona desde su portal. En el Inicio te aparece <b>«Apartá N productos para…»</b>.",
+      "Sacalos de la góndola, tocá cada uno y después <b>Ya los aparté</b>: ahí se descuentan del stock. Guardalos aparte, con el nombre. Si no alcanza, tocá <b>No alcanza, hay menos</b>.",
+      "Cuando viene, mirá que sea la persona (su Instagram), que <b>firme</b> y tocá <b>Ya le entregué todo</b>. No pasa por la caja.",
+      "Si no lo vino a buscar, tocá <b>volverlo a la góndola</b>: se suma solo al stock.",
+    ],
+    tip: "Si viene alguien y no figura, no entregues nada: que le escriba a la marca y, apenas la habilite, aparece. Lo apartado no se cuenta en el conteo de stock.",
+  },
+  {
     id: "orden-compra",
     audiencias: [...I],
     pantalla: "compras",
@@ -1176,6 +1192,21 @@ export const GUIAS: Guia[] = [
     ],
   },
   {
+    id: "retiros-marca",
+    audiencias: [...M],
+    tema: "Ventas",
+    titulo: "Que una influencer retire tu producto sin pagar",
+    donde: "Tu tablero → Retiros sin cobrar",
+    rutas: ["=/portal"],
+    nueva: "2026-12-31",
+    pasos: [
+      "En <b>Retiros sin cobrar</b> tocá <b>Habilitar a una persona</b>: nombre, Instagram, qué se lleva y hasta cuándo puede venir.",
+      "El local lo ve en la tablet y lo aparta. Ahí se descuenta de tu stock. No se cobra ni entra en tu liquidación.",
+      "Cuando viene, firma y se lo lleva: te figura <b>Ya retiró</b>. Después podés marcar si ya publicó.",
+      "Si no viene, vuelve a la góndola y se te suma de nuevo. También lo podés cancelar antes.",
+    ],
+  },
+  {
     id: "prog-prof-marca",
     audiencias: [...M],
     tema: "Profesionales",
@@ -1501,6 +1532,8 @@ export const GLOSARIO: Termino[] = [
 // Las de "marca" de los últimos 30 días les salen solas al entrar al portal como «✨ Nueva mejora»
 // (components/NovedadesPortal.tsx). Para avisarles una mejora, alcanza con sumar una línea acá.
 export const NOVEDADES: Novedad[] = [
+  { audiencias: ["marca"], fecha: "2026-12-31", titulo: "Influencers: que retiren sin pagar", detalle: "En tu Tablero → Retiros sin cobrar, habilitás a una persona y qué se lleva. El local se lo aparta, firma al retirar y ves cuándo vino." },
+  { audiencias: ["interno"], fecha: "2026-12-31", titulo: "Retiros sin cobrar", detalle: "Si una marca habilita a alguien, te aparece en el Inicio: lo apartás (baja el stock), firma y se lo lleva. Si no viene, lo volvés a la góndola y se suma solo." },
   { audiencias: ["marca"], fecha: "2026-12-30", titulo: "Cambiá en el local lo que está por vencer", detalle: "Cuando venís y cambiás productos por otros con fecha nueva, el equipo lo anota en la tablet y firman los dos. Después lo ves en «Reponer», en Cambios por vencimiento." },
   { audiencias: ["interno"], fecha: "2026-12-30", titulo: "Vino una marca a cambiar productos", detalle: "Está en el Inicio: anotás qué se lleva, si dejó nuevos y sus fechas, y firman los dos. El stock y los vencimientos se acomodan solos." },
   { audiencias: ["marca"], fecha: "2026-12-19", titulo: "Ofertas y muestras desde tu tablero", detalle: "Poné en oferta cualquier producto (10 a 30 %, 1 o 2 semanas) o dalo de muestra para que la gente lo conozca. Está en tu Tablero → Ofertas y muestras." },
