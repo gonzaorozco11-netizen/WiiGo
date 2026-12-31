@@ -245,6 +245,7 @@ function itemActivo(pathname: string): { grupo: string | null; item: NavItem } |
     ...GROUPS.flatMap((g) => g.items.map((item) => ({ grupo: g.label, item }))),
     { grupo: null, item: { href: "/mis-tareas", label: "Mis Tareas" } },
     { grupo: null, item: { href: "/mis-objetivos", label: "Objetivos del equipo" } },
+    { grupo: null, item: { href: "/oficina", label: "Oficina" } },
     { grupo: null, item: { href: "/junta", label: "Junta" } },
     { grupo: null, item: { href: "/configuracion", label: "Configuración" } },
     { grupo: null, item: { href: "/auditoria", label: "Auditoría" } },
@@ -377,6 +378,13 @@ export default function AppNav({
           <Link href="/mis-objetivos" className={`mt-0.5 ${claseLink(activo?.item.href === "/mis-objetivos")}`}>
             <Icono nombre="equipo" className={activo?.item.href === "/mis-objetivos" ? "text-accent" : "text-neutral-500"} />
             Objetivos del equipo
+          </Link>
+        )}
+        {/* La oficina de agentes con IA (31/12): se pide una tarea, pasa por las ocho áreas y él aprueba. */}
+        {esAdmin && (
+          <Link href="/oficina" className={`mt-0.5 ${claseLink(activo?.item.href === "/oficina")}`}>
+            <Icono nombre="operaciones" className={activo?.item.href === "/oficina" ? "text-accent" : "text-neutral-500"} />
+            Oficina
           </Link>
         )}
         <Link href="/mis-tareas" className={`mt-0.5 ${claseLink(activo?.item.href === "/mis-tareas")}`}>

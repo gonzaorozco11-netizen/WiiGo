@@ -709,6 +709,23 @@ export const GUIAS: Guia[] = [
     tip: "No corrijas el stock aparte ni lo cargues como recepción: con esto ya queda el stock, las fechas y el comprobante firmado, que la marca ve en su portal.",
   },
   {
+    id: "oficina-agentes",
+    audiencias: [...I],
+    soloAdmin: true,
+    tema: "Equipo",
+    titulo: "La oficina: pedir una tarea y aprobarla",
+    donde: "Menú → Oficina",
+    rutas: ["/oficina"],
+    nueva: "2026-12-31",
+    pasos: [
+      "Tocá <b>Pedir una tarea</b> y contá qué necesitás.",
+      "La carpeta pasa por las ocho áreas, de a una: Ventas, Números, Tendencias, Diseño, Finanzas, Contable, Recursos humanos y Control. Si cerrás la pantalla, sigue cuando volvés a entrar.",
+      "Cuando termina, aparece en <b>tu pizarrón</b>. Elegís <b>Aprobar</b>, <b>Cambiar</b> o <b>No va</b>.",
+      "Al aprobar, las tareas del equipo que dejaste marcadas les llegan a los chicos en <b>Mis Tareas</b>.",
+    ],
+    tip: "Cada cambio que pedís queda en el cuaderno de ese agente y lo usa desde la próxima. También podés entrar a su área y enseñarle algo. La oficina no publica sola en Instagram.",
+  },
+  {
     id: "objetivos-equipo",
     audiencias: [...I],
     soloAdmin: true,
