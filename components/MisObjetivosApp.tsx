@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, publicarObjetivos } from "@/app/(app)/mis-objetivos/actions";
 import { Festejos, type TextoFestejo } from "@/components/ObjetivosAvisos";
+import PremioDibujo from "@/components/PremioDibujo";
 import { POR_PANTALLA, PREMIOS, TOTAL, avance, cadaDiez, colorPlata, cumplidos, dichoCada, dichoClientes, objetivosDe, pesos, type Color, type DatosMes, type Objetivo, type Persona, type Reco, type Recos } from "@/lib/objetivosMes";
 import { alientos } from "@/lib/objetivosTextos";
 import "@/components/objetivos.css";
@@ -372,6 +373,11 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
           {datos.sinPremios && (
             <button type="button" onClick={() => abrir("premios")}>
               <Flecha />
+              <span className="dibs">
+                <PremioDibujo tipo="mix" />
+                <PremioDibujo tipo="burger" />
+                <PremioDibujo tipo="trago" />
+              </span>
               <small>En {datos.nombreMes} no hay premios</small>
               <b>Arrancan el mes que viene</b>
               <span>Tocá y mirá qué se gana</span>
@@ -384,6 +390,7 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
               <button key={pr.con} type="button" className={paso ? "paso" : ok ? "si" : ""} onClick={() => abrir("premios")}>
                 <Flecha />
                 <small>{paso ? "Superado: vas por el mayor" : ok ? (datos.cerrado ? "¡Premio ganado!" : "Vas bien, mantenelo") : `Con ${pr.con} de ${TOTAL}, te ${pr.con - n === 1 ? "falta 1" : `faltan ${pr.con - n}`}`}</small>
+                <PremioDibujo tipo={pr.dibujo} />
                 <b>{pr.titulo}</b>
                 <span>{pr.extra}</span>
               </button>
@@ -818,10 +825,13 @@ function Premios({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar: ()
             <section key={pr.con} className={`pm ${i ? "p7" : "p5"}${ok && !paso ? " ga" : ""}`}>
               <h3>{i ? `Con los ${TOTAL}` : `Con ${pr.con} de ${TOTAL}`}</h3>
               <ul>
-                {pr.detalle.map(([a, b]) => (
+                {pr.detalle.map(([tipo, a, b]) => (
                   <li key={a}>
-                    <b>{a}</b>
-                    <span>{b}</span>
+                    <PremioDibujo tipo={tipo} texto={a.split(" de")[0].replace(" ", "")} />
+                    <div>
+                      <b>{a}</b>
+                      <span>{b}</span>
+                    </div>
                   </li>
                 ))}
               </ul>

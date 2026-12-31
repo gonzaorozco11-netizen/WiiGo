@@ -49,12 +49,13 @@ export const METAS: Record<string, MetasMes> = {
 };
 
 export const PREMIOS = [
-  { con: 5, titulo: "10 % en WiiGo Dietética", extra: "+ mix de 250 g", detalle: [["10 % de descuento", "en WiiGo Dietética, comprando hasta $30.000"], ["1 mix de 250 g", "el que elijas"]] },
+  { con: 5, titulo: "10 % en WiiGo Dietética", extra: "+ mix de 250 g", dibujo: "mix", detalle: [["descuento", "10 % de descuento", "en WiiGo Dietética, comprando hasta $30.000"], ["mix", "1 mix de 250 g", "el que elijas"]] },
   {
     con: 7,
     titulo: "15 % en WiiGo Dietética",
     extra: "+ mix, hamburguesa y trago",
-    detalle: [["15 % de descuento", "en WiiGo Dietética, comprando hasta $50.000"], ["1 mix de 250 g", "el que elijas"], ["1 hamburguesa gratis", "en Franks"], ["1 trago gratis", "en Flores en Fuego, con o sin alcohol"]],
+    dibujo: "burger",
+    detalle: [["descuento", "15 % de descuento", "en WiiGo Dietética, comprando hasta $50.000"], ["mix", "1 mix de 250 g", "el que elijas"], ["burger", "1 hamburguesa gratis", "en Franks"], ["trago", "1 trago gratis", "en Flores en Fuego, con o sin alcohol"]],
   },
 ] as const;
 export const TOTAL = 7;
