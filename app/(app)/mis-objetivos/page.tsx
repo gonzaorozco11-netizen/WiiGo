@@ -21,7 +21,8 @@ export default async function MisObjetivosPage({ searchParams }: { searchParams:
   const visible = await visibleDesde(supabase);
   if (!admin && !visible) return <PantallaBloqueada />;
 
-  const [datos, productos] = await Promise.all([datosDelMes(supabase, visible, true), productosParaOfrecer(supabase).catch(() => [])]);
+  const { mes, whatsapp } = await searchParams;
+  const [datos, productos] = await Promise.all([datosDelMes(supabase, visible, typeof mes === "string" ? mes : undefined), productosParaOfrecer(supabase).catch(() => [])]);
   if (!datos) return <p className="mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">Todavía no hay objetivos cargados.</p>;
   const yo = datos.personas.find((p) => p.idUsuario === sesion.idUsuario) ?? null;
   if (!admin && !yo) return <PantallaBloqueada />;
@@ -36,7 +37,7 @@ export default async function MisObjetivosPage({ searchParams }: { searchParams:
 
   const eventos = yo ? await eventosDe(supabase, yo.idUsuario, datos.mes) : null;
   // Sin la tabla no se puede anotar qué se festejó: se repetiría cada vez.
-  const festejos = yo && eventos && !eventos.faltaSql ? festejosDe(yo, datos, eventos.logros).map((f) => textoFestejo(f, yo, datos)) : [];
+  const festejos = yo && eventos && !eventos.faltaSql && !datos.sinPremios ? festejosDe(yo, datos, eventos.logros).map((f) => textoFestejo(f, yo, datos)) : [];
 
   let duenio = null;
   if (admin) {
@@ -54,7 +55,7 @@ export default async function MisObjetivosPage({ searchParams }: { searchParams:
       felicitoHoy={eventos?.felicitoHoy ?? false}
       meFelicito={!!eventos?.meFelicito}
       duenio={duenio}
-      abrirWhatsapp={!!yo && (await searchParams).whatsapp === "1"}
+      abrirWhatsapp={!!yo && whatsapp === "1"}
     />
   );
 }

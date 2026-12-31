@@ -5,7 +5,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas } from "@/lib/roles";
 import { fechaHoraArgentina } from "@/lib/horarios";
 import { METAS, cumplidos, objetivosDe, pesos } from "@/lib/objetivosMes";
-import { FALTA_SQL_OBJETIVOS, PARAM_OBJETIVOS_VISIBLE, datosDelMes, datosMesAnterior, mesDeObjetivos, visibleDesde } from "@/lib/objetivosDatos";
+import { FALTA_SQL_OBJETIVOS, PARAM_OBJETIVOS_VISIBLE, datosDelMes, mesDeObjetivos, visibleDesde } from "@/lib/objetivosDatos";
 import { fraseDelDia } from "@/lib/objetivosFrases";
 import { telefonoWhatsapp } from "@/lib/telefonoWhatsapp";
 
@@ -90,35 +90,6 @@ export async function cargarWhatsapp(d: { nombre: string; telefono: string; inte
   revalidatePath("/mis-objetivos");
   revalidatePath("/");
   return { error: null };
-}
-
-export type FilaAntes = { k: string; titulo: string; valor: string };
-/** Cómo le fue el mes anterior (diciembre): para comparar, sin metas ni premios. Cada uno, lo suyo. */
-export async function mesAnterior(idUsuario: string): Promise<{ mes: string; filas: FilaAntes[] } | null> {
-  try {
-    const sesion = await obtenerSesionConPantallas();
-    if (!sesion) return null;
-    const supabase = getSupabaseServerClient();
-    if (sesion.rol !== "admin" && (sesion.idUsuario !== idUsuario || !(await visibleDesde(supabase)))) return null;
-    const r = await datosMesAnterior(supabase);
-    const p = r?.antes.personas.find((x) => x.idUsuario === idUsuario);
-    if (!r || !p) return null;
-    return {
-      mes: r.antes.nombreMes,
-      filas: [
-        { k: "tk", titulo: "Mi ticket", valor: p.ticket == null ? "—" : pesos(p.ticket) },
-        { k: "die", titulo: "WiiGo Dietética", valor: p.dietetica == null ? "—" : pesos(p.dietetica) },
-        ...p.marcas.map((m) => ({ k: `m:${m.nombre}`, titulo: `Ventas con ${m.nombre}`, valor: String(m.x) })),
-        { k: "di", titulo: "Lo que no sale", valor: String(p.noSale) },
-        { k: "co", titulo: "Combos", valor: String(p.combos) },
-        { k: "ws", titulo: "WhatsApp de clientes", valor: p.whatsapp ? String(p.whatsapp) : "No se medía" },
-        { k: "st", titulo: "Stock bien contado", valor: p.stock == null ? "—" : `${p.stock} %` },
-        { k: "ca", titulo: "Cajas justas", valor: `${p.cajas.cerradas - p.cajas.mal} de ${p.cajas.cerradas}` },
-      ],
-    };
-  } catch {
-    return null;
-  }
 }
 
 // ---------------------------------------------------------------- Gonzalo

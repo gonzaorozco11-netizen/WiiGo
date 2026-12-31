@@ -84,8 +84,12 @@ export type DatosMes = {
   nombreMes: string;
   /** El mes ya terminó: los números no cambian más. */
   cerrado: boolean;
-  /** Todavía no empezó el primer mes con metas: se ve en cero y se muestra cómo fue el anterior. */
+  /** Todavía no empezó: se ve en cero. */
   previa?: boolean;
+  /** El mes anterior a que existieran los objetivos (diciembre): se compara con las metas nuevas, sin premios ni rojos. */
+  sinPremios?: boolean;
+  /** Los meses que se pueden elegir. */
+  meses: { mes: string; nombre: string }[];
   dia: number;
   diasMes: number;
   local: number | null;
@@ -134,6 +138,7 @@ export function objetivosDe(p: Persona, d: DatosMes): Objetivo[] {
   const ritmo = fin ? 1 : (d.dia - 1) / d.diasMes;
   // Rojo solo si viene claramente atrás: los primeros días nadie arranca en rojo.
   const cuenta = (x: number, meta: number, pp = limitar(x / meta)): Color => (x >= meta ? "v" : pp < ritmo - 0.1 ? "r" : "a");
+  const suelto = !!d.sinPremios;
   const estado = (ok: boolean, falta: string, movil: boolean) => (ok ? (movil && !fin ? "Vas bien" : "¡Cumplido!") : fin ? "No se llegó" : falta);
 
   const tkOk = p.ticket != null && p.ticket >= m.ticket[1];
@@ -150,7 +155,7 @@ export function objetivosDe(p: Persona, d: DatosMes): Objetivo[] {
     {
       k: "tk", titulo: "Mi ticket", corto: "Mi ticket",
       valor: p.ticket == null ? "—" : pesos(p.ticket), de: `de ${pesos(m.ticket[1])}`,
-      p: avance(m.ticket[0], m.ticket[1], p.ticket), ok: tkOk, firme: tkOk && fin,
+      p: avance(suelto ? 0 : m.ticket[0], m.ticket[1], p.ticket), ok: tkOk, firme: tkOk && fin,
       estado: estado(tkOk, p.ticket == null ? "Arranca con tu primera venta" : `Te faltan ${pesos(m.ticket[1] - p.ticket)}`, true),
       color: colorPlata(m.ticket[0], m.ticket[1], p.ticket, p.ventas),
       tip: "Es el promedio de lo que se lleva cada cliente en tu turno. Sube cuando sumás un producto.",
@@ -201,6 +206,15 @@ export function objetivosDe(p: Persona, d: DatosMes): Objetivo[] {
       detalle: `En el mes podés fallar ${m.fallasCaja === 1 ? "1 vez" : `${m.fallasCaja} veces`}.${p.cajas.mal ? ` Llevás ${p.cajas.mal}.` : ""}`,
     },
   ];
+  // Diciembre no tenía objetivos: nada en rojo, nada «cumplido», y el WhatsApp no se medía.
+  if (suelto)
+    return lista.map((o) => ({
+      ...o,
+      firme: false,
+      color: o.ok ? ("v" as const) : ("a" as const),
+      estado: o.ok ? "Ya llegaba" : "Para comparar",
+      ...(o.k === "ws" ? { valor: "No se medía", de: "", ok: false, color: "a" as const, p: 0 } : {}),
+    }));
   return lista;
 }
 

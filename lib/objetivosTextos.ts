@@ -37,7 +37,11 @@ export function alientos(p: Persona, otro: Persona | undefined, d: DatosMes, meF
   const n = cumplidos(objs);
   const L: string[] = [];
   if (meFelicito && otro) L.push(`${otro.nombre} te felicitó por tu trabajo.`);
-  if (d.previa) return [`Los objetivos y los premios arrancan el 1 de ${d.nombreMes}.`, "Mientras, mirá cómo te fue el mes pasado."];
+  if (d.previa) return [`Los objetivos y los premios arrancan el 1 de ${d.nombreMes}.`];
+  if (d.sinPremios) {
+    const sigue = d.meses[d.meses.findIndex((x) => x.mes === d.mes) + 1]?.nombre ?? "el mes que viene";
+    return [`Así ${d.cerrado ? "te fue" : "venís"} en ${d.nombreMes}. Es para comparar.`, `En ${d.nombreMes} no hay premios: arrancan en ${sigue}.`];
+  }
   if (d.cerrado) {
     L.push(`En ${d.nombreMes} cumpliste ${n} de ${TOTAL} objetivos.`);
     if (p.ticket != null && p.ticket > p.meta.ticket[0]) L.push(`Subiste tu promedio ${pesos(p.ticket - p.meta.ticket[0])}.`);

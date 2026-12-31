@@ -45,33 +45,29 @@ type Venta = { id_venta: string; fecha: string; total: number; id_turno: string 
 type Linea = { id_venta: string; id_marca: string | null; id_variante: string; cantidad: number; subtotal: number; id_combo: string | null };
 
 /**
- * Todo el mes de los dos. `null` si no hay metas cargadas para ningún mes. Con `proximo`,
- * antes de que arranque el primero se ve ese mes en cero (`previa`): así el 31/12 ya miran diciembre.
+ * Los meses que se pueden mirar: los que tienen metas y ya empezaron (o el primero que viene),
+ * y el anterior al primero, que sirve para comparar (diciembre).
  */
-export async function datosDelMes(supabase: SupabaseClient, desdeVisible?: string | null, proximo = false): Promise<DatosMes | null> {
-  let hoy = fechaHoraArgentina().fecha;
-  let cual = mesDeObjetivos(hoy);
-  const viene = Object.keys(METAS).filter((m) => m > hoy.slice(0, 7)).sort()[0];
-  if (!cual && proximo && viene) {
-    cual = { mes: viene, cerrado: false };
-    hoy = `${viene}-01`;
-    return { ...(await leerMes(supabase, viene, false, hoy, METAS[viene], desdeVisible ?? null)), previa: true };
-  }
-  if (!cual) return null;
-  return leerMes(supabase, cual.mes, cual.cerrado, hoy, METAS[cual.mes], desdeVisible ?? null);
+export function mesesVisibles(hoy = fechaHoraArgentina().fecha): { lista: string[]; hoy: string } | null {
+  const actual = hoy.slice(0, 7);
+  const con = Object.keys(METAS).sort();
+  if (!con.length) return null;
+  const [a, m] = con[0].split("-").map(Number);
+  const previo = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
+  const lista = [previo, ...con.filter((x, i) => x <= actual || i === 0)];
+  return { lista, hoy: lista.includes(actual) ? actual : lista[lista.length - 1] };
 }
 
-/**
- * El mes anterior al que tiene metas (diciembre, para enero): solo para comparar. No tenía
- * objetivos ni premios; se mide con las mismas reglas de ahora.
- */
-export async function datosMesAnterior(supabase: SupabaseClient): Promise<{ antes: DatosMes; mesMetas: string } | null> {
+/** Un mes entero de los dos. Sin `pedido`, el mes en el que estamos. */
+export async function datosDelMes(supabase: SupabaseClient, visible?: string | null, pedido?: string): Promise<DatosMes | null> {
   const hoy = fechaHoraArgentina().fecha;
-  const mesMetas = mesDeObjetivos(hoy)?.mes ?? Object.keys(METAS).filter((m) => m > hoy.slice(0, 7)).sort()[0];
-  if (!mesMetas) return null;
-  const [a, m] = mesMetas.split("-").map(Number);
-  const mes = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
-  return { antes: await leerMes(supabase, mes, true, hoy, METAS[mesMetas], null), mesMetas };
+  const m = mesesVisibles(hoy);
+  if (!m) return null;
+  const mes = pedido && m.lista.includes(pedido) ? pedido : m.hoy;
+  const actual = hoy.slice(0, 7);
+  const previa = mes > actual;
+  const datos = await leerMes(supabase, mes, mes < actual, previa ? `${mes}-01` : hoy, METAS[mes] ?? METAS[m.lista[1]], visible ?? null);
+  return { ...datos, previa };
 }
 
 async function leerMes(supabase: SupabaseClient, mes: string, cerrado: boolean, hoy: string, metas: MetasMes, visible: string | null): Promise<DatosMes> {
@@ -127,6 +123,7 @@ export function calcularMes(d: {
   visible: string | null;
 }): DatosMes {
   const metas = d.metas ?? METAS[d.mes];
+  const sinPremios = !METAS[d.mes];
   const desde = inicioDe(d.mes);
   const [a, m] = d.mes.split("-").map(Number);
   const diasMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
@@ -175,7 +172,7 @@ export function calcularMes(d: {
     const combosDe = (v: Venta) => new Set((de.get(v.id_venta) ?? []).map((l) => l.id_combo).filter(Boolean)).size;
     const marcas: MarcaAvance[] = Object.entries(metas.marcas).map(([nombre, m]) => {
       const id = d.marcas.find((x) => x.nombre === nombre)?.id_marca;
-      return { nombre, m, x: mias.filter((v) => marcasDe(v).has(nombre)).length, sinStock: !id || !conStock.has(id) };
+      return { nombre, m, x: mias.filter((v) => marcasDe(v).has(nombre)).length, sinStock: !sinPremios && (!id || !conStock.has(id)) };
     });
     const items = d.conteos.filter((c) => c.id_usuario === meta.idUsuario).flatMap((c) => c.conteos_stock_items).filter((i) => i.contado_en);
     const cerradas = d.turnos.filter((t) => t.id_usuario_apertura === meta.idUsuario && t.estado === "CERRADO" && t.fecha_cierre && new Date(t.fecha_cierre).getTime() >= new Date(desde).getTime());
@@ -219,6 +216,8 @@ export function calcularMes(d: {
     mes: d.mes,
     nombreMes: MESES[m - 1],
     cerrado: d.cerrado,
+    sinPremios,
+    meses: (mesesVisibles(d.hoy)?.lista ?? [d.mes]).map((x) => ({ mes: x, nombre: MESES[Number(x.slice(5)) - 1] })),
     dia: d.cerrado ? diasMes : Number(d.hoy.slice(8)),
     diasMes,
     local: local == null ? null : Math.round(local),

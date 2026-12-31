@@ -6,7 +6,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, mesAnterior, publicarObjetivos, type FilaAntes } from "@/app/(app)/mis-objetivos/actions";
+import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, publicarObjetivos } from "@/app/(app)/mis-objetivos/actions";
 import { Festejos, type TextoFestejo } from "@/components/ObjetivosAvisos";
 import { POR_PANTALLA, PREMIOS, TOTAL, avance, cadaDiez, colorPlata, cumplidos, dichoCada, dichoClientes, objetivosDe, pesos, type Color, type DatosMes, type Objetivo, type Persona, type Reco, type Recos } from "@/lib/objetivosMes";
 import { alientos } from "@/lib/objetivosTextos";
@@ -57,7 +57,7 @@ function Anillo({ o }: { o: Objetivo }) {
     </svg>
   );
 }
-function Rueda({ objs }: { objs: Objetivo[] }) {
+function Rueda({ objs, mes }: { objs: Objetivo[]; mes: string }) {
   const C = 2 * Math.PI * 80;
   const b = C / TOTAL - 19;
   return (
@@ -73,7 +73,7 @@ function Rueda({ objs }: { objs: Objetivo[] }) {
         <tspan style={{ fontSize: 23, fontWeight: 600, letterSpacing: 0 }}> de {TOTAL}</tspan>
       </text>
       <text x="100" y="127" style={{ fontSize: 14, fontWeight: 500 }}>
-        cumplidos
+        en {mes}
       </text>
     </svg>
   );
@@ -91,7 +91,7 @@ export default function MisObjetivosApp(p: Props) {
   const [tab, setTab] = useState(0);
   const [grupo, setGrupo] = useState(0);
   const [modo, setModo] = useState(0);
-  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | "antes" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : datos.previa ? "antes" : null);
+  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : null);
   const persona = datos.personas.find((x) => x.idUsuario === quien);
   const otro = datos.personas.find((x) => x.idUsuario !== quien);
 
@@ -105,7 +105,7 @@ export default function MisObjetivosApp(p: Props) {
     <div className={`obj-r obj-pant${duenio ? " con-barra" : ""}`}>
       {/* El tamaño base sale de la pantalla mientras está abierta; al salir se va solo. */}
       <style>{"html{font-size:max(10px,min(1.25vw,2.28vh))}@media(orientation:portrait){html{font-size:max(10px,min(2vw,1.36vh))}}@media(max-width:599px){html{font-size:15.5px}}"}</style>
-      {duenio && <BarraDuenio {...duenio} personas={datos.personas} quien={quien} elegir={setQuien} />}
+      {duenio && <BarraDuenio {...duenio} datos={datos} personas={datos.personas} quien={quien} elegir={setQuien} />}
       {persona ? (
         <UnaPersona
           key={quien}
@@ -132,7 +132,6 @@ export default function MisObjetivosApp(p: Props) {
       )}
 
       {persona && abierto === "premios" && <Premios p={persona} datos={datos} cerrar={() => setAbierto(null)} />}
-      {persona && abierto === "antes" && <MesAnterior p={persona} datos={datos} cerrar={() => setAbierto(null)} />}
       {persona && abierto === "whatsapp" && (
         <Whatsapp
           mira={!!duenio}
@@ -143,8 +142,8 @@ export default function MisObjetivosApp(p: Props) {
           }}
         />
       )}
-      {persona && abierto && abierto !== "premios" && abierto !== "whatsapp" && abierto !== "antes" && (
-        <Detalle o={objetivosDe(persona, datos).find((o) => o.k === abierto)!} cerrar={() => setAbierto(null)} whatsapp={() => setAbierto("whatsapp")} vender={(g) => { setAbierto(null); setGrupo(g); setTab(1); }} />
+      {persona && abierto && abierto !== "premios" && abierto !== "whatsapp" && (
+        <Detalle o={objetivosDe(persona, datos).find((o) => o.k === abierto)!} cerrar={() => setAbierto(null)} carga={!datos.sinPremios && !datos.previa && !datos.cerrado} whatsapp={() => setAbierto("whatsapp")} vender={(g) => { setAbierto(null); setGrupo(g); setTab(1); }} />
       )}
       {/* La lista cambia cuando suma algo: la clave hace que aparezca el festejo nuevo. */}
       <Festejos key={p.festejos.map((f) => f.clave).join()} lista={p.festejos} />
@@ -154,7 +153,7 @@ export default function MisObjetivosApp(p: Props) {
 
 // ---------------------------------------------------------------- arriba de todo
 
-function BarraDuenio({ visible, faltaSql, personas, quien, elegir }: NonNullable<Props["duenio"]> & { personas: Persona[]; quien: string; elegir: (q: string) => void }) {
+function BarraDuenio({ visible, faltaSql, personas, datos, quien, elegir }: NonNullable<Props["duenio"]> & { datos: DatosMes; personas: Persona[]; quien: string; elegir: (q: string) => void }) {
   const router = useRouter();
   const [seguro, setSeguro] = useState(false);
   const [error, setError] = useState<string | null>(faltaSql);
@@ -179,6 +178,7 @@ function BarraDuenio({ visible, faltaSql, personas, quien, elegir }: NonNullable
           </button>
         ))}
       </span>
+      {quien === "equipo" && <Meses datos={datos} />}
       {seguro ? (
         <span className="sg">
           <button type="button" disabled={pend} onClick={cambiar} aria-pressed="true">
@@ -202,23 +202,23 @@ function BarraDuenio({ visible, faltaSql, personas, quien, elegir }: NonNullable
   );
 }
 
-function Plata({ titulo, base, meta, hoy, ventas, dos, onClick }: { titulo: string; base: number; meta: number; hoy: number | null; ventas: number; dos?: boolean; onClick?: () => void }) {
+function Plata({ titulo, base, meta, hoy, ventas, dos, de, onClick }: { de?: string; titulo: string; base: number; meta: number; hoy: number | null; ventas: number; dos?: boolean; onClick?: () => void }) {
   const ok = hoy != null && hoy >= meta;
   const cuerpo = (
     <>
       <strong>{titulo}</strong>
       <span className="dn">
         <span>
-          <small>{hoy == null ? "Diciembre" : dos ? "Llevan" : "Llevás"}</small>
+          <small>{de ?? (hoy == null ? "Diciembre" : dos ? "Llevan" : "Llevás")}</small>
           <b>{pesos(hoy ?? base)}</b>
         </span>
         <span className="de">
-          <small>{ok ? "Meta cumplida" : dos ? "Lleguen a" : "Llegá a"}</small>
+          <small>{de ? "Meta nueva" : ok ? "Meta cumplida" : dos ? "Lleguen a" : "Llegá a"}</small>
           <b>{pesos(meta)}</b>
         </span>
       </span>
       <span className="li">
-        <i style={{ width: `${avance(base, meta, hoy ?? base) * 100}%`, background: COLOR[colorPlata(base, meta, hoy, ventas)] }} />
+        <i style={{ width: `${avance(de ? 0 : base, meta, hoy ?? base) * 100}%`, background: COLOR[de && (hoy ?? 0) < meta ? "a" : colorPlata(base, meta, hoy, ventas)] }} />
       </span>
     </>
   );
@@ -246,7 +246,7 @@ type PersonaProps = {
   setGrupo: (n: number) => void;
   modo: number;
   setModo: (n: number) => void;
-  abrir: (k: "premios" | "whatsapp" | "antes" | Objetivo["k"]) => void;
+  abrir: (k: "premios" | "whatsapp" | Objetivo["k"]) => void;
 };
 
 function UnaPersona(x: PersonaProps) {
@@ -259,6 +259,8 @@ function UnaPersona(x: PersonaProps) {
     return () => clearInterval(t);
   }, []);
   const total = datos.personas.reduce((a, y) => a + y.ventas, 0);
+  // En diciembre no había metas: el cuadro dice el mes en vez de «Llevás».
+  const de = datos.sinPremios ? datos.nombreMes.charAt(0).toUpperCase() + datos.nombreMes.slice(1) : undefined;
   const aNumeros = (m: number) => () => {
     x.setModo(m);
     ir(2);
@@ -279,9 +281,9 @@ function UnaPersona(x: PersonaProps) {
           </p>
         </div>
         <div className="mt2">
-          <Plata titulo="Tu ticket promedio" base={p.meta.ticket[0]} meta={p.meta.ticket[1]} hoy={p.ticket} ventas={p.ventas} onClick={aNumeros(0)} />
-          <Plata titulo="Tu WiiGo Dietética" base={p.meta.dietetica[0]} meta={p.meta.dietetica[1]} hoy={p.dietetica} ventas={p.ventasDietetica} onClick={aNumeros(1)} />
-          <Plata titulo="El local, entre los dos" base={datos.metas.local[0]} meta={datos.metas.local[1]} hoy={datos.local} ventas={total} dos onClick={aNumeros(2)} />
+          <Plata titulo="Tu ticket promedio" base={p.meta.ticket[0]} meta={p.meta.ticket[1]} hoy={p.ticket} ventas={p.ventas} de={de} onClick={aNumeros(0)} />
+          <Plata titulo="Tu WiiGo Dietética" base={p.meta.dietetica[0]} meta={p.meta.dietetica[1]} hoy={p.dietetica} ventas={p.ventasDietetica} de={de} onClick={aNumeros(1)} />
+          <Plata titulo="El local, entre los dos" base={datos.metas.local[0]} meta={datos.metas.local[1]} hoy={datos.local} ventas={total} dos de={de} onClick={aNumeros(2)} />
         </div>
       </header>
       <div key={tab} className={`vi v${tab + 1}`}>
@@ -300,17 +302,30 @@ function UnaPersona(x: PersonaProps) {
 
 // ---------------------------------------------------------------- Hoy
 
+/** Elegir el mes. Abre solo en el que estamos. */
+function Meses({ datos }: { datos: DatosMes }) {
+  return (
+    <span className="mes">
+      {datos.meses.slice(-3).map((m) => (
+        <Link key={m.mes} href={`/mis-objetivos?mes=${m.mes}`} replace aria-current={m.mes === datos.mes ? "true" : undefined}>
+          {m.nombre}
+        </Link>
+      ))}
+    </span>
+  );
+}
+
 function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProps) {
   const objs = objetivosDe(p, datos);
   const n = cumplidos(objs);
-  const lleno = n === TOTAL;
+  const lleno = n === TOTAL && !datos.sinPremios;
   const no = otro ? cumplidos(objetivosDe(otro, datos)) : 0;
   const h = recos?.hoy;
   return (
     <>
       <section className={`c do${lleno ? " full" : ""}`}>
         <div className="an6">
-          <Rueda objs={objs} />
+          <Rueda objs={objs} mes={datos.nombreMes} />
           {lleno ? (
             <p className="feli">
               <b>¡Felicitaciones, {p.nombre}!</b>
@@ -330,9 +345,7 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
         <div className="ls">
           <p className="toca">
             {lleno ? "Tocá uno para ver el detalle" : "Tocá uno y te digo cómo"}
-            <button type="button" className="ant" onClick={() => abrir("antes")}>
-              Ver {mesPrevio(datos.mes)}
-            </button>
+            <Meses datos={datos} />
           </p>
           {objs.map((o) => (
             <button key={o.k} type="button" className={o.firme ? "ya cum" : o.ok ? "ya" : ""} style={v({ "--k": COLOR[o.color] })} onClick={() => abrir(o.k)}>
@@ -355,8 +368,16 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
             </button>
           ))}
         </div>
-        <div className="prs">
-          {PREMIOS.map((pr, i) => {
+        <div className={`prs${datos.sinPremios ? " una" : ""}`}>
+          {datos.sinPremios && (
+            <button type="button" onClick={() => abrir("premios")}>
+              <Flecha />
+              <small>En {datos.nombreMes} no hay premios</small>
+              <b>Arrancan el mes que viene</b>
+              <span>Tocá y mirá qué se gana</span>
+            </button>
+          )}
+          {!datos.sinPremios && PREMIOS.map((pr, i) => {
             const ok = n >= pr.con;
             const paso = ok && i === 0 && n >= PREMIOS[1].con;
             return (
@@ -570,7 +591,7 @@ function Numeros({ p, datos, recos, modo, setModo, abrir }: PersonaProps) {
         </div>
         <div className="pz">
           <span>
-            <small>{o ? (modo === 2 ? "El local llegaría a" : "Llegarías a") : real == null ? "En diciembre" : modo === 2 ? "El local lleva" : "Llevás"}</small>
+            <small>{o ? (modo === 2 ? "El local llegaría a" : "Llegarías a") : real == null ? "En diciembre" : datos.sinPremios ? `En ${datos.nombreMes}` : modo === 2 ? "El local lleva" : "Llevás"}</small>
             <b>{pesos(t)}</b>
           </span>
           <span className="me3">
@@ -578,7 +599,7 @@ function Numeros({ p, datos, recos, modo, setModo, abrir }: PersonaProps) {
             <b>{pesos(meta)}</b>
           </span>
           <div className="ba3">
-            <i style={{ width: `${avance(base, meta, t) * 100}%`, background: COLOR[ok ? "v" : colorPlata(base, meta, real, ventas)] }} />
+            <i style={{ width: `${avance(datos.sinPremios ? 0 : base, meta, t) * 100}%`, background: COLOR[ok ? "v" : datos.sinPremios ? "a" : colorPlata(base, meta, real, ventas)] }} />
           </div>
           <p className={`fa2${ok ? " ok" : ""}`}>{ok ? (o && hoy < meta ? "¡Con eso llegás a la meta!" : "Meta cumplida") : `Te faltan ${pesos(meta - t)} por venta`}</p>
         </div>
@@ -672,11 +693,11 @@ function VsEquipo({ p, otro, datos, mira, felicitoHoy }: PersonaProps) {
     <>
       <section className="c dd">
         <div>
-          <Rueda objs={A} />
+          <Rueda objs={A} mes={datos.nombreMes} />
           <b>{mira ? p.nombre : "Vos"}</b>
         </div>
         <div>
-          <Rueda objs={B} />
+          <Rueda objs={B} mes={datos.nombreMes} />
           <b>{otro.nombre}</b>
         </div>
       </section>
@@ -714,7 +735,7 @@ function VsEquipo({ p, otro, datos, mira, felicitoHoy }: PersonaProps) {
           </p>
         ))}
         {!otro.ultimas.length && <p>Todavía no hay novedades este mes.</p>}
-        <button
+        {!datos.sinPremios && !datos.cerrado && !datos.previa && <button
           type="button"
           className="fel"
           disabled={mando || pend || mira}
@@ -727,7 +748,7 @@ function VsEquipo({ p, otro, datos, mira, felicitoHoy }: PersonaProps) {
           }
         >
           {error ?? (mando ? `${otro.nombre} va a ver tu felicitación` : `Felicitar a ${otro.nombre}`)}
-        </button>
+        </button>}
       </section>
     </>
   );
@@ -745,8 +766,8 @@ function Hoja({ cerrar, titulo, clase, estilo, children }: { cerrar: () => void;
   );
 }
 
-function Detalle({ o, cerrar, whatsapp, vender }: { o: Objetivo; cerrar: () => void; whatsapp: () => void; vender: (g: number) => void }) {
-  const otro = o.k === "ws" && !o.firme ? ["Cargar un cliente", whatsapp] : o.k === "ma" ? ["Ver qué ofrecer", () => vender(3)] : o.k === "di" ? ["Ver qué ofrecer", () => vender(2)] : o.k === "tk" ? ["Ver qué ofrecer", () => vender(0)] : null;
+function Detalle({ o, cerrar, carga, whatsapp, vender }: { o: Objetivo; cerrar: () => void; carga: boolean; whatsapp: () => void; vender: (g: number) => void }) {
+  const otro = o.k === "ws" && carga ? ["Cargar un cliente", whatsapp] : o.k === "ma" ? ["Ver qué ofrecer", () => vender(3)] : o.k === "di" ? ["Ver qué ofrecer", () => vender(2)] : o.k === "tk" ? ["Ver qué ofrecer", () => vender(0)] : null;
   return (
     <Hoja cerrar={cerrar} titulo={o.titulo} clase={o.firme ? "hc" : undefined} estilo={v({ "--k": COLOR[o.color] })}>
       <Anillo o={o} />
@@ -770,15 +791,17 @@ function Detalle({ o, cerrar, whatsapp, vender }: { o: Objetivo; cerrar: () => v
 }
 
 function Premios({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar: () => void }) {
-  const n = cumplidos(objetivosDe(p, datos));
-  const mes = datos.nombreMes;
+  // Mirando diciembre, se muestra lo que se gana en el mes que arranca.
+  const antes = !!datos.sinPremios;
+  const n = antes ? 0 : cumplidos(objetivosDe(p, datos));
+  const mes = antes ? (datos.meses[datos.meses.findIndex((x) => x.mes === datos.mes) + 1]?.nombre ?? datos.nombreMes) : datos.nombreMes;
   return (
     <Hoja cerrar={cerrar} titulo={`Qué ganás en ${mes}`} clase="hp">
       <header>
         <div>
           <h2>Qué ganás en {mes}</h2>
           <p>
-            Hoy cumplís {n} de {TOTAL}.
+            {antes ? `Arranca el 1 de ${mes}, de cero.` : `Hoy cumplís ${n} de ${TOTAL}.`}
           </p>
         </div>
         <div className="acc">
@@ -807,7 +830,7 @@ function Premios({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar: ()
                   <i style={{ width: `${Math.max(3, Math.min(100, (n / pr.con) * 100))}%` }} />
                 </div>
                 <p>
-                  {paso ? "Superado: vas por el mayor" : ok ? (datos.cerrado ? "¡Ganado! Pedíselo a Gonzalo" : "Ya llegaste. Mantenelo hasta fin de mes") : datos.cerrado ? "Este mes no se llegó" : pr.con - n === 1 ? "Te falta 1 objetivo" : `Te faltan ${pr.con - n} objetivos`}
+                  {antes ? `Con ${pr.con} objetivos cumplidos` : paso ? "Superado: vas por el mayor" : ok ? (datos.cerrado ? "¡Ganado! Pedíselo a Gonzalo" : "Ya llegaste. Mantenelo hasta fin de mes") : datos.cerrado ? "Este mes no se llegó" : pr.con - n === 1 ? "Te falta 1 objetivo" : `Te faltan ${pr.con - n} objetivos`}
                 </p>
               </div>
             </section>
@@ -815,82 +838,6 @@ function Premios({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar: ()
         })}
       </div>
       <p className="d">Se gana al cerrar {mes} y se usa durante el mes siguiente.</p>
-    </Hoja>
-  );
-}
-
-const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
-const mesPrevio = (mes: string) => MESES[(Number(mes.slice(5)) + 10) % 12];
-
-/** El mes pasado, aparte: se trae recién al abrirlo. Es para comparar, no tiene premios. */
-function MesAnterior({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar: () => void }) {
-  const [filas, setFilas] = useState<FilaAntes[] | null | "error">(null);
-  const id = p.idUsuario;
-  useEffect(() => {
-    let vivo = true;
-    mesAnterior(id)
-      .then((r) => vivo && setFilas(r?.filas ?? "error"))
-      .catch(() => vivo && setFilas("error"));
-    return () => {
-      vivo = false;
-    };
-  }, [id]);
-  const antes = mesPrevio(datos.mes);
-  const objs = objetivosDe(p, datos);
-  const ahora = (k: string): [string, string] => {
-    if (k === "die") return [p.dietetica == null ? "—" : pesos(p.dietetica), pesos(p.meta.dietetica[1])];
-    if (k.startsWith("m:")) {
-      const m = p.marcas.find((x) => x.nombre === k.slice(2));
-      return [String(m?.x ?? 0), m?.sinStock ? "no cuenta" : String(m?.m ?? "")];
-    }
-    if (k === "ca") return [`${p.cajas.cerradas - p.cajas.mal} de ${p.cajas.cerradas}`, `fallar ${p.meta.fallasCaja} como mucho`];
-    const o = objs.find((x) => x.k === k);
-    return [o?.valor ?? "—", (o?.de ?? "").replace(/^de /, "")];
-  };
-  return (
-    <Hoja cerrar={cerrar} titulo={`Cómo te fue en ${antes}`} clase="ha">
-      <header>
-        <div>
-          <h2>Cómo te fue en {antes}</h2>
-          <p>
-            Es para comparar. Los premios arrancan en {datos.nombreMes}: en {antes} no había.
-          </p>
-        </div>
-        <div className="acc">
-          <button type="button" autoFocus className="pri" onClick={cerrar}>
-            Listo
-          </button>
-        </div>
-      </header>
-      {filas === null ? (
-        <p className="d">Buscando tus números…</p>
-      ) : filas === "error" ? (
-        <p className="d">No se pudo leer. Cerrá y probá de nuevo.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th />
-              <th>{antes}</th>
-              {!datos.previa && <th>{datos.nombreMes}, hoy</th>}
-              <th>Meta de {datos.nombreMes}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filas.map((f) => {
-              const [va, meta] = ahora(f.k);
-              return (
-                <tr key={f.k}>
-                  <th scope="row">{f.titulo}</th>
-                  <td>{f.valor}</td>
-                  {!datos.previa && <td>{va}</td>}
-                  <td>{meta}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
     </Hoja>
   );
 }
@@ -967,7 +914,7 @@ function Equipo({ datos }: { datos: DatosMes }) {
       <header className="cab">
         <div>
           <h1>Equipo</h1>
-          <p>{datos.cerrado ? `Así cerró ${datos.nombreMes}` : `${datos.dia} de ${datos.nombreMes}`}</p>
+          <p>{datos.sinPremios ? `${datos.nombreMes}, para comparar: no había objetivos` : datos.cerrado ? `Así cerró ${datos.nombreMes}` : `${datos.dia} de ${datos.nombreMes}`}</p>
         </div>
         <div className="mt2 solo">
           <Plata titulo="El local, entre los dos" base={datos.metas.local[0]} meta={datos.metas.local[1]} hoy={datos.local} ventas={total} dos />
