@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fechaHoraArgentina } from "@/lib/horarios";
-import type { Persona, Reco, Recos } from "@/lib/objetivosMes";
+import { POR_PANTALLA, type Persona, type Reco, type Recos } from "@/lib/objetivosMes";
 
 // Qué ofrecer hoy (Gonzalo, 31/12): cuatro grupos con varias opciones, distintos cada día y
 // para cada uno. Solo lo que tiene stock (más de 2) y no vence en 15 días. Entre parecidos va
@@ -11,7 +11,7 @@ const DIA = 86400000;
 const NO_OFRECER = /adapt|laboratorio|quemador|pre entreno|vitamina|amino|polvos|shaker|colágeno/i;
 /** Se compran por receta o necesidad: nadie las suma porque se las ofrezcan. */
 const BASICOS = /^sales$|harina|legumbre|arroz|premezcla|azucar|stevia|fideo|avena|semilla/i;
-const ACENTOS: Record<string, string> = { mani: "maní", datiles: "dátiles", arandanos: "arándanos", liquida: "líquida", clasico: "clásico", clasica: "clásica", clasicas: "clásicas", cesar: "César", te: "té" };
+const ACENTOS: Record<string, string> = { mani: "maní", datiles: "dátiles", arandanos: "arándanos", liquida: "líquida", clasico: "clásico", clasica: "clásica", clasicas: "clásicas", cesar: "César", bano: "baño", te: "té" };
 
 /** «BARRITA PROTEICA x45gr - GENTECH» → «Barrita proteica». */
 export function nombreLindo(n: string) {
@@ -122,16 +122,19 @@ export function elegirRecos(todos: ProdReco[], persona: Persona, indice: number,
     return { id: p.id, nombre, precio: p.precio, foto: p.foto, frase: frasePara(nombre, p.sub, p.marca) };
   };
   const usados = new Set<string>();
-  // Del grupo ya ordenado (lo mejor primero) toma los `pozo` primeros y va rotando.
+  // Del grupo ya ordenado (lo mejor primero) toma los `pozo` primeros y va rotando. Los primeros
+  // cuatro son los de hoy; el resto sale con «Ver otros».
   const tomar = (lista: ProdReco[], n: number, pozo: number) => {
     const l = lista.filter((p) => !usados.has(p.id)).slice(0, pozo);
-    const arranque = l.length ? ((dia * n + indice * n) % l.length) : 0;
+    const arranque = l.length ? ((dia + indice) * POR_PANTALLA) % l.length : 0;
+    const quedan = [...l.slice(arranque), ...l.slice(0, arranque)];
     const elegidos: ProdReco[] = [];
-    for (let i = 0; i < l.length && elegidos.length < n; i++) {
-      const p = l[(arranque + i) % l.length];
-      // Dos casi iguales (la misma barrita en otro gusto) no van juntos.
-      if (elegidos.some((e) => nombreLindo(e.nombre).split(" ").slice(0, 2).join(" ") === nombreLindo(p.nombre).split(" ").slice(0, 2).join(" "))) continue;
-      elegidos.push(p);
+    const parecido = (p: ProdReco) => nombreLindo(p.nombre).split(" ").slice(0, 2).join(" ");
+    while (quedan.length && elegidos.length < n) {
+      // Dos casi iguales (la misma barrita en otro gusto) no van en la misma pantalla.
+      const pantalla = elegidos.slice(elegidos.length - (elegidos.length % POR_PANTALLA)).map(parecido);
+      const i = quedan.findIndex((p) => !pantalla.includes(parecido(p)));
+      elegidos.push(...quedan.splice(i < 0 ? 0 : i, 1));
     }
     elegidos.forEach((p) => usados.add(p.id));
     return elegidos;
@@ -140,22 +143,23 @@ export function elegirRecos(todos: ProdReco[], persona: Persona, indice: number,
   const propios = sirve.filter((p) => p.propia && !BASICOS.test(p.sub));
   const sinVender = (p: ProdReco) => p.ultima == null || ahora - p.ultima >= 30 * DIA;
 
-  const nunca = tomar(propios.filter((p) => sinVender(p) && p.precio <= 9000 && p.foto).sort((a, b) => b.deja - a.deja), 4, 60);
-  const vendido = tomar(sirve.filter((p) => p.vendidas > 0 && p.precio <= 20000 && !BASICOS.test(p.sub)).sort((a, b) => b.vendidas - a.vendidas || b.deja - a.deja), 4, 12);
-  const facil = tomar(propios.filter((p) => p.precio <= 3500 && p.vendidas > 0).sort((a, b) => punto(b) - punto(a)), 4, 16);
+  const nunca = tomar(propios.filter((p) => sinVender(p) && p.precio <= 9000 && p.foto).sort((a, b) => b.deja - a.deja), 24, 60);
+  const vendido = tomar(sirve.filter((p) => p.vendidas > 0 && p.precio <= 20000 && !BASICOS.test(p.sub)).sort((a, b) => b.vendidas - a.vendidas || b.deja - a.deja), 12, 12);
+  const facil = tomar(propios.filter((p) => p.precio <= 3500 && p.vendidas > 0).sort((a, b) => punto(b) - punto(a)), 16, 16);
 
   const marcas = persona.marcas.map((m) => {
     const suyos = sirve.filter((p) => p.marca === m.nombre && p.foto && !/creatina|proteínas y/i.test(p.sub)).sort((a, b) => punto(b) - punto(a) || a.id.localeCompare(b.id));
-    const p = suyos.length ? suyos[(dia + indice) % Math.min(suyos.length, 10)] : null;
-    return { marca: m.nombre, reco: p ? reco(p) : null };
+    const pozo = suyos.slice(0, 10);
+    const desde = pozo.length ? (dia + indice) % pozo.length : 0;
+    return { marca: m.nombre, recos: [...pozo.slice(desde), ...pozo.slice(0, desde)].map(reco) };
   });
 
   // «Hoy ofrecé»: un día la marca que menos lleva, otro día algo que no sale. Cruzado entre los dos.
   const atrasada = persona.marcas
-    .filter((m) => m.x < m.m && marcas.find((x) => x.marca === m.nombre)?.reco)
+    .filter((m) => m.x < m.m && marcas.find((x) => x.marca === m.nombre)?.recos.length)
     .sort((a, b) => a.x / a.m - b.x / b.m || a.m - b.m)[0];
   let hoy: Recos["hoy"] = null;
-  if (atrasada && ((dia + indice) % 2 === 0 || !nunca.length)) hoy = { reco: marcas.find((x) => x.marca === atrasada.nombre)!.reco!, grupo: 3, motivo: `De ${atrasada.nombre} llevás ${atrasada.x} de ${atrasada.m}. Hoy mostrala.` };
+  if (atrasada && ((dia + indice) % 2 === 0 || !nunca.length)) hoy = { reco: marcas.find((x) => x.marca === atrasada.nombre)!.recos[0], grupo: 3, motivo: `De ${atrasada.nombre} llevás ${atrasada.x} de ${atrasada.m}. Hoy mostrala.` };
   else if (nunca.length) hoy = { reco: reco(nunca[0]), grupo: 2, motivo: nunca[0].ultima == null ? "Hace mucho que no sale. Que hoy alguien lo pruebe." : "Hace más de un mes que no sale. Que hoy alguien lo pruebe." };
   else if (facil.length) hoy = { reco: reco(facil[0]), grupo: 0, motivo: "Es fácil de sumar a cualquier compra." };
 

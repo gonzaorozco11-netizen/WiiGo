@@ -209,13 +209,18 @@ export function cadaDiez(falta: number, precio: number) {
   return Math.max(1, Math.ceil((10 * (falta <= 0 ? 500 : falta)) / Math.max(1, precio)));
 }
 export const dichoCada = (n: number) => (n >= 10 ? "cada venta" : `${n} de cada 10 ventas`);
+/** Lo mismo, dicho en clientes: es como lo entienden los chicos. */
+export const dichoClientes = (n: number) => (n >= 10 ? "todos los clientes" : n === 1 ? "1 de cada 10 clientes" : `${n} de cada 10 clientes`);
+/** Cuántos productos entran por pantalla en «Vender más». */
+export const POR_PANTALLA = 4;
 
 export type Reco = { id: string; nombre: string; precio: number; foto: string | null; frase: string };
 export type Recos = {
   facil: Reco[];
   vendido: Reco[];
   nunca: Reco[];
-  marcas: { marca: string; reco: Reco | null }[];
+  /** Varios por marca: el primero es el de hoy. */
+  marcas: { marca: string; recos: Reco[] }[];
   hoy: { reco: Reco; grupo: number; motivo: string } | null;
 };
 

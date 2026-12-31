@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, mesAnterior, publicarObjetivos, type FilaAntes } from "@/app/(app)/mis-objetivos/actions";
 import { Festejos, type TextoFestejo } from "@/components/ObjetivosAvisos";
-import { PREMIOS, TOTAL, avance, cadaDiez, colorPlata, cumplidos, dichoCada, objetivosDe, pesos, type Color, type DatosMes, type Objetivo, type Persona, type Reco, type Recos } from "@/lib/objetivosMes";
+import { POR_PANTALLA, PREMIOS, TOTAL, avance, cadaDiez, colorPlata, cumplidos, dichoCada, dichoClientes, objetivosDe, pesos, type Color, type DatosMes, type Objetivo, type Persona, type Reco, type Recos } from "@/lib/objetivosMes";
 import { alientos } from "@/lib/objetivosTextos";
 import "@/components/objetivos.css";
 
@@ -432,16 +432,23 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
 
 // ---------------------------------------------------------------- Vender más
 
+const delTurno = (l: Reco[], pag: number) => (l.length ? l[pag % l.length] : null);
+
 function VenderMas({ p, recos, grupo, setGrupo }: PersonaProps) {
   const [vuelta, setVuelta] = useState<string | null>(null);
+  const [pag, setPag] = useState(0);
   if (!recos) return <p className="c vacio">No se pudieron leer los productos. Volvé a entrar en un rato.</p>;
   const falta = p.meta.ticket[1] - (p.ticket ?? p.meta.ticket[0]);
   const deMarca = grupo === 3;
   const marcas = [...p.marcas].sort((a, b) => Math.min(1, a.x / a.m) - Math.min(1, b.x / b.m));
   const pend = p.marcas.filter((m) => m.x < m.m && !m.sinStock).length;
+  const todos = [recos.facil, recos.vendido, recos.nunca][grupo] ?? [];
+  const pantallas = Math.max(1, Math.ceil(todos.length / POR_PANTALLA));
+  const inicio = (pag % pantallas) * POR_PANTALLA;
+  const hayMas = deMarca ? recos.marcas.some((m) => m.recos.length > 1) : pantallas > 1;
   const lista = deMarca
-    ? marcas.map((m) => ({ marca: m, r: recos.marcas.find((x) => x.marca === m.nombre)?.reco ?? null }))
-    : [recos.facil, recos.vendido, recos.nunca][grupo].map((r) => ({ marca: null, r }));
+    ? marcas.map((m) => ({ marca: m, r: delTurno(recos.marcas.find((x) => x.marca === m.nombre)?.recos ?? [], pag) }))
+    : todos.slice(inicio, inicio + POR_PANTALLA).map((r) => ({ marca: null, r }));
   return (
     <>
       <div className="tit">
@@ -473,15 +480,20 @@ function VenderMas({ p, recos, grupo, setGrupo }: PersonaProps) {
             )}
           </h2>
           <p>
-            {deMarca ? "Primero, la que menos lleva. Tocá una y te digo qué decir." : grupo === 2 ? "Hace un mes o más que nadie se los lleva. Tocá uno y te digo qué decir." : "Tocá el que quieras y te digo cómo ofrecerlo."}
+            {deMarca ? "Cuenta cualquier producto de la marca. Tocá uno y te digo qué decir." : grupo === 2 ? "Cuenta cualquiera de WiiGo Dietética que lleve un mes sin venderse. Estos son ideas." : "Todo lo que vendas suma. Estos son ideas: tocá uno y te digo qué decir."}
           </p>
         </div>
         <div className="gs">
           {GRUPOS.map((g, i) => (
-            <button key={g} type="button" aria-pressed={i === grupo} onClick={() => setGrupo(i)}>
+            <button key={g} type="button" aria-pressed={i === grupo} onClick={() => { setGrupo(i); setPag(0); setVuelta(null); }}>
               {g}
             </button>
           ))}
+          {hayMas && (
+            <button type="button" className="otros" onClick={() => { setPag((x) => x + 1); setVuelta(null); }}>
+              Ver otros
+            </button>
+          )}
         </div>
       </div>
       <div className={`pr4 n${lista.length}`}>
@@ -511,8 +523,8 @@ function VenderMas({ p, recos, grupo, setGrupo }: PersonaProps) {
                 <span className="no">{r.nombre}</span>
                 <span className="pc">{pesos(r.precio)}</span>
                 <span className="cd">
-                  {marca ? (ok ? "Cumplida" : "Llevás") : falta <= 0 ? "Ofrecelo en" : "Llegás con"}
-                  <b>{marca ? `${ok ? "✓ " : ""}${marca.x} de ${marca.m}` : dichoCada(cadaDiez(falta, r.precio))}</b>
+                  {marca ? (ok ? "Cumplida" : "Llevás") : falta <= 0 ? "Ofrecelo a" : "Llegás si lo llevan"}
+                  <b>{marca ? `${ok ? "✓ " : ""}${marca.x} de ${marca.m}` : dichoClientes(cadaDiez(falta, r.precio))}</b>
                 </span>
               </span>
               <span className="at">
