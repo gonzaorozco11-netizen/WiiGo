@@ -6,7 +6,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, publicarObjetivos } from "@/app/(app)/mis-objetivos/actions";
+import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, mesAnterior, publicarObjetivos, type FilaAntes } from "@/app/(app)/mis-objetivos/actions";
 import { Festejos, type TextoFestejo } from "@/components/ObjetivosAvisos";
 import { PREMIOS, TOTAL, avance, cadaDiez, colorPlata, cumplidos, dichoCada, objetivosDe, pesos, type Color, type DatosMes, type Objetivo, type Persona, type Reco, type Recos } from "@/lib/objetivosMes";
 import { alientos } from "@/lib/objetivosTextos";
@@ -91,7 +91,7 @@ export default function MisObjetivosApp(p: Props) {
   const [tab, setTab] = useState(0);
   const [grupo, setGrupo] = useState(0);
   const [modo, setModo] = useState(0);
-  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : null);
+  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | "antes" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : null);
   const persona = datos.personas.find((x) => x.idUsuario === quien);
   const otro = datos.personas.find((x) => x.idUsuario !== quien);
 
@@ -132,6 +132,7 @@ export default function MisObjetivosApp(p: Props) {
       )}
 
       {persona && abierto === "premios" && <Premios p={persona} datos={datos} cerrar={() => setAbierto(null)} />}
+      {persona && abierto === "antes" && <MesAnterior p={persona} datos={datos} cerrar={() => setAbierto(null)} />}
       {persona && abierto === "whatsapp" && (
         <Whatsapp
           mira={!!duenio}
@@ -142,7 +143,7 @@ export default function MisObjetivosApp(p: Props) {
           }}
         />
       )}
-      {persona && abierto && abierto !== "premios" && abierto !== "whatsapp" && (
+      {persona && abierto && abierto !== "premios" && abierto !== "whatsapp" && abierto !== "antes" && (
         <Detalle o={objetivosDe(persona, datos).find((o) => o.k === abierto)!} cerrar={() => setAbierto(null)} whatsapp={() => setAbierto("whatsapp")} vender={(g) => { setAbierto(null); setGrupo(g); setTab(1); }} />
       )}
       {/* La lista cambia cuando suma algo: la clave hace que aparezca el festejo nuevo. */}
@@ -245,7 +246,7 @@ type PersonaProps = {
   setGrupo: (n: number) => void;
   modo: number;
   setModo: (n: number) => void;
-  abrir: (k: "premios" | "whatsapp" | Objetivo["k"]) => void;
+  abrir: (k: "premios" | "whatsapp" | "antes" | Objetivo["k"]) => void;
 };
 
 function UnaPersona(x: PersonaProps) {
@@ -327,7 +328,12 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
           )}
         </div>
         <div className="ls">
-          <p className="toca">{lleno ? "Tocá uno para ver el detalle" : "Tocá uno y te digo cómo lograrlo"}</p>
+          <p className="toca">
+            {lleno ? "Tocá uno para ver el detalle" : "Tocá uno y te digo cómo"}
+            <button type="button" className="ant" onClick={() => abrir("antes")}>
+              Ver {mesPrevio(datos.mes)}
+            </button>
+          </p>
           {objs.map((o) => (
             <button key={o.k} type="button" className={o.firme ? "ya cum" : o.ok ? "ya" : ""} style={v({ "--k": COLOR[o.color] })} onClick={() => abrir(o.k)}>
               <span>{o.corto}</span>
@@ -797,6 +803,82 @@ function Premios({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar: ()
         })}
       </div>
       <p className="d">Se gana al cerrar {mes} y se usa durante el mes siguiente.</p>
+    </Hoja>
+  );
+}
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const mesPrevio = (mes: string) => MESES[(Number(mes.slice(5)) + 10) % 12];
+
+/** El mes pasado, aparte: se trae recién al abrirlo. Es para comparar, no tiene premios. */
+function MesAnterior({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar: () => void }) {
+  const [filas, setFilas] = useState<FilaAntes[] | null | "error">(null);
+  const id = p.idUsuario;
+  useEffect(() => {
+    let vivo = true;
+    mesAnterior(id)
+      .then((r) => vivo && setFilas(r?.filas ?? "error"))
+      .catch(() => vivo && setFilas("error"));
+    return () => {
+      vivo = false;
+    };
+  }, [id]);
+  const antes = mesPrevio(datos.mes);
+  const objs = objetivosDe(p, datos);
+  const ahora = (k: string): [string, string] => {
+    if (k === "die") return [p.dietetica == null ? "—" : pesos(p.dietetica), pesos(p.meta.dietetica[1])];
+    if (k.startsWith("m:")) {
+      const m = p.marcas.find((x) => x.nombre === k.slice(2));
+      return [String(m?.x ?? 0), m?.sinStock ? "no cuenta" : String(m?.m ?? "")];
+    }
+    if (k === "ca") return [`${p.cajas.cerradas - p.cajas.mal} de ${p.cajas.cerradas}`, `fallar ${p.meta.fallasCaja} como mucho`];
+    const o = objs.find((x) => x.k === k);
+    return [o?.valor ?? "—", (o?.de ?? "").replace(/^de /, "")];
+  };
+  return (
+    <Hoja cerrar={cerrar} titulo={`Cómo te fue en ${antes}`} clase="ha">
+      <header>
+        <div>
+          <h2>Cómo te fue en {antes}</h2>
+          <p>
+            Es para comparar. Los premios arrancan en {datos.nombreMes}: en {antes} no había.
+          </p>
+        </div>
+        <div className="acc">
+          <button type="button" autoFocus className="pri" onClick={cerrar}>
+            Listo
+          </button>
+        </div>
+      </header>
+      {filas === null ? (
+        <p className="d">Buscando tus números…</p>
+      ) : filas === "error" ? (
+        <p className="d">No se pudo leer. Cerrá y probá de nuevo.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th />
+              <th>{antes}</th>
+              <th>{datos.nombreMes}, hoy</th>
+              <th>Meta de {datos.nombreMes}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map((f) => {
+              const [va, meta] = ahora(f.k);
+              return (
+                <tr key={f.k}>
+                  <th scope="row">{f.titulo}</th>
+                  <td>{f.valor}</td>
+                  <td>{va}</td>
+                  <td>{meta}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </Hoja>
   );
 }

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fechaHoraArgentina } from "@/lib/horarios";
-import { METAS, objetivosDe, cumplidos, TOTAL, type DatosMes, type Festejo, type MarcaAvance, type Persona } from "@/lib/objetivosMes";
+import { METAS, objetivosDe, cumplidos, TOTAL, type MetasMes, type DatosMes, type Festejo, type MarcaAvance, type Persona } from "@/lib/objetivosMes";
 
 // De dónde salen los avances de «Mis objetivos» (ver las reglas en lib/objetivosMes.ts).
 // De quién es cada venta: de quien abrió la caja de ese turno, también las del tótem.
@@ -57,8 +57,23 @@ export async function datosDelMes(supabase: SupabaseClient, desdeVisible?: strin
     hoy = `${viene}-01`;
   }
   if (!cual) return null;
-  const { mes, cerrado } = cual;
-  const metas = METAS[mes];
+  return leerMes(supabase, cual.mes, cual.cerrado, hoy, METAS[cual.mes], desdeVisible ?? null);
+}
+
+/**
+ * El mes anterior al que tiene metas (diciembre, para enero): solo para comparar. No tenía
+ * objetivos ni premios; se mide con las mismas reglas de ahora.
+ */
+export async function datosMesAnterior(supabase: SupabaseClient): Promise<{ antes: DatosMes; mesMetas: string } | null> {
+  const hoy = fechaHoraArgentina().fecha;
+  const mesMetas = mesDeObjetivos(hoy)?.mes ?? Object.keys(METAS).filter((m) => m > hoy.slice(0, 7)).sort()[0];
+  if (!mesMetas) return null;
+  const [a, m] = mesMetas.split("-").map(Number);
+  const mes = m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
+  return { antes: await leerMes(supabase, mes, true, hoy, METAS[mesMetas], null), mesMetas };
+}
+
+async function leerMes(supabase: SupabaseClient, mes: string, cerrado: boolean, hoy: string, metas: MetasMes, visible: string | null): Promise<DatosMes> {
   const desde = inicioDe(mes);
   const hasta = inicioDe(sumarMes(mes));
   // 30 días para atrás: alcanza para saber si un producto «no salía».
@@ -89,7 +104,7 @@ export async function datosDelMes(supabase: SupabaseClient, desdeVisible?: strin
   for (let i = 0; i < idsVenta.length; i += 150) tandas.push(idsVenta.slice(i, i + 150));
   for (const parte of await Promise.all(tandas.map((t) => todas<Linea>((a, b) => supabase.from("detalle_ventas").select("id_venta, id_marca, id_variante, cantidad, subtotal, id_combo").in("id_venta", t).order("id_detalle").range(a, b))))) lineas.push(...parte);
 
-  return calcularMes({ hoy, mes, cerrado, ventas, lineas, turnos, usuarios, marcas, vars, stock, conteos, ws, lotes, visible: desdeVisible ?? null });
+  return calcularMes({ hoy, mes, cerrado, metas, ventas, lineas, turnos, usuarios, marcas, vars, stock, conteos, ws, lotes, visible });
 }
 
 /** La cuenta, separada de la base para poder probarla. */
@@ -97,6 +112,7 @@ export function calcularMes(d: {
   hoy: string;
   mes: string;
   cerrado: boolean;
+  metas?: MetasMes;
   ventas: Venta[];
   lineas: Linea[];
   turnos: { id_turno: string; id_usuario_apertura: string | null; estado: string; diferencia_efectivo: number | null; fecha_cierre: string | null }[];
@@ -109,7 +125,7 @@ export function calcularMes(d: {
   lotes: { id_producto: string; vence: string }[];
   visible: string | null;
 }): DatosMes {
-  const metas = METAS[d.mes];
+  const metas = d.metas ?? METAS[d.mes];
   const desde = inicioDe(d.mes);
   const [a, m] = d.mes.split("-").map(Number);
   const diasMes = new Date(Date.UTC(a, m, 0)).getUTCDate();
