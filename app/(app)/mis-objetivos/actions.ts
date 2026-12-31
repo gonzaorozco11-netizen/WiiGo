@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSupabaseServerClient } from "@/lib/supabase";
-import { obtenerSesionConPantallas } from "@/lib/roles";
+import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import { fechaHoraArgentina } from "@/lib/horarios";
 import { METAS, cumplidos, objetivosDe, pesos, type ClaveObj } from "@/lib/objetivosMes";
 import { FALTA_SQL_OBJETIVOS, PARAM_OBJETIVOS_VISIBLE, datosDelMes, mesDeObjetivos, visibleDesde } from "@/lib/objetivosDatos";
@@ -109,7 +109,49 @@ export async function verDetalle(mes: string, idUsuario: string, k: ClaveObj): P
   }
 }
 
+// Reseñas de Google (31/12): se anota a quién se le pidió y Gonzalo marca quién la dejó. Sin
+// meta, premio ni filtro por estrellas: Google no permite pedirle al personal una cantidad.
+export type Resena = { id: string; cliente: string; usuario: string | null; fecha: string; dejada: boolean };
+const FALTA_SQL_RESENAS = "Falta preparar la base: hay que correr sql/resenas-google.sql en Supabase.";
+
+export async function anotarResena(cliente: string): R {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !(puedeVerPantalla(sesion, "pos") || puedeVerPantalla(sesion, "clientes"))) return { error: "No tenés habilitado esto." };
+  const nombre = String(cliente ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+  if (nombre.length < 2) return { error: "Escribí el nombre del cliente." };
+  const { error } = await getSupabaseServerClient().from("resenas_google").insert({ cliente: nombre, id_usuario: sesion.idUsuario, usuario: sesion.nombre });
+  if (error) return { error: /resenas_google/.test(error.message) ? FALTA_SQL_RESENAS : "No se pudo guardar. Probá de nuevo." };
+  revalidatePath("/mis-objetivos");
+  return { error: null };
+}
+
+/** Las de los últimos 60 días: el equipo ve las suyas; Gonzalo, todas. */
+export async function verResenas(): Promise<{ error: string | null; lista: Resena[] }> {
+  const sesion = await obtenerSesionConPantallas();
+  if (!sesion || !(puedeVerPantalla(sesion, "pos") || puedeVerPantalla(sesion, "clientes"))) return { error: "No tenés habilitado esto.", lista: [] };
+  let q = getSupabaseServerClient()
+    .from("resenas_google")
+    .select("id_resena, cliente, usuario, pedida_en, dejada_en")
+    .gte("pedida_en", new Date(Date.now() - 60 * 86400000).toISOString())
+    .order("pedida_en", { ascending: false })
+    .limit(400);
+  if (sesion.rol !== "admin") q = q.eq("id_usuario", sesion.idUsuario);
+  const { data, error } = await q;
+  if (error) return { error: /resenas_google/.test(error.message) ? FALTA_SQL_RESENAS : "No se pudieron leer.", lista: [] };
+  return {
+    error: null,
+    lista: (data ?? []).map((r) => ({ id: r.id_resena, cliente: r.cliente, usuario: r.usuario, fecha: fechaHoraArgentina(r.pedida_en).fecha.split("-").reverse().slice(0, 2).join("/"), dejada: !!r.dejada_en })),
+  };
+}
+
 // ---------------------------------------------------------------- Gonzalo
+
+/** La vio en Google (o se equivocó y lo desmarca). */
+export async function marcarResena(id: string, dejada: boolean): R {
+  if (!(await duenio())) return { error: "Esto lo hace Gonzalo." };
+  const { error } = await getSupabaseServerClient().from("resenas_google").update({ dejada_en: dejada ? new Date().toISOString() : null }).eq("id_resena", String(id));
+  return { error: error ? "No se pudo guardar. Probá de nuevo." : null };
+}
 
 const duenio = async () => {
   const s = await obtenerSesionConPantallas();

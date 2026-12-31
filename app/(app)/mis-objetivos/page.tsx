@@ -21,7 +21,7 @@ export default async function MisObjetivosPage({ searchParams }: { searchParams:
   const visible = await visibleDesde(supabase);
   if (!admin && !visible) return <PantallaBloqueada />;
 
-  const { mes, whatsapp } = await searchParams;
+  const { mes, whatsapp, resena } = await searchParams;
   const [datos, productos] = await Promise.all([datosDelMes(supabase, visible, typeof mes === "string" ? mes : undefined), productosParaOfrecer(supabase).catch(() => [])]);
   if (!datos) return <p className="mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">Todavía no hay objetivos cargados.</p>;
   const yo = datos.personas.find((p) => p.idUsuario === sesion.idUsuario) ?? null;
@@ -56,6 +56,7 @@ export default async function MisObjetivosPage({ searchParams }: { searchParams:
       meFelicito={!!eventos?.meFelicito}
       duenio={duenio}
       abrirWhatsapp={!!yo && whatsapp === "1"}
+      abrirResena={!!yo && resena === "1"}
     />
   );
 }

@@ -397,6 +397,9 @@ export async function armarInicioOperativo(
   // Sumar a alguien a WiiGo Club en 20 segundos: con su DNI ya suma puntos (Gonzalo, 2026-11-12).
   if (puede("club-sumar") || puede("pos") || puede("clientes"))
     agregar({ clave: "club", titulo: "Club WiiGo", detalle: "Buscá los puntos de un cliente por DNI o sumá uno nuevo", href: "/club/sumar", icono: "⭐", badge: null, deshabilitado: false });
+  // A quién se le pidió la opinión en Google (Gonzalo, 31/12): se anota el nombre y él controla.
+  if (puede("pos"))
+    agregar({ clave: "resena", titulo: "Reseñas", detalle: "Anotá el nombre del cliente que dejó una", href: "/mis-objetivos?resena=1", icono: "💬", badge: null, deshabilitado: false });
   if (puede("compras-recepcion"))
     agregar({ clave: "recibir", titulo: "Recibir mercadería", detalle: "Cuando llega un pedido de una marca", href: "/compras/recepcion", icono: "📥", badge: pendientes.recibir || null, badgeTono: "ambar", deshabilitado: false });
   // La marca vino a llevarse lo que está por vencer y a dejar nuevo (Gonzalo, 30/12). Siempre a mano:

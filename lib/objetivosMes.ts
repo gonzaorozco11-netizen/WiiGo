@@ -32,6 +32,8 @@ export type MetasMes = {
   noSale: number;
   whatsapp: number;
   stock: number;
+  /** Nombres de clientes que dejaron reseña. Lo pidió Gonzalo (31/12) sabiendo la regla de Google. Va aparte: no suma a los 7 ni a los premios. */
+  resenas: number;
 };
 
 /** Para sumar un mes, agregar otra entrada acá. Sin metas para el mes, se ve cómo cerró el último. */
@@ -48,6 +50,7 @@ export const METAS: Record<string, MetasMes> = {
     noSale: 10,
     whatsapp: 20,
     stock: 95,
+    resenas: 15,
   },
 };
 
@@ -82,6 +85,8 @@ export type Persona = {
   stock: number | null;
   contados: number;
   cajas: { cerradas: number; mal: number };
+  /** Nombres anotados en el mes, y cuántas confirmó Gonzalo. */
+  resenas: { anotadas: number; vistas: number };
   ultimas: { texto: string; cuando: string }[];
 };
 export type DatosMes = {

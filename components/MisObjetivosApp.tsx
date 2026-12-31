@@ -6,7 +6,7 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, publicarObjetivos, verDetalle } from "@/app/(app)/mis-objetivos/actions";
+import { anotarResena, cargarWhatsapp, darDeBajaWhatsapp, felicitar, marcarResena, publicarObjetivos, verDetalle, verResenas, type Resena } from "@/app/(app)/mis-objetivos/actions";
 import { Festejos, type TextoFestejo } from "@/components/ObjetivosAvisos";
 import type { DetalleObjetivo, SeccionDetalle } from "@/lib/objetivosDetalle";
 import PremioDibujo from "@/components/PremioDibujo";
@@ -27,6 +27,7 @@ type Props = {
   meFelicito: boolean;
   duenio: { visible: boolean; faltaSql: string | null; contactos: Contacto[] } | null;
   abrirWhatsapp: boolean;
+  abrirResena: boolean;
 };
 
 const COLOR: Record<Color, string> = { v: "#1b8a4a", a: "#f0b400", r: "#d93434" };
@@ -93,7 +94,7 @@ export default function MisObjetivosApp(p: Props) {
   const [tab, setTab] = useState(0);
   const [grupo, setGrupo] = useState(0);
   const [modo, setModo] = useState(0);
-  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : null);
+  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | "resena" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : p.abrirResena ? "resena" : null);
   const persona = datos.personas.find((x) => x.idUsuario === quien);
   const otro = datos.personas.find((x) => x.idUsuario !== quien);
 
@@ -129,11 +130,18 @@ export default function MisObjetivosApp(p: Props) {
         />
       ) : quien === "contactos" && duenio ? (
         <Contactos lista={duenio.contactos} />
+      ) : quien === "resenas" && duenio ? (
+        <div className="cuerpo ct">
+          <h1>Reseñas</h1>
+          <p>Los nombres que anotaron. Cuando encuentres la reseña, marcala.</p>
+          <ListaResenas controla />
+        </div>
       ) : (
         <Equipo datos={datos} />
       )}
 
       {persona && abierto === "premios" && <Premios p={persona} datos={datos} cerrar={() => setAbierto(null)} />}
+      {persona && abierto === "resena" && <Resenas mira={!!duenio} p={persona} datos={datos} cerrar={() => setAbierto(null)} />}
       {persona && abierto === "whatsapp" && (
         <Whatsapp
           mira={!!duenio}
@@ -144,7 +152,7 @@ export default function MisObjetivosApp(p: Props) {
           }}
         />
       )}
-      {persona && abierto && abierto !== "premios" && abierto !== "whatsapp" && (
+      {persona && abierto && abierto !== "premios" && abierto !== "whatsapp" && abierto !== "resena" && (
         <Detalle key={abierto} o={objetivosDe(persona, datos).find((o) => o.k === abierto)!} mes={datos.mes} id={persona.idUsuario} cerrar={() => setAbierto(null)} carga={!datos.sinPremios && !datos.previa && !datos.cerrado} whatsapp={() => setAbierto("whatsapp")} vender={(g) => { setAbierto(null); setGrupo(g); setTab(1); }} />
       )}
       {/* La lista cambia cuando suma algo: la clave hace que aparezca el festejo nuevo. */}
@@ -174,7 +182,7 @@ function BarraDuenio({ visible, faltaSql, personas, datos, quien, elegir }: NonN
         Inicio
       </Link>
       <span className="sg">
-        {[...personas.map((x) => [x.idUsuario, x.nombre]), ["equipo", "Equipo"], ["contactos", "WhatsApp"]].map(([id, t]) => (
+        {[...personas.map((x) => [x.idUsuario, x.nombre]), ["equipo", "Equipo"], ["contactos", "WhatsApp"], ["resenas", "Reseñas"]].map(([id, t]) => (
           <button key={id} type="button" aria-pressed={quien === id} onClick={() => elegir(id)}>
             {t}
           </button>
@@ -248,7 +256,7 @@ type PersonaProps = {
   setGrupo: (n: number) => void;
   modo: number;
   setModo: (n: number) => void;
-  abrir: (k: "premios" | "whatsapp" | Objetivo["k"]) => void;
+  abrir: (k: "premios" | "whatsapp" | "resena" | Objetivo["k"]) => void;
 };
 
 function UnaPersona(x: PersonaProps) {
@@ -369,6 +377,7 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
               <Flecha />
             </button>
           ))}
+          <FilaResenas p={p} datos={datos} abrir={() => abrir("resena")} />
         </div>
         <div className={`prs${datos.sinPremios ? " una" : ""}`}>
           {datos.sinPremios && (
@@ -976,6 +985,136 @@ function Whatsapp({ cerrar, listo, mira }: { cerrar: () => void; listo: () => vo
           </button>
         </div>
       </form>
+    </Hoja>
+  );
+}
+
+// ---------------------------------------------------------------- reseñas
+
+/** Va con los demás, pero aparte: no cuenta para los 7 ni para los premios. */
+function FilaResenas({ p, datos, abrir }: { p: Persona; datos: DatosMes; abrir: () => void }) {
+  const x = p.resenas.anotadas;
+  const m = datos.metas.resenas;
+  const ok = x >= m;
+  const color = COLOR[ok ? "v" : "a"];
+  return (
+    <button type="button" className={ok && !datos.sinPremios ? "ya cum" : ""} style={v({ "--k": color })} onClick={abrir}>
+      <span>Reseñas</span>
+      {ok && !datos.sinPremios ? (
+        <b className="cu">
+          <Tilde />
+          ¡Cumplido!
+        </b>
+      ) : (
+        <b>{datos.sinPremios ? "No se medía" : `${x} de ${m}`}</b>
+      )}
+      <span className="bb" style={{ background: `${color}33` }}>
+        <i style={{ width: `${datos.sinPremios ? 0 : Math.min(100, (x / m) * 100)}%` }} />
+      </span>
+      <Flecha />
+    </button>
+  );
+}
+
+function ListaResenas({ controla, vuelta = 0 }: { controla?: boolean; vuelta?: number }) {
+  const [r, setR] = useState<{ error: string | null; lista: Resena[] } | null>(null);
+  const [otra, setOtra] = useState(0);
+  const [pend, start] = useTransition();
+  useEffect(() => {
+    let vivo = true;
+    verResenas()
+      .then((x) => vivo && setR(x))
+      .catch(() => vivo && setR({ error: "No hubo conexión. Probá de nuevo.", lista: [] }));
+    return () => {
+      vivo = false;
+    };
+  }, [vuelta, otra]);
+  if (!r) return <p className="d">Buscando…</p>;
+  if (r.error) return <p className="err">{r.error}</p>;
+  if (!r.lista.length) return <p className="d">Todavía no hay ninguna anotada.</p>;
+  const porQuien = Object.entries(r.lista.reduce<Record<string, [number, number]>>((a, x) => {
+    const k = x.usuario?.split(" ")[0] ?? "Sin nombre";
+    a[k] = [(a[k]?.[0] ?? 0) + 1, (a[k]?.[1] ?? 0) + (x.dejada ? 1 : 0)];
+    return a;
+  }, {}));
+  return (
+    <>
+      {controla && <p className="rs">{porQuien.map(([k, [a, b]]) => `${k}: anotó ${a}, encontraste ${b}`).join(" · ")}</p>}
+      <ul className="c lr">
+        {r.lista.map((x) => (
+          <li key={x.id}>
+            <span>
+              <b>{x.cliente}</b>
+              {controla ? `${x.usuario?.split(" ")[0] ?? ""}, ${x.fecha}` : x.fecha}
+            </span>
+            {controla ? (
+              <button
+                type="button"
+                disabled={pend}
+                aria-pressed={x.dejada}
+                onClick={() =>
+                  start(async () => {
+                    const y = await marcarResena(x.id, !x.dejada).catch(() => ({ error: "No hubo conexión. Probá de nuevo." }));
+                    if (y.error) setR({ error: y.error, lista: [] });
+                    else setOtra((n) => n + 1);
+                  })
+                }
+              >
+                {x.dejada ? "✓ Está" : "Marcar que está"}
+              </button>
+            ) : (
+              x.dejada && <em>✓ Confirmada</em>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Resenas({ cerrar, mira, p, datos }: { cerrar: () => void; mira: boolean; p: Persona; datos: DatosMes }) {
+  const router = useRouter();
+  const [cliente, setCliente] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [vuelta, setVuelta] = useState(0);
+  const [pend, start] = useTransition();
+  return (
+    <Hoja cerrar={cerrar} titulo="Reseñas" clase="hw">
+      <h2>Reseñas{datos.sinPremios ? "" : `: ${p.resenas.anotadas} de ${datos.metas.resenas}`}</h2>
+      <p>Cuando ya pagó, decile: «¿Nos dejás tu opinión en Google? Nos ayuda mucho». Si la dejó, anotá su nombre acá.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => {
+            const r = await anotarResena(cliente).catch(() => ({ error: "No hubo conexión. Probá de nuevo." }));
+            setError(r.error);
+            if (!r.error) {
+              setCliente("");
+              setVuelta((n) => n + 1);
+              router.refresh();
+            }
+          });
+        }}
+      >
+        <label>
+          Nombre y apellido del cliente
+          <input value={cliente} onChange={(e) => setCliente(e.target.value)} autoComplete="off" maxLength={80} autoFocus />
+        </label>
+        {error && (
+          <p role="alert" className="err">
+            {error}
+          </p>
+        )}
+        <div className="acc">
+          <button type="submit" className="pri" disabled={pend || mira || cliente.trim().length < 2}>
+            {mira ? "Lo cargan los chicos" : pend ? "Guardando…" : "Anotar"}
+          </button>
+          <button type="button" onClick={cerrar}>
+            Listo
+          </button>
+        </div>
+      </form>
+      {!mira && <ListaResenas vuelta={vuelta} />}
     </Hoja>
   );
 }
