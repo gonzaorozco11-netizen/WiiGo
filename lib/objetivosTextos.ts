@@ -37,6 +37,7 @@ export function alientos(p: Persona, otro: Persona | undefined, d: DatosMes, meF
   const n = cumplidos(objs);
   const L: string[] = [];
   if (meFelicito && otro) L.push(`${otro.nombre} te felicitó por tu trabajo.`);
+  if (d.previa) return [`Los objetivos y los premios arrancan el 1 de ${d.nombreMes}.`, "Mientras, mirá cómo te fue el mes pasado."];
   if (d.cerrado) {
     L.push(`En ${d.nombreMes} cumpliste ${n} de ${TOTAL} objetivos.`);
     if (p.ticket != null && p.ticket > p.meta.ticket[0]) L.push(`Subiste tu promedio ${pesos(p.ticket - p.meta.ticket[0])}.`);

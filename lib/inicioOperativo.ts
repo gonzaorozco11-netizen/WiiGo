@@ -564,7 +564,7 @@ export async function armarInicioOperativo(
 async function resumenObjetivos(supabase: SupabaseClient, idUsuario: string): Promise<InicioOperativo["objetivos"]> {
   const visible = await visibleDesde(supabase);
   if (!visible) return null;
-  const [datos] = await Promise.all([datosDelMes(supabase, visible)]);
+  const datos = await datosDelMes(supabase, visible, true);
   const yo = datos?.personas.find((p) => p.idUsuario === idUsuario);
   if (!datos || !yo) return null;
   const objs = objetivosDe(yo, datos);
@@ -574,7 +574,7 @@ async function resumenObjetivos(supabase: SupabaseClient, idUsuario: string): Pr
   return {
     cumplidos: n,
     total: TOTAL,
-    texto: n === TOTAL ? "¡Cumplís los 7! Mirá tu premio" : datos.cerrado ? `Así cerró ${datos.nombreMes}` : `Llevás ${n} de ${TOTAL}.${atras ? ` Hoy probá con ${atras.k === "di" ? "lo que no sale" : atras.k === "ma" ? "las marcas" : atras.k === "co" ? "un combo" : "un WhatsApp"}.` : ""}`,
+    texto: datos.previa ? `Arrancan el 1 de ${datos.nombreMes}. Mirá cómo te fue el mes pasado` : n === TOTAL ? "¡Cumplís los 7! Mirá tu premio" : datos.cerrado ? `Así cerró ${datos.nombreMes}` : `Llevás ${n} de ${TOTAL}.${atras ? ` Hoy probá con ${atras.k === "di" ? "lo que no sale" : atras.k === "ma" ? "las marcas" : atras.k === "co" ? "un combo" : "un WhatsApp"}.` : ""}`,
     festejos: eventos.faltaSql ? [] : festejosDe(yo, datos, eventos.logros).map((f) => textoFestejo(f, yo, datos)),
   };
 }

@@ -21,8 +21,8 @@ export default async function MisObjetivosPage({ searchParams }: { searchParams:
   const visible = await visibleDesde(supabase);
   if (!admin && !visible) return <PantallaBloqueada />;
 
-  const [datos, productos] = await Promise.all([datosDelMes(supabase, visible, admin), productosParaOfrecer(supabase).catch(() => [])]);
-  if (!datos) return <p className="mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">Los objetivos arrancan el 1 de enero.</p>;
+  const [datos, productos] = await Promise.all([datosDelMes(supabase, visible, true), productosParaOfrecer(supabase).catch(() => [])]);
+  if (!datos) return <p className="mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">Todavía no hay objetivos cargados.</p>;
   const yo = datos.personas.find((p) => p.idUsuario === sesion.idUsuario) ?? null;
   if (!admin && !yo) return <PantallaBloqueada />;
 

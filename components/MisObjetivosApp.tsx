@@ -91,7 +91,7 @@ export default function MisObjetivosApp(p: Props) {
   const [tab, setTab] = useState(0);
   const [grupo, setGrupo] = useState(0);
   const [modo, setModo] = useState(0);
-  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | "antes" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : null);
+  const [abierto, setAbierto] = useState<"premios" | "whatsapp" | "antes" | Objetivo["k"] | null>(p.abrirWhatsapp ? "whatsapp" : datos.previa ? "antes" : null);
   const persona = datos.personas.find((x) => x.idUsuario === quien);
   const otro = datos.personas.find((x) => x.idUsuario !== quien);
 
@@ -872,7 +872,7 @@ function MesAnterior({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar
             <tr>
               <th />
               <th>{antes}</th>
-              <th>{datos.nombreMes}, hoy</th>
+              {!datos.previa && <th>{datos.nombreMes}, hoy</th>}
               <th>Meta de {datos.nombreMes}</th>
             </tr>
           </thead>
@@ -883,7 +883,7 @@ function MesAnterior({ p, datos, cerrar }: { p: Persona; datos: DatosMes; cerrar
                 <tr key={f.k}>
                   <th scope="row">{f.titulo}</th>
                   <td>{f.valor}</td>
-                  <td>{va}</td>
+                  {!datos.previa && <td>{va}</td>}
                   <td>{meta}</td>
                 </tr>
               );

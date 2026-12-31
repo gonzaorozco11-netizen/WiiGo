@@ -45,8 +45,8 @@ type Venta = { id_venta: string; fecha: string; total: number; id_turno: string 
 type Linea = { id_venta: string; id_marca: string | null; id_variante: string; cantidad: number; subtotal: number; id_combo: string | null };
 
 /**
- * Todo el mes de los dos. `null` si no hay metas cargadas para ningún mes. Con `proximo`
- * (solo Gonzalo), antes de que arranque el primero se ve ese mes en cero.
+ * Todo el mes de los dos. `null` si no hay metas cargadas para ningún mes. Con `proximo`,
+ * antes de que arranque el primero se ve ese mes en cero (`previa`): así el 31/12 ya miran diciembre.
  */
 export async function datosDelMes(supabase: SupabaseClient, desdeVisible?: string | null, proximo = false): Promise<DatosMes | null> {
   let hoy = fechaHoraArgentina().fecha;
@@ -55,6 +55,7 @@ export async function datosDelMes(supabase: SupabaseClient, desdeVisible?: strin
   if (!cual && proximo && viene) {
     cual = { mes: viene, cerrado: false };
     hoy = `${viene}-01`;
+    return { ...(await leerMes(supabase, viene, false, hoy, METAS[viene], desdeVisible ?? null)), previa: true };
   }
   if (!cual) return null;
   return leerMes(supabase, cual.mes, cual.cerrado, hoy, METAS[cual.mes], desdeVisible ?? null);

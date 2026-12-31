@@ -65,7 +65,7 @@ export async function marcarFestejado(claves: string[]): R {
 /** Una felicitación por día al compañero. */
 export async function felicitar(): R {
   const p = await participante();
-  if (!p) return { error: "No se pudo mandar." };
+  if (!p) return { error: mesDeObjetivos() ? "No se pudo mandar." : "Arranca el 1" };
   const otro = METAS[p.mes].personas.find((x) => x.idUsuario !== p.sesion.idUsuario);
   if (!otro) return { error: "No se pudo mandar." };
   const { error } = await p.supabase.from("objetivos_eventos").insert({ id_usuario: p.sesion.idUsuario, tipo: "FELICITO", clave: fechaHoraArgentina().fecha, para: otro.idUsuario });
@@ -77,7 +77,7 @@ export async function felicitar(): R {
 /** Un cliente que dijo que sí a que le escriban. Queda anotado quién lo consiguió. */
 export async function cargarWhatsapp(d: { nombre: string; telefono: string; interes: string; acepta: boolean }): R {
   const p = await participante();
-  if (!p) return { error: "No tenés habilitado esto." };
+  if (!p) return { error: mesDeObjetivos() ? "No tenés habilitado esto." : "Se puede cargar cuando arranquen los objetivos, el 1." };
   if (d.acepta !== true) return { error: "Solo se carga si el cliente dijo que sí." };
   const nombre = String(d.nombre ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   if (nombre.length < 2) return { error: "Escribí el nombre del cliente." };

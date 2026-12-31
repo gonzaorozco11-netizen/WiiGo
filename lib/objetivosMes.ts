@@ -84,6 +84,8 @@ export type DatosMes = {
   nombreMes: string;
   /** El mes ya terminó: los números no cambian más. */
   cerrado: boolean;
+  /** Todavía no empezó el primer mes con metas: se ve en cero y se muestra cómo fue el anterior. */
+  previa?: boolean;
   dia: number;
   diasMes: number;
   local: number | null;
