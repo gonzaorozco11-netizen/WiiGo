@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas } from "@/lib/roles";
 import { fechaHoraArgentina } from "@/lib/horarios";
-import { METAS, cumplidos, objetivosDe, pesos } from "@/lib/objetivosMes";
+import { METAS, cumplidos, objetivosDe, pesos, type ClaveObj } from "@/lib/objetivosMes";
 import { FALTA_SQL_OBJETIVOS, PARAM_OBJETIVOS_VISIBLE, datosDelMes, mesDeObjetivos, visibleDesde } from "@/lib/objetivosDatos";
+import { detalleDeObjetivo, type DetalleObjetivo } from "@/lib/objetivosDetalle";
 import { fraseDelDia } from "@/lib/objetivosFrases";
 import { telefonoWhatsapp } from "@/lib/telefonoWhatsapp";
 
@@ -90,6 +91,22 @@ export async function cargarWhatsapp(d: { nombre: string; telefono: string; inte
   revalidatePath("/mis-objetivos");
   revalidatePath("/");
   return { error: null };
+}
+
+/** Lo que hay detrás de un objetivo. Cada uno ve lo suyo; Gonzalo, lo de los dos. */
+export async function verDetalle(mes: string, idUsuario: string, k: ClaveObj): Promise<DetalleObjetivo | null> {
+  try {
+    const sesion = await obtenerSesionConPantallas();
+    if (!sesion || !["tk", "ma", "di", "co", "ws", "st", "ca"].includes(k)) return null;
+    const supabase = getSupabaseServerClient();
+    const visible = await visibleDesde(supabase);
+    if (sesion.rol !== "admin" && (sesion.idUsuario !== idUsuario || !visible)) return null;
+    const datos = await datosDelMes(supabase, visible, String(mes));
+    const p = datos?.personas.find((x) => x.idUsuario === idUsuario);
+    return datos && p ? await detalleDeObjetivo(supabase, datos, p, k) : null;
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------- Gonzalo

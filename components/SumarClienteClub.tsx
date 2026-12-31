@@ -35,6 +35,8 @@ export default function SumarClienteClub({
         nombre: String(form.get("nombre") ?? ""),
         apellido: String(form.get("apellido") ?? ""),
         email: String(form.get("email") ?? ""),
+        telefono: String(form.get("telefono") ?? ""),
+        whatsapp: form.get("whatsapp") === "si",
       });
       if (res.error || !res.cliente) {
         setError(res.error ?? "No se pudo sumar el cliente.");
@@ -103,12 +105,22 @@ export default function SumarClienteClub({
           <input id="club-apellido" name="apellido" required autoComplete="off" className={campo} />
         </div>
       </div>
-      {/* Sin celular (Gonzalo, 16/11): el Club pide DNI, nombre y apellido, y el mail para mandarle sus puntos. */}
+      {/* El celular volvió, opcional (Gonzalo, 31/12): para escribirle por WhatsApp, solo si dijo que sí. */}
       <div>
         <label className={etiqueta} htmlFor="club-email">
           Mail <span className="font-normal text-neutral-400">(para mandarle sus puntos)</span>
         </label>
         <input id="club-email" name="email" type="email" inputMode="email" autoComplete="off" className={campo} />
+      </div>
+      <div>
+        <label className={etiqueta} htmlFor="club-telefono">
+          Celular <span className="font-normal text-neutral-400">(para avisarle de ofertas)</span>
+        </label>
+        <input id="club-telefono" name="telefono" type="tel" inputMode="tel" autoComplete="off" placeholder="261 555 1234" className={campo} />
+        <label className="mt-2 flex items-center gap-2 text-sm text-neutral-800">
+          <input type="checkbox" name="whatsapp" value="si" className="h-5 w-5 accent-emerald-600" />
+          Me dijo que sí, que le escribamos por WhatsApp
+        </label>
       </div>
       {error && (
         <p className="text-xs text-red-600 font-semibold" role="alert">

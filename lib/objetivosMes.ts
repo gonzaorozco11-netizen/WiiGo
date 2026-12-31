@@ -5,10 +5,13 @@
 // Reglas:
 // - El ticket es de cada uno, contra SU diciembre (+10 %). Una venta de más de `topeVenta`
 //   cuenta como `topeVenta`, para que nadie llegue por un golpe de suerte.
-// - «Lo que no sale»: productos de WiiGo Dietética que llevaban 30 días o más sin venderse.
+// - «Lo que no sale»: productos de WiiGo Dietética que nadie había comprado (en 90 días o nunca).
 // - Una marca sin stock no cuenta: nadie puede vender lo que no hay.
 // - Ticket, stock y cajas pueden bajar hasta fin de mes: recién ahí se dan por cumplidos.
 // - Los operativos nunca ven la facturación ni la ganancia de cada producto.
+
+/** Sin una venta en este tiempo, un producto «no sale». El local abrió el 11/11/2026: hasta febrero es «nunca se vendió». */
+export const DIAS_SIN_SALIR = 90;
 
 export type MetaPersona = {
   idUsuario: string;
@@ -41,8 +44,8 @@ export const METAS: Record<string, MetasMes> = {
     local: [13140, 14400],
     topeVenta: 60000,
     marcas: { Alta: 4, Crislo: 2, Fruppi: 2, "Doña Juana": 2, Animalfit: 20 },
-    // En diciembre salieron solos 27 y 23: con 20 no hacía falta ofrecer nada.
-    noSale: 25,
+    // Lo fijó Gonzalo el 31/12.
+    noSale: 10,
     whatsapp: 20,
     stock: 95,
   },
@@ -73,6 +76,7 @@ export type Persona = {
   ventasDietetica: number;
   marcas: MarcaAvance[];
   noSale: number;
+  noSaleProductos: { id: string; fecha: string }[];
   combos: number;
   whatsapp: number;
   stock: number | null;
@@ -174,8 +178,8 @@ export function objetivosDe(p: Persona, d: DatosMes): Objetivo[] {
       k: "di", titulo: "Lo que no sale", corto: "Lo que no sale",
       valor: String(p.noSale), de: `de ${d.metas.noSale}`, p: limitar(p.noSale / d.metas.noSale), ok: p.noSale >= d.metas.noSale, firme: p.noSale >= d.metas.noSale,
       estado: estado(p.noSale >= d.metas.noSale, faltan(d.metas.noSale - p.noSale), false), color: cuenta(p.noSale, d.metas.noSale),
-      tip: "Hay productos muy buenos que casi nadie se lleva. Uno por turno: en «Vender más» te digo cuáles ofrecer y cómo.",
-      detalle: "Cuentan los de WiiGo Dietética que llevaban 30 días o más sin venderse. Cada producto suma una vez.",
+      tip: "Hay productos muy buenos que todavía nadie se llevó. Acá abajo están todos: elegí uno y mostralo.",
+      detalle: "Cuentan los de WiiGo Dietética que nadie había comprado. Cada producto suma una vez.",
     },
     {
       k: "co", titulo: "Combos", corto: "Combos",
@@ -188,7 +192,7 @@ export function objetivosDe(p: Persona, d: DatosMes): Objetivo[] {
       k: "ws", titulo: "WhatsApp de clientes", corto: "WhatsApp",
       valor: String(p.whatsapp), de: `de ${d.whatsappMeta}`, p: limitar(p.whatsapp / d.whatsappMeta), ok: p.whatsapp >= d.whatsappMeta, firme: p.whatsapp >= d.whatsappMeta,
       estado: estado(p.whatsapp >= d.whatsappMeta, faltan(d.whatsappMeta - p.whatsapp), false), color: cuenta(p.whatsapp, d.whatsappMeta),
-      tip: "Al cobrar: «¿Querés que te avisemos por WhatsApp cuando hay ofertas?». Si dice que sí, cargalo acá. Si dice que no, todo bien.",
+      tip: "Al cobrar: «¿Querés que te avisemos por WhatsApp cuando hay ofertas?». Si dice que sí, cargalo acá o al sumarlo al Club. Si dice que no, todo bien.",
       detalle: "Con uno por turno, llegás.",
     },
     {

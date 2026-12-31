@@ -1,5 +1,6 @@
 "use server";
 
+import { telefonoWhatsapp } from "@/lib/telefonoWhatsapp";
 import { revalidatePath } from "next/cache";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
@@ -121,6 +122,8 @@ export async function sumarClienteAlClub(datos: {
   apellido: string;
   email?: string;
   telefono?: string;
+  /** Dijo que sí a que le escriban por WhatsApp (31/12): cuenta para «Mis objetivos» de quien lo cargó. */
+  whatsapp?: boolean;
 }): Promise<{ error: string | null; cliente?: ClienteClub; yaEstaba?: boolean }> {
   const sesion = await obtenerSesionConPantallas();
   if (!sesion || !(puedeVerPantalla(sesion, "club-sumar") || puedeVerPantalla(sesion, "pos") || puedeVerPantalla(sesion, "clientes"))) {
@@ -136,13 +139,25 @@ export async function sumarClienteAlClub(datos: {
   const email = (datos.email ?? "").trim().toLowerCase() || null;
   if (email && !MAIL.test(email)) return { error: "Ese mail no parece correcto: revisalo o dejalo vacío." };
   const telefono = (datos.telefono ?? "").trim() || null;
+  const celular = telefono ? telefonoWhatsapp(telefono) : null;
+  if (telefono && !celular) return { error: "Revisá el celular: va con código de área, por ejemplo 261 555 1234. O dejalo vacío." };
+  if (datos.whatsapp && !celular) return { error: "Para avisarle por WhatsApp falta el celular." };
 
   try {
     const supabase = getSupabaseServerClient();
+    // Sin su sí, el celular queda en su ficha pero no se le escribe. Si falla, el alta al Club sale igual.
+    const anotarWhatsapp = async () => {
+      if (!datos.whatsapp || !celular) return;
+      await supabase
+        .from("contactos_whatsapp")
+        .upsert({ telefono: celular, nombre: `${nombre} ${apellido}`, interes: "Club WiiGo", id_usuario: sesion.idUsuario, usuario: sesion.nombre }, { onConflict: "telefono", ignoreDuplicates: true });
+      revalidatePath("/mis-objetivos");
+    };
     // Si ya estaba (otro lo cargó, o se escribió el DNI con puntos en la caja), se usa ese.
     const buscar = () => supabase.from("clientes").select("dni, nombre, apellido, puntos").eq("dni", dni).maybeSingle();
     const { data: existente } = await buscar();
     if (existente) {
+      await anotarWhatsapp();
       return { error: null, yaEstaba: true, cliente: { dni, nombre: existente.nombre as string, apellido: (existente.apellido as string | null) ?? null, puntos: Number(existente.puntos ?? 0) } };
     }
 
@@ -153,6 +168,7 @@ export async function sumarClienteAlClub(datos: {
       if (otraVez) return { error: null, yaEstaba: true, cliente: { dni, nombre: otraVez.nombre as string, apellido: (otraVez.apellido as string | null) ?? null, puntos: Number(otraVez.puntos ?? 0) } };
       return { error: friendlyDbError(error) };
     }
+    await anotarWhatsapp();
     revalidatePath("/clientes");
     return { error: null, cliente: { dni, nombre, apellido, puntos: 0 } };
   } catch (err) {

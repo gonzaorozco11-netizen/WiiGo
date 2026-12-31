@@ -6,8 +6,9 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, publicarObjetivos } from "@/app/(app)/mis-objetivos/actions";
+import { cargarWhatsapp, darDeBajaWhatsapp, felicitar, publicarObjetivos, verDetalle } from "@/app/(app)/mis-objetivos/actions";
 import { Festejos, type TextoFestejo } from "@/components/ObjetivosAvisos";
+import type { DetalleObjetivo, SeccionDetalle } from "@/lib/objetivosDetalle";
 import PremioDibujo from "@/components/PremioDibujo";
 import { POR_PANTALLA, PREMIOS, TOTAL, avance, cadaDiez, colorPlata, cumplidos, dichoCada, dichoClientes, objetivosDe, pesos, type Color, type DatosMes, type Objetivo, type Persona, type Reco, type Recos } from "@/lib/objetivosMes";
 import { alientos } from "@/lib/objetivosTextos";
@@ -144,7 +145,7 @@ export default function MisObjetivosApp(p: Props) {
         />
       )}
       {persona && abierto && abierto !== "premios" && abierto !== "whatsapp" && (
-        <Detalle o={objetivosDe(persona, datos).find((o) => o.k === abierto)!} cerrar={() => setAbierto(null)} carga={!datos.sinPremios && !datos.previa && !datos.cerrado} whatsapp={() => setAbierto("whatsapp")} vender={(g) => { setAbierto(null); setGrupo(g); setTab(1); }} />
+        <Detalle key={abierto} o={objetivosDe(persona, datos).find((o) => o.k === abierto)!} mes={datos.mes} id={persona.idUsuario} cerrar={() => setAbierto(null)} carga={!datos.sinPremios && !datos.previa && !datos.cerrado} whatsapp={() => setAbierto("whatsapp")} vender={(g) => { setAbierto(null); setGrupo(g); setTab(1); }} />
       )}
       {/* La lista cambia cuando suma algo: la clave hace que aparezca el festejo nuevo. */}
       <Festejos key={p.festejos.map((f) => f.clave).join()} lista={p.festejos} />
@@ -462,7 +463,7 @@ function Hoy({ p, otro, datos, recos, tareas, ir, setGrupo, abrir }: PersonaProp
 
 const delTurno = (l: Reco[], pag: number) => (l.length ? l[pag % l.length] : null);
 
-function VenderMas({ p, recos, grupo, setGrupo }: PersonaProps) {
+function VenderMas({ p, recos, grupo, setGrupo, abrir }: PersonaProps) {
   const [vuelta, setVuelta] = useState<string | null>(null);
   const [pag, setPag] = useState(0);
   if (!recos) return <p className="c vacio">No se pudieron leer los productos. Volvé a entrar en un rato.</p>;
@@ -508,7 +509,7 @@ function VenderMas({ p, recos, grupo, setGrupo }: PersonaProps) {
             )}
           </h2>
           <p>
-            {deMarca ? "Cuenta cualquier producto de la marca. Tocá uno y te digo qué decir." : grupo === 2 ? "Cuenta cualquiera de WiiGo Dietética que lleve un mes sin venderse. Estos son ideas." : "Todo lo que vendas suma. Estos son ideas: tocá uno y te digo qué decir."}
+            {deMarca ? "Cuenta cualquier producto de la marca. Tocá uno y te digo qué decir." : grupo === 2 ? "Todavía nadie se los llevó. Tocá uno y te digo qué decir." : "Todo lo que vendas suma. Estos son ideas: tocá uno y te digo qué decir."}
           </p>
         </div>
         <div className="gs">
@@ -520,6 +521,11 @@ function VenderMas({ p, recos, grupo, setGrupo }: PersonaProps) {
           {hayMas && (
             <button type="button" className="otros" onClick={() => { setPag((x) => x + 1); setVuelta(null); }}>
               Ver otros
+            </button>
+          )}
+          {grupo === 2 && (
+            <button type="button" className="otros" onClick={() => abrir("di")}>
+              Ver todos
             </button>
           )}
         </div>
@@ -773,14 +779,16 @@ function Hoja({ cerrar, titulo, clase, estilo, children }: { cerrar: () => void;
   );
 }
 
-function Detalle({ o, cerrar, carga, whatsapp, vender }: { o: Objetivo; cerrar: () => void; carga: boolean; whatsapp: () => void; vender: (g: number) => void }) {
-  const otro = o.k === "ws" && carga ? ["Cargar un cliente", whatsapp] : o.k === "ma" ? ["Ver qué ofrecer", () => vender(3)] : o.k === "di" ? ["Ver qué ofrecer", () => vender(2)] : o.k === "tk" ? ["Ver qué ofrecer", () => vender(0)] : null;
+function Detalle({ o, mes, id, cerrar, carga, whatsapp, vender }: { o: Objetivo; mes: string; id: string; cerrar: () => void; carga: boolean; whatsapp: () => void; vender: (g: number) => void }) {
+  const otro = o.k === "ws" && carga ? ["Cargar un cliente", whatsapp] : o.k === "ma" ? ["Ver qué ofrecer", () => vender(3)] : o.k === "di" ? ["Ver cómo ofrecerlos", () => vender(2)] : o.k === "tk" ? ["Ver qué ofrecer", () => vender(0)] : null;
   return (
-    <Hoja cerrar={cerrar} titulo={o.titulo} clase={o.firme ? "hc" : undefined} estilo={v({ "--k": COLOR[o.color] })}>
-      <Anillo o={o} />
-      <h2>
-        {o.titulo}: {o.valor} {o.valor === "—" ? "" : o.de}
-      </h2>
+    <Hoja cerrar={cerrar} titulo={o.titulo} clase={`hd${o.firme ? " hc" : ""}`} estilo={v({ "--k": COLOR[o.color] })}>
+      <header>
+        <Anillo o={o} />
+        <h2>
+          {o.titulo}: {o.valor} {o.valor === "—" ? "" : o.de}
+        </h2>
+      </header>
       <p>{o.firme ? "¡Cumplido! Ya es tuyo por este mes. Lo que sumes de más ayuda a la meta del local." : o.tip}</p>
       <p className="d">{o.detalle}</p>
       <div className="acc">
@@ -793,7 +801,64 @@ function Detalle({ o, cerrar, carga, whatsapp, vender }: { o: Objetivo; cerrar: 
           Listo
         </button>
       </div>
+      <Datos mes={mes} id={id} k={o.k} />
     </Hoja>
+  );
+}
+
+/** Los números y las fotos de ese objetivo: se piden al abrirlo. */
+function Datos({ mes, id, k }: { mes: string; id: string; k: Objetivo["k"] }) {
+  const [d, setD] = useState<DetalleObjetivo | "error" | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    verDetalle(mes, id, k)
+      .then((r) => vivo && setD(r ?? "error"))
+      .catch(() => vivo && setD("error"));
+    return () => {
+      vivo = false;
+    };
+  }, [mes, id, k]);
+  if (!d) return <p className="d esp">Buscando tus datos…</p>;
+  if (d === "error") return <p className="d esp">No se pudieron leer los datos. Cerrá y probá de nuevo.</p>;
+  return (
+    <div className="dat">
+      <div className="res">
+        {d.resumen.map((r) => (
+          <p key={r}>{r}</p>
+        ))}
+      </div>
+      {d.secciones.map((s) => (
+        <Seccion key={s.titulo} s={s} />
+      ))}
+    </div>
+  );
+}
+
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+function Seccion({ s }: { s: SeccionDetalle }) {
+  const [busca, setBusca] = useState("");
+  const filas = s.buscar && busca.trim() ? s.filas.filter((f) => sinTildes(`${f.titulo} ${f.sub ?? ""}`).includes(sinTildes(busca.trim()))) : s.filas;
+  return (
+    <section>
+      <h3>{s.titulo}</h3>
+      {s.nota && <p className="nt">{s.nota}</p>}
+      {s.buscar && s.filas.length > 8 && <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar" aria-label="Buscar un producto" />}
+      {!filas.length && <p className="nt">{s.filas.length ? "No hay ninguno con ese nombre." : s.vacio}</p>}
+      <ul className={s.tarjetas ? "tar" : "ren"}>
+        {filas.map((f) => (
+          <li key={f.id} className={f.tono}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {f.foto ? <img src={f.foto} alt="" loading="lazy" /> : s.tarjetas ? <span className="sf" aria-hidden="true" /> : null}
+            <span className="tx">
+              <b>{f.titulo}</b>
+              {f.sub && <small>{f.sub}</small>}
+            </span>
+            {f.valor && <em>{f.valor}</em>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

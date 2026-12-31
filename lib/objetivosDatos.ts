@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fechaHoraArgentina } from "@/lib/horarios";
-import { METAS, objetivosDe, cumplidos, TOTAL, type MetasMes, type DatosMes, type Festejo, type MarcaAvance, type Persona } from "@/lib/objetivosMes";
+import { DIAS_SIN_SALIR, METAS, objetivosDe, cumplidos, TOTAL, type MetasMes, type DatosMes, type Festejo, type MarcaAvance, type Persona } from "@/lib/objetivosMes";
 
 // De dónde salen los avances de «Mis objetivos» (ver las reglas en lib/objetivosMes.ts).
 // De quién es cada venta: de quien abrió la caja de ese turno, también las del tótem.
@@ -73,8 +73,8 @@ export async function datosDelMes(supabase: SupabaseClient, visible?: string | n
 async function leerMes(supabase: SupabaseClient, mes: string, cerrado: boolean, hoy: string, metas: MetasMes, visible: string | null): Promise<DatosMes> {
   const desde = inicioDe(mes);
   const hasta = inicioDe(sumarMes(mes));
-  // 30 días para atrás: alcanza para saber si un producto «no salía».
-  const antes = new Date(new Date(desde).getTime() - 30 * DIA).toISOString();
+  // Para atrás, lo necesario para saber si un producto «no salía».
+  const antes = new Date(new Date(desde).getTime() - DIAS_SIN_SALIR * DIA).toISOString();
   const ids = metas.personas.map((p) => p.idUsuario);
 
   const [ventas, turnos, usuarios, marcas, vars, stock, conteos, ws, lotes] = await Promise.all([
@@ -144,14 +144,17 @@ export function calcularMes(d: {
 
   // «Lo que no salía»: se recorre todo en orden y se mira cuándo había sido la venta anterior.
   const ultima = new Map<string, number>();
-  const despertados = new Map<string, Set<string>>();
+  const despertados = new Map<string, Map<string, string>>();
   const orden = [...d.ventas].sort((x, y) => x.fecha.localeCompare(y.fecha));
   for (const v of orden) {
     const t = new Date(v.fecha).getTime();
     for (const id of new Set((de.get(v.id_venta) ?? []).filter((l) => esDietetica(l.id_marca)).map((l) => prodDe.get(l.id_variante)?.id_producto).filter((x): x is string => !!x))) {
       const previa = ultima.get(id);
       const quien = v.id_turno ? duenio.get(v.id_turno) : null;
-      if (quien && v.fecha >= desde.slice(0, 19) && t >= new Date(desde).getTime() && (previa == null || t - previa >= 30 * DIA)) (despertados.get(quien) ?? despertados.set(quien, new Set()).get(quien)!).add(id);
+      if (quien && v.fecha >= desde.slice(0, 19) && t >= new Date(desde).getTime() && (previa == null || t - previa >= DIAS_SIN_SALIR * DIA)) {
+        const suyos = despertados.get(quien) ?? despertados.set(quien, new Map()).get(quien)!;
+        if (!suyos.has(id)) suyos.set(id, v.fecha);
+      }
       ultima.set(id, t);
     }
   }
@@ -200,6 +203,7 @@ export function calcularMes(d: {
       ventasDietetica: dieta.length,
       marcas,
       noSale: despertados.get(meta.idUsuario)?.size ?? 0,
+      noSaleProductos: [...(despertados.get(meta.idUsuario) ?? [])].map(([id, fecha]) => ({ id, fecha })).reverse(),
       combos: mias.reduce((s, v) => s + combosDe(v), 0),
       whatsapp: susWs.length,
       stock: items.length ? Math.round((100 * items.filter((i) => i.primer_conteo == null).length) / items.length) : null,
