@@ -30,6 +30,9 @@ export type ParteSistema = { texto: string; fija?: boolean };
 
 const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Cuánto piensa antes de contestar: menos es más rápido y más barato. */
+export type Esfuerzo = "low" | "medium" | "high";
+
 /**
  * Le pide a Claude una respuesta y devuelve el texto tal cual.
  * Si Anthropic está saturado o se pasó el límite por minuto de la cuenta
@@ -37,6 +40,10 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * seguidas, como la Junta, pasa en las cuentas nuevas.
  */
 export async function pedirTexto(sistema: string | ParteSistema[], pedido: string, maxTokens = 2000): Promise<string> {
+  return (await consultarIA(sistema, pedido, maxTokens)).texto;
+}
+
+async function consultarIA(sistema: string | ParteSistema[], pedido: string, maxTokens: number, esfuerzo?: Esfuerzo): Promise<{ texto: string; cortado: boolean }> {
   const clave = process.env.ANTHROPIC_API_KEY;
   if (!clave) throw new SinClaveIA();
 
@@ -58,14 +65,13 @@ export async function pedirTexto(sistema: string | ParteSistema[], pedido: strin
         max_tokens: maxTokens,
         system,
         messages: [{ role: "user", content: pedido }],
+        ...(esfuerzo ? { output_config: { effort: esfuerzo } } : {}),
       }),
     });
     if (respuesta.ok) {
-      const datos = (await respuesta.json()) as { content?: { type: string; text?: string }[] };
-      return (datos.content ?? [])
-        .filter((c) => c.type === "text")
-        .map((c) => c.text ?? "")
-        .join("");
+      const datos = (await respuesta.json()) as { content?: { type: string; text?: string }[]; stop_reason?: string };
+      const texto = (datos.content ?? []).filter((c) => c.type === "text").map((c) => c.text ?? "").join("");
+      return { texto, cortado: datos.stop_reason === "max_tokens" };
     }
     const texto = await respuesta.text().catch(() => "");
     if ((respuesta.status === 429 || respuesta.status === 529) && intento < 3) {
@@ -86,7 +92,17 @@ export async function pedirTexto(sistema: string | ParteSistema[], pedido: strin
  * El pedido incluye cómo tiene que ser el JSON; acá solo se extrae y se parsea.
  */
 export async function pedirJson(sistema: string | ParteSistema[], pedido: string, maxTokens = 2000): Promise<unknown> {
-  const texto = await pedirTexto(sistema, pedido, maxTokens);
+  return leerJson(await pedirTexto(sistema, pedido, maxTokens));
+}
+
+/** Lo mismo, eligiendo cuánto piensa y avisando si la respuesta quedó cortada. */
+export async function pedirJsonCon(sistema: string | ParteSistema[], pedido: string, maxTokens: number, esfuerzo: Esfuerzo): Promise<unknown> {
+  const r = await consultarIA(sistema, pedido, maxTokens, esfuerzo);
+  if (r.cortado) throw new Error("La respuesta quedó cortada. Probá de nuevo.");
+  return leerJson(r.texto);
+}
+
+function leerJson(texto: string): unknown {
   // El JSON puede venir solo o entre ```json ... ```: se toma del primer { al último }.
   const inicio = texto.indexOf("{");
   const fin = texto.lastIndexOf("}");

@@ -5,7 +5,7 @@ import { avanzarTarea } from "@/lib/oficina";
 
 // El paso que sigue de una carpeta de la oficina. Es una ruta y no una acción de servidor
 // porque tarda unos segundos: las acciones van en fila y trabarían aprobar o cambiar de pantalla.
-export const maxDuration = 90;
+export const maxDuration = 120;
 
 export async function POST(pedido: Request) {
   const s = await obtenerSesionConPantallas();

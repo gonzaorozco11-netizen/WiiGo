@@ -73,15 +73,35 @@ export function crearMundo(T, { lienzo, carteles, palo: pal }, { abrirArea, alAc
     ven: { i: 0, s: 1, c: "#f5dfae", p: { piel: "#dba47c", pelo: "#3a2417", ropa: "#d98a1f", barba: 1 } }, fin: { i: 1, s: 1, c: "#c9d8e6", p: { piel: "#eec3a0", pelo: "#6b6660", ropa: "#2b4a6b", lentes: 1 } },
     cta: { i: 2, s: 1, c: "#ead1c9", p: { piel: "#e8b892", pelo: "#2a1a14", ropa: "#8a3f3f", rodete: 1, lentes: 1 } }, rrh: { i: 3, s: 1, c: "#d3e6cf", p: { piel: "#c98f66", pelo: "#a8a29a", ropa: "#3f8a55", largo: 1 } },
   };
-  function escritorio(x, z, b, c) { mueble(1.9, 0.08, 0.95, "#c58a4b", x, 0.72, z); for (const a of [-0.8, 0.8]) for (const d of [-0.36, 0.36]) caja(0.07, 0.72, 0.07, "#8a5d2c", x + a, 0, z + d); caja(0.72, 0.44, 0.05, "#22302a", x + 0.1, 0.94, z - 0.16); caja(0.64, 0.36, 0.01, c, x + 0.1, 0.98, z - 0.13, null, { sinS: true }); caja(0.1, 0.16, 0.1, "#22302a", x + 0.1, 0.8, z - 0.18); caja(0.6, 0.03, 0.2, "#efe9da", x + 0.1, 0.8, z + 0.18); cil(0.05, 0.045, 0.12, "#f6f1e4", x - 0.68, 0.8, z + 0.12); }
+  // Cada agente trabaja sentado: `b` es el lado del pasillo (-1 fondo, 1 adelante). Los del fondo
+  // miran hacia nosotros, así que la compu va al costado para no taparles la cara.
+  function puesto(cx, cz, b, c) {
+    const z = cz + b * 1.2, a = -b; mueble(2.2, 0.08, 0.95, "#c58a4b", cx, 0.7, z);
+    for (const x of [-0.95, 0.95]) for (const d of [-0.38, 0.38]) caja(0.07, 0.7, 0.07, "#8a5d2c", cx + x, 0, z + d);
+    // La compu: pantalla girada hacia quien trabaja, teclado y mouse.
+    const pc = new T.Group(); caja(0.7, 0.44, 0.05, "#22302a", 0, 0.14, 0, pc); caja(0.62, 0.36, 0.01, "#eaf4f0", 0, 0.18, 0.03, pc, { sinS: true }); caja(0.62, 0.07, 0.012, c, 0, 0.47, 0.031, pc, { sinS: true });
+    [0.4, 0.5, 0.28].forEach((w, n) => caja(w, 0.025, 0.012, "#5f7a6c", -0.27 + w / 2, 0.39 - n * 0.07, 0.031, pc, { sinS: true })); caja(0.08, 0.14, 0.05, "#22302a", 0, 0, -0.02, pc); caja(0.26, 0.02, 0.18, "#22302a", 0, 0, 0, pc);
+    pc.position.set(cx + (b < 0 ? 0.68 : 0.42), 0.78, z + a * (b < 0 ? 0.02 : 0.22)); pc.rotation.y = b < 0 ? Math.PI + 0.75 : -0.22; E.add(pc);
+    caja(0.52, 0.025, 0.18, "#efe9da", cx, 0.78, z - a * 0.27); caja(0.07, 0.03, 0.11, "#efe9da", cx + 0.38, 0.78, z - a * 0.27);
+    // Papeles: una pila, hojas sueltas escritas, una carpeta, lapicero y taza.
+    for (let n = 0; n < 5; n++) { const h = caja(0.3, 0.018, 0.4, n % 2 ? "#fffdf7" : "#efe6d2", cx - 0.82, 0.78 + n * 0.019, z + a * 0.12); h.rotation.y = (n - 2) * 0.09; }
+    [[-0.42, 0.14, 0.25], [-0.14, 0.2, -0.18]].forEach(([x, d, r]) => { const g = new T.Group(); caja(0.26, 0.008, 0.36, "#fffdf7", 0, 0, 0, g); for (let n = 0; n < 4; n++) caja(n === 3 ? 0.1 : 0.18, 0.004, 0.018, "#93a394", n === 3 ? -0.04 : 0, 0.008, -0.11 + n * 0.065, g, { sinS: true }); g.position.set(cx + x, 0.782, z + a * d); g.rotation.y = r; E.add(g); });
+    caja(0.3, 0.03, 0.4, c, cx + (b < 0 ? 0.22 : -0.55), 0.78, z - a * (b < 0 ? -0.2 : 0.2)).rotation.y = -0.2;
+    cil(0.05, 0.045, 0.12, "#256b43", cx - 0.55, 0.78, z - a * 0.32); cil(0.055, 0.05, 0.13, "#22302a", cx + 0.98, 0.78, z - a * 0.3); ["#c9573f", "#ffd047", "#3a5f9c"].forEach((k, n) => cil(0.009, 0.009, 0.2, k, cx + 0.96 + n * 0.022, 0.8, z - a * 0.3, null, 6));
+    // La silla.
+    const sz = cz + b * 2.05; caja(0.5, 0.08, 0.48, "#2c4a3a", cx, 0.4, sz); caja(0.48, 0.5, 0.07, "#2c4a3a", cx, 0.52, sz + b * 0.28); cil(0.04, 0.04, 0.4, "#22302a", cx, 0, sz); cil(0.26, 0.28, 0.05, "#22302a", cx, 0, sz);
+    // Biblioteca con biblioratos.
+    const lx = cx - 2.35, lz = cz + b * 2.7; mueble(1.3, 1.02, 0.4, "#a56f38", lx, 0, lz); for (let e = 0; e < 2; e++) { caja(1.18, 0.4, 0.02, "#5e3717", lx, 0.07 + e * 0.48, lz + (b < 0 ? 0.2 : -0.2), null, { sinS: true }); for (let n = 0; n < 8; n++) caja(0.11, 0.32, 0.03, ["#c9573f", "#f6f1e4", "#256b43", "#ffd047", "#3a5f9c"][(n + e * 2) % 5], lx - 0.5 + n * 0.143, 0.07 + e * 0.48, lz + a * 0.22); }
+    for (let n = 0; n < 4; n++) caja(0.4, 0.035, 0.28, n % 2 ? "#fffdf7" : c, lx - 0.25, 1.02 + n * 0.036, lz).rotation.y = (n - 1.5) * 0.12;
+  }
   const agentes = {};
   for (const [k, s] of Object.entries(SALAS)) {
     const cx = s.i * 7 + 3.5, cz = s.s * 5.75, b = s.s; s.cx = cx; s.cz = cz;
     piso(cx, cz, 7, 6.5, s.c);
-    const al = cil(1.35, 1.35, 0.015, "#fbf6ea", cx, 0.004, cz + b * 0.2, null, 40); al.castShadow = false; al.scale.z = 0.8;
+    const al = cil(1.95, 1.95, 0.015, "#fbf6ea", cx, 0.004, cz + b * 1.45, null, 40); al.castShadow = false; al.scale.z = 0.8;
     if (b < 0) pantalla(3.1, 1.45, DIB[k], cx + 0.2, 1.95, -8.84); else pantalla(1.95, 1.15, DIB[k], cx - 2.3, 1.55, 2.78);
     if (b > 0) { cil(0.04, 0.04, 0.9, "#24372c", cx - 3, 0, 2.76); cil(0.04, 0.04, 0.9, "#24372c", cx - 1.6, 0, 2.76); choca(cx - 2.3, 2.76, 2, 0.2); }
-    const ez = cz + b * (b < 0 ? 1.75 : 1.5), px = cx + 2.35; escritorio(cx - 2.1, ez, b, s.c);
+    const ez = cz + b * (b < 0 ? 1.75 : 1.5), px = cx + 2.35; puesto(cx, cz, b, s.c);
     if (k === "ten") { cil(0.03, 0.03, 1.5, "#2a2a2a", px, 0, ez); const a = pon(new T.TorusGeometry(0.42, 0.055, 12, 36), new T.MeshBasicMaterial({ color: 0xfff3d0 }), px, 1.75, ez); a.castShadow = false; caja(0.24, 0.44, 0.03, "#22302a", px, 1.53, ez); choca(px, ez, 0.7, 0.4); }
     if (k === "dis") { mueble(1.3, 0.75, 0.8, "#f6f1e4", px - 0.1, 0, ez); ["#c9573f", "#ffd047", "#256b43", "#3a5f9c"].forEach((c, i) => { const h = caja(0.24, 0.015, 0.34, c, px - 0.6 + i * 0.32, 0.76, ez + (i % 2) * 0.12 - 0.05); h.rotation.y = (i - 1.5) * 0.15; }); cil(0.09, 0.08, 0.2, "#22302a", px + 0.45, 0.76, ez - 0.22); }
     if (k === "num") { mueble(1, 1.7, 0.6, "#22302a", px, 0, ez - 0.2); for (let i = 0; i < 5; i++) caja(0.8, 0.05, 0.02, i % 2 ? "#4aa3a8" : "#ffd047", px, 0.3 + i * 0.28, ez + 0.11, null, { sinS: true }); }
@@ -91,7 +111,7 @@ export function crearMundo(T, { lienzo, carteles, palo: pal }, { abrirArea, alAc
     if (k === "cta") for (const a of [-0.42, 0.42]) { mueble(0.74, 1.35, 0.6, a < 0 ? "#8a9a8e" : "#a3b1a4", px + a, 0, ez + 0.5); for (let i = 0; i < 4; i++) caja(0.62, 0.27, 0.02, "#cdd6cb", px + a, 0.07 + i * 0.32, ez + 0.19); }
     if (k === "rrh") { cil(0.62, 0.62, 0.07, "#c58a4b", px - 0.1, 0.68, ez); cil(0.08, 0.2, 0.68, "#8a5d2c", px - 0.1, 0, ez); choca(px - 0.1, ez, 1.1, 1.1); [[-0.95, 0.1], [0.75, 0.2], [-0.1, 0.95]].forEach(([a, d], i) => { cil(0.24, 0.24, 0.08, ["#c9573f", "#2f8f86", "#ffd047"][i], px + a, 0.42, ez + d); cil(0.05, 0.05, 0.42, "#6b4a24", px + a, 0, ez + d); }); }
     planta(cx + 2.95, cz - b * 2.75, 0.9);
-    const g = persona(s.p); g.position.set(cx, 0, cz + b * 1.35); g.rotation.y = b < 0 ? 0 : Math.PI * 0.85; choca(cx, cz + b * 1.35, 0.5, 0.5); agentes[k] = { g, base: g.rotation.y, fase: s.i * 1.3 + (b > 0 ? 0.7 : 0) };
+    const g = persona(s.p); g.position.set(cx, -0.24, cz + b * 2.02); g.rotation.y = b < 0 ? 0 : Math.PI; choca(cx, cz + b * 2.05, 0.6, 0.7); g.userData.pi.rotation.x = g.userData.pd.rotation.x = -1.5; agentes[k] = { g, base: g.rotation.y, fase: s.i * 1.3 + (b > 0 ? 0.7 : 0), costado: b < 0 ? 0.4 : -0.3 };
   }
   // El área de Gonzalo
   piso(33.5, 0, 11, 14, "#e2cfa4"); pared(28, -7, 28, -1.4, 1); pared(28, 1.4, 28, 7, 1); pared(28, -7, 39, -7, 3.4, "#e9dfc6"); pared(39, -7, 39, 7, 1); pared(28, 7, 39, 7, 0.5);
@@ -128,7 +148,7 @@ export function crearMundo(T, { lienzo, carteles, palo: pal }, { abrirArea, alAc
   let ruta = [], trabado = 0, alLlegar = null; const teclas = {}; let palo = null;
   function irA(x, z, fin) { const a = zona(yo.position.x, yo.position.z), b = zona(x, z); ruta = []; if (a !== b) { if (a !== "pas") ruta.push(...puerta(a)); if (b !== "pas") ruta.push(...puerta(b).slice().reverse()); } ruta.push([x, z]); alLlegar = fin || null; trabado = 0; marca.position.set(x, 0.03, z); marca.visible = true; }
   const marca = new T.Mesh(new T.RingGeometry(0.2, 0.3, 28), new T.MeshBasicMaterial({ color: 0xffd047, transparent: true, opacity: 0.9 })); marca.rotation.x = -Math.PI / 2; marca.visible = false; E.add(marca);
-  const destino = (k) => { if (k === "mia") return [33.5, -4.7]; const s = SALAS[k]; return [s.cx + 0.95, s.cz + s.s * 0.35]; };
+  const destino = (k) => { if (k === "mia") return [33.5, -4.7]; const s = SALAS[k]; return [s.cx + 0.45, s.cz + s.s * 0.1]; };
 
   oir("keydown", (e) => { if (pausa || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (/^(arrow(up|down|left|right)|[wasd])$/.test(k)) { teclas[k] = 1; ruta = []; marca.visible = false; e.preventDefault(); } if ((k === "e" || (k === "enter" && e.target.tagName !== "BUTTON")) && cerca) { e.preventDefault(); abrirArea(cerca); } });
   oir("keyup", (e) => { delete teclas[e.key.toLowerCase()]; }); oir("blur", () => { for (const k in teclas) delete teclas[k]; });
@@ -144,7 +164,7 @@ export function crearMundo(T, { lienzo, carteles, palo: pal }, { abrirArea, alAc
   let vuelo = [], quien = null;
   function llevar(k) {
     if (k === quien) return;
-    const antes = quien, g = k && agentes[k].g.position, fin = k ? [g.x - 0.75, g.z - SALAS[k].s * 0.3] : [33.5, -6.2]; quien = k;
+    const antes = quien, g = k && agentes[k].g.position, fin = k ? [g.x - 0.4, g.z - SALAS[k].s * 0.85] : [33.5, -6.2]; quien = k;
     if (!antes) carpeta.position.set(30, 1.35, 0);
     carpeta.visible = true; const a = zona(carpeta.position.x, carpeta.position.z), b = zona(...fin); vuelo = [];
     if (a !== b) { if (a !== "pas") vuelo.push(...puerta(a)); if (b !== "pas") vuelo.push(...puerta(b).slice().reverse()); }
@@ -168,14 +188,21 @@ export function crearMundo(T, { lienzo, carteles, palo: pal }, { abrirArea, alAc
     if (mueve) { const n = Math.max(1, l), p = 4.1 * dt, nx = yo.position.x + (dx / n) * p, nz = yo.position.z + (dz / n) * p, ox = yo.position.x, oz = yo.position.z; if (libre(nx, yo.position.z)) yo.position.x = nx; if (libre(yo.position.x, nz)) yo.position.z = nz; yo.rotation.y = gira(yo.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 12)); if (ruta.length && Math.hypot(yo.position.x - ox, yo.position.z - oz) < p * 0.25) { trabado += dt; if (trabado > 0.35) { trabado = 0; if (ruta.length > 1) ruta.shift(); else { ruta = []; marca.visible = false; const f = alLlegar; alLlegar = null; f && f(); } } } else trabado = 0; }
     camina(yo, t, vel);
     if (carpeta.visible) { if (vuelo.length) { const [x, z] = vuelo[0], a = x - carpeta.position.x, b = z - carpeta.position.z, q = Math.hypot(a, b), v = Math.min(1, (7 * dt) / (q || 1)); carpeta.position.x += a * v; carpeta.position.z += b * v; if (q < 0.12) { vuelo.shift(); if (!vuelo.length && !quien) carpeta.visible = false; } } carpeta.position.y = 1.35 + (QUIETO ? 0 : Math.sin(t * 3) * 0.07); carpeta.rotation.y = QUIETO ? 0.4 : t * 0.9; }
-    let c = null, m = 2.5; for (const [k, a] of Object.entries(agentes)) { const d = Math.hypot(a.g.position.x - yo.position.x, a.g.position.z - yo.position.z), tr = ult.trabaja === k; if (d < m) { m = d; c = k; } a.g.rotation.y = gira(a.g.rotation.y, d < 4.5 ? Math.atan2(yo.position.x - a.g.position.x, yo.position.z - a.g.position.z) : a.base, Math.min(1, dt * 5)); const p = a.g.userData; if (!QUIETO) { p.tor.position.y = Math.sin(t * 2 + a.fase) * 0.012; p.bd.rotation.x = d < 4 ? -2.5 + Math.sin(t * 9) * 0.1 : Math.sin(t * 1.4 + a.fase) * 0.08; p.bd.rotation.z = d < 4 ? 0.35 + Math.sin(t * 9) * 0.28 : 0.12; } if (tr && !QUIETO) { p.bd.rotation.x = -1.1 + Math.sin(t * 8) * 0.35; p.bi.rotation.x = -1.1 + Math.cos(t * 8) * 0.35; } else p.bi.rotation.x = 0; p.cab.rotation.x = tr ? 0.28 : 0; }
+    let c = null, m = 2.5; for (const [k, a] of Object.entries(agentes)) { const d = Math.hypot(a.g.position.x - yo.position.x, a.g.position.z - yo.position.z), tr = ult.trabaja === k; if (d < m) { m = d; c = k; } const p = a.g.userData;
+      // Escriben y miran la compu. Si te acercás, giran hacia vos y saludan, salvo que estén con la carpeta.
+      const mira = d < 3.4 ? Math.max(-1, Math.min(1, gira(0, Math.atan2(yo.position.x - a.g.position.x, yo.position.z - a.g.position.z) - a.base, 1))) : 0, saluda = d < 3.4 && !tr, k1 = Math.min(1, dt * 5);
+      p.tor.rotation.y = gira(p.tor.rotation.y, mira * 0.45, k1); p.cab.rotation.y = gira(p.cab.rotation.y, mira ? mira * 0.55 : a.costado, k1);
+      const r = QUIETO ? 0 : t * (tr ? 17 : 9) + a.fase, pausa1 = tr || QUIETO || Math.sin(t * 0.5 + a.fase * 3) > -0.55 ? 1 : 0;
+      p.bi.rotation.x = -1.12 + Math.sin(r) * 0.07 * pausa1; p.bi.rotation.z = 0.12;
+      p.bd.rotation.x += ((saluda ? -2.6 : -1.12 + Math.cos(r) * 0.07 * pausa1) - p.bd.rotation.x) * Math.min(1, dt * 12); p.bd.rotation.z = saluda && !QUIETO ? 0.3 + Math.sin(t * 9) * 0.28 : -0.12;
+      p.cab.rotation.x = saluda ? 0 : 0.2 + (QUIETO ? 0 : Math.sin(t * 1.3 + a.fase) * 0.05); }
     if (yo.position.x > 28.6 && yo.position.z < -3.4) c = "mia"; if (c !== cerca) { cerca = c; alAcercarse(c); }
     if (marca.visible) marca.scale.setScalar(1 + Math.sin(t * 6) * 0.12);
     foco.lerp(v3.set(Math.max(cam.aspect < 0.9 ? 2.5 : 6.5, Math.min(cam.aspect < 0.9 ? 36 : 32.5, yo.position.x)), 0, yo.position.z), Math.min(1, dt * 5)); const vert = cam.aspect < 0.9, D = vert ? 21 : 16.5; cam.position.set(foco.x, D * 0.74, foco.z + D * 0.7); cam.lookAt(foco.x, 0.7, foco.z - (vert ? 0.2 : 0.9)); sol.position.set(foco.x - 7, 15, foco.z + 7); sol.target.position.copy(foco);
   }
   function dibuja() {
     R.render(E, cam);
-    const W = innerWidth, H = innerHeight; for (const k in et) { if (k === "mia") v3.set(33.5, 3.75, -6.8); else v3.copy(agentes[k].g.position).setY(2.15); const d = Math.hypot(v3.x - yo.position.x, v3.z - yo.position.z); v3.project(cam); const x = (v3.x * 0.5 + 0.5) * W, y = (-v3.y * 0.5 + 0.5) * H, ve = v3.z < 1 && x > -60 && x < W + 60 && y > 40 && y < H; et[k].style.opacity = ve ? (d < 13 ? 1 : 0) : 0; et[k].style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; }
+    const W = innerWidth, H = innerHeight; for (const k in et) { if (k === "mia") v3.set(33.5, 3.75, -6.8); else v3.copy(agentes[k].g.position).setY(1.95); const d = Math.hypot(v3.x - yo.position.x, v3.z - yo.position.z); v3.project(cam); const x = (v3.x * 0.5 + 0.5) * W, y = (-v3.y * 0.5 + 0.5) * H, ve = v3.z < 1 && x > -60 && x < W + 60 && y > 40 && y < H; et[k].style.opacity = ve ? (d < 13 ? 1 : 0) : 0; et[k].style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; }
   }
   requestAnimationFrame(cuadro);
   return {

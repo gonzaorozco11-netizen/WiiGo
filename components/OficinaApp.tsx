@@ -33,6 +33,14 @@ function cargarThree(): Promise<unknown> {
   return w.__three;
 }
 
+/** Lo que escribió un agente: si un renglón termina en un link, el renglón entero lo abre. */
+function Aporte({ texto }: { texto: string }) {
+  return texto.split("\n").filter(Boolean).map((r, i) => {
+    const m = r.match(/^(.*?)\s*(https:\/\/\S+)$/);
+    return m ? <p key={i}><a className="enlace" href={m[2]} target="_blank" rel="noreferrer">{m[1] || m[2]}</a> <small>{new URL(m[2]).hostname.replace(/^www\./, "")}</small></p> : <p key={i}>{r}</p>;
+  });
+}
+
 const cuandoLindo = (c: string | null) => {
   if (!c) return "";
   const [f, h] = c.split(" ");
@@ -206,7 +214,7 @@ function PanelAgente({ id, tareas, trabaja, lecciones, alSumar, alBorrar, cerrar
       {trabaja && <p className="ahora">Ahora está con: «{trabaja.pedido.split("\n")[0]}»</p>}
       <section>
         <h3>Lo último que hizo</h3>
-        {suyas.length ? <ul className="hizo">{suyas.slice(0, 4).map(({ t, p }) => <li key={t.id}><b>{t.pedido.split("\n")[0]}</b><p>{p.aporte}</p>{p.ojo && <p className="ojo">{p.ojo}</p>}</li>)}</ul> : <p className="gris">Todavía no le pasó ninguna carpeta.</p>}
+        {suyas.length ? <ul className="hizo">{suyas.slice(0, 4).map(({ t, p }) => <li key={t.id}><b>{t.pedido.split("\n")[0]}</b><Aporte texto={p.aporte} />{p.ojo && <p className="ojo">{p.ojo}</p>}</li>)}</ul> : <p className="gris">Todavía no le pasó ninguna carpeta.</p>}
       </section>
       <section className="cuaderno">
         <h3>Su cuaderno</h3>
@@ -323,7 +331,7 @@ function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | nul
           </div>
         </div>
         {ojos.map((x) => <p key={x.orden} className="ojo"><b>{agenteDe(x.agente)?.nombre}:</b> {x.ojo}</p>)}
-        <details open={t.estado === "EN_CAMINO"}><summary>Por dónde pasó</summary><ol className="pasos">{t.pasos.map((x) => <li key={x.orden}><b>{agenteDe(x.agente)?.nombre}, {agenteDe(x.agente)?.area}</b><p>{x.aporte}</p></li>)}</ol></details>
+        <details open={t.estado === "EN_CAMINO"}><summary>Por dónde pasó</summary><ol className="pasos">{t.pasos.map((x) => <li key={x.orden}><b>{agenteDe(x.agente)?.nombre}, {agenteDe(x.agente)?.area}</b><Aporte texto={x.aporte} /></li>)}</ol></details>
         {t.equipo.length > 0 && t.estado !== "NO_VA" && (
           <fieldset disabled={t.estado !== "PARA_APROBAR"}>
             <legend>Tareas para el equipo</legend>

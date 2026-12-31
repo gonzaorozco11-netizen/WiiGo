@@ -723,7 +723,7 @@ export const GUIAS: Guia[] = [
       "Cuando termina, aparece en <b>tu pizarrón</b>. Elegís <b>Aprobar</b>, <b>Cambiar</b> o <b>No va</b>.",
       "Al aprobar, las tareas del equipo que dejaste marcadas les llegan a los chicos en <b>Mis Tareas</b>.",
     ],
-    tip: "Cada cambio que pedís queda en el cuaderno de ese agente y lo usa desde la próxima. También podés entrar a su área y enseñarle algo. La oficina no publica sola en Instagram.",
+    tip: "Cada cambio que pedís queda en el cuaderno de ese agente y lo usa desde la próxima. También podés entrar a su área y enseñarle algo. Lola, de Tendencias, mira en Google qué se hizo viral en el rubro y te deja los links. La oficina no publica sola en Instagram.",
   },
   {
     id: "objetivos-equipo",
