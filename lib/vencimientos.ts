@@ -12,7 +12,7 @@ import { fechaHoraArgentina } from "@/lib/horarios";
 // 18/12 (Gonzalo: «las barritas Crudda tienen distintos sabores… pueden haber distintas
 // fechas»): en lo que tiene sabores, cada fecha es de UN sabor y todo se cuenta sabor por
 // sabor (lo que hay, lo que se vendió, lo que falta cargar). Lo de un solo sabor, igual que antes.
-export type Lote = { vence: string; soloMes: boolean; cantidad: number; idVariante?: string | null; sabor?: string };
+export type Lote = { vence: string; soloMes: boolean; cantidad: number; idVariante?: string | null; sabor?: string; /** Solo fraccionado: la tanda de Fraccionar y su lote. */ tanda?: string; lote?: string | null };
 export type Sabor = { id: string; nombre: string; hay: number };
 export type VencProducto = {
   id: string;
@@ -92,7 +92,7 @@ export async function estadoVencimientos(supabase: SupabaseClient): Promise<Venc
   type St = { id_variante: string; cantidad: number };
   type Lt = { id_producto: string; id_variante?: string | null; vence: string; solo_mes: boolean; cantidad: number };
   type Rev = { id_producto: string; fechas_en: string | null; sin_fecha: boolean | null };
-  type Fr = { id_variante_bolsa: string; bolsitas: number | null; vencimiento: string | null; fecha: string };
+  type Fr = { id_fraccionado: string; lote: string | null; id_variante_bolsa: string; bolsitas: number | null; vencimiento: string | null; fecha: string };
 
   let lotes: Lt[], revs: Rev[];
   try {
@@ -114,7 +114,7 @@ export async function estadoVencimientos(supabase: SupabaseClient): Promise<Venc
     todas<St>((a, b) => supabase.from("stock").select("id_variante, cantidad").order("id_stock").range(a, b)),
     supabase
       .from("fraccionados")
-      .select("id_variante_bolsa, bolsitas, vencimiento, fecha")
+      .select("id_fraccionado, lote, id_variante_bolsa, bolsitas, vencimiento, fecha")
       .gt("bolsitas", 0)
       .order("fecha", { ascending: false })
       .limit(3000)
@@ -166,7 +166,7 @@ export async function estadoVencimientos(supabase: SupabaseClient): Promise<Venc
       for (const t of tandasDe.get(p.id_producto) ?? []) {
         if (falta <= 0) break;
         const k = Math.min(Number(t.bolsitas ?? 0), falta);
-        if (t.vencimiento) salida.push({ vence: t.vencimiento, soloMes: false, cantidad: k });
+        if (t.vencimiento) salida.push({ vence: t.vencimiento, soloMes: false, cantidad: k, tanda: t.id_fraccionado, lote: t.lote });
         else sinFechaUnidades += k;
         falta -= k;
       }

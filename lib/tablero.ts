@@ -148,6 +148,7 @@ export async function armarTablero(opciones: { soloPendientes?: boolean; sinDuen
         contar(supabase.from("opiniones_profesional").select("id_opinion", { count: "exact", head: true }).eq("origen", "PACIENTE").eq("estado", "PENDIENTE")),
       ])
     : Promise.resolve([0, 0, 0] as const);
+  const pFechasMal = esAdmin ? contar(supabase.from("correcciones_vencimiento").select("id_correccion", { count: "exact", head: true }).eq("estado", "PENDIENTE")) : Promise.resolve(0);
   const pPrestados = esAdmin ? cargarPreciosPrestados(supabase).catch(() => ({})) : Promise.resolve({});
   // Vuelto que alguien del equipo puso de su plata y hay que devolverle (4/12, lib/vueltoEmpleado.ts).
   const pVueltos = esAdmin ? vueltosSinDevolver(supabase).catch(() => []) : Promise.resolve([]);
@@ -406,6 +407,18 @@ export async function armarTablero(opciones: { soloPendientes?: boolean; sinDuen
       detalle: "Cambios de precio, promos y contenido que mandaron las marcas",
       valor: String(solicitudesComunes),
       href: "/aprobaciones?ver=marcas",
+    });
+  }
+
+  // Fechas mal cargadas de lo fraccionado (2/1): las bolsitas esperan fuera de la góndola.
+  const fechasMal = await pFechasMal;
+  if (fechasMal > 0) {
+    urgentes.push({
+      color: "rojo",
+      titulo: `${plural(fechasMal, "fecha mal cargada", "fechas mal cargadas")}`,
+      detalle: "Mirá la foto de la bolsa grande y decidí: mientras tanto no se vende",
+      valor: String(fechasMal),
+      href: "/aprobaciones?ver=vencimientos",
     });
   }
 

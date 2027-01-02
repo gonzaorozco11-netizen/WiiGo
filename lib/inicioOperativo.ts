@@ -15,6 +15,7 @@ import { muestrasRecientes } from "@/lib/ofertasMuestras";
 import { TOTAL, cumplidos, objetivosDe } from "@/lib/objetivosMes";
 import { datosDelMes, eventosDe, festejosDe, visibleDesde } from "@/lib/objetivosDatos";
 import { textoFestejo } from "@/lib/objetivosTextos";
+import { correccionesAbiertas } from "@/lib/correccionesVencimiento";
 import { fechaCorta, leerRetiros, paraLaTablet, unidades } from "@/lib/retiros";
 
 // El Inicio del operativo en la tablet del local (pedido de Gonzalo,
@@ -507,6 +508,18 @@ export async function armarInicioOperativo(
   }
   // Por vencer (16/12): lo vencido y lo que vence este mes, para quien decide ofertas.
   if (puede("vencimientos")) {
+    // Gonzalo aprobó una fecha mal cargada (2/1): falta cambiarles la etiqueta.
+    for (const c of (await correccionesAbiertas(supabase, "APROBADA").catch(() => null)) ?? [])
+      agregar({
+        clave: `fecha-corregida-${c.id}`,
+        titulo: `Cambiar ${c.bolsitas} ${c.bolsitas === 1 ? "etiqueta" : "etiquetas"}: ${c.nombre}`,
+        detalle: "Gonzalo aprobó la fecha nueva: imprimilas y ponelas en la góndola",
+        href: `/vencimientos/corregir?id=${c.id}`,
+        icono: "🏷️",
+        badge: c.bolsitas,
+        alerta: true,
+        deshabilitado: false,
+      });
     const venc = await estadoVencimientos(supabase).catch(() => null);
     if (venc) {
       const vencidos = venc.filter((p) => grupoDe(p) === "VENCIDO").length;

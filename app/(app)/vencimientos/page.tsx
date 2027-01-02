@@ -3,6 +3,7 @@ import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas, puedeVerPantalla } from "@/lib/roles";
 import PantallaBloqueada from "@/components/PantallaBloqueada";
 import DarDeBajaVencido from "@/components/DarDeBajaVencido";
+import { correccionesAbiertas } from "@/lib/correccionesVencimiento";
 import { estadoVencimientos, grupoDe, textoFecha, diasHasta, type GrupoVence, type VencProducto } from "@/lib/vencimientos";
 
 // Por vencer (Gonzalo, 16/12): lo vencido y lo que vence en 1, 2 y 3 meses, para
@@ -20,7 +21,9 @@ const GRUPOS: { clave: GrupoVence; titulo: string; borde: string; chip: string }
 export default async function VencimientosPage() {
   const sesion = await obtenerSesionConPantallas();
   if (!puedeVerPantalla(sesion, "vencimientos")) return <PantallaBloqueada />;
-  const venc = await estadoVencimientos(getSupabaseServerClient());
+  const supabase = getSupabaseServerClient();
+  // Fechas mal cargadas (2/1): las que esperan a Gonzalo y las que esperan la etiqueta. null = falta el SQL.
+  const [venc, correcciones] = await Promise.all([estadoVencimientos(supabase), correccionesAbiertas(supabase)]);
   if (!venc)
     return (
       <p className="mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
@@ -62,6 +65,12 @@ export default async function VencimientosPage() {
         </p>
       </header>
 
+      {(correcciones ?? []).filter((c) => c.estado === "APROBADA").map((c) => (
+        <Link key={c.id} href={`/vencimientos/corregir?id=${c.id}`} className="rounded-2xl bg-[#eef0e8] p-4 font-bold text-[#2f4724]">
+          ✓ Fecha corregida: {c.nombre}. Tocá para imprimir {c.bolsitas} {c.bolsitas === 1 ? "etiqueta nueva" : "etiquetas nuevas"} →
+        </Link>
+      ))}
+
       {GRUPOS.map((g) => {
         const lista = por.get(g.clave) ?? [];
         if (!lista.length) return null;
@@ -75,6 +84,7 @@ export default async function VencimientosPage() {
               const saboresEsa = [...new Set(p.lotes.filter((x) => x.vence === l.vence && x.sabor).map((x) => x.sabor))].join(", ");
               const d = diasHasta(l.vence);
               const propio = /wiigo/i.test(p.marca);
+              const esperando = (correcciones ?? []).some((c) => c.estado === "PENDIENTE" && c.idProducto === p.id && c.decia === l.vence);
               return (
                 <div key={p.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 border-t border-neutral-100 pt-2 text-[15px] tabular-nums sm:grid-cols-[1fr_auto_auto_auto]">
                   <span>
@@ -104,6 +114,16 @@ export default async function VencimientosPage() {
                   ) : (
                     <span />
                   )}
+                  {/* Solo lo que fraccionamos: lo envasado se corrige en Revisar productos. */}
+                  {p.fraccionado &&
+                    correcciones &&
+                    (esperando ? (
+                      <span className="col-span-full rounded-lg bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">⏳ Gonzalo está mirando la foto. Mientras tanto, fuera de la góndola.</span>
+                    ) : (
+                      <Link href={`/vencimientos/corregir?p=${p.id}&f=${l.vence}`} className="col-span-full rounded-lg border border-neutral-400 px-3 py-2 text-center text-sm font-bold sm:justify-self-end">
+                        La fecha está mal cargada
+                      </Link>
+                    ))}
                 </div>
               );
             })}

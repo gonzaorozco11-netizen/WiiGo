@@ -408,7 +408,7 @@ export async function contarPendientes(): Promise<{ solicitudes: number; etiquet
   const ahora = new Date().toISOString();
   const cero = Promise.resolve({ count: 0, error: null });
 
-  const [sol, etq, venc, prof, redes, opiniones] = await Promise.all([
+  const [sol, etq, venc, prof, redes, opiniones, fechas] = await Promise.all([
     veAprobaciones ? supabase.from("solicitudes_marca").select("id_solicitud", { count: "exact", head: true }).eq("estado", "PENDIENTE") : cero,
     // Solo de productos activos: el cartel de uno inactivo no está en la góndola
     // ni en Carteles, y contarlo dejaba un número que nadie podía bajar
@@ -433,10 +433,12 @@ export async function contarPendientes(): Promise<{ solicitudes: number; etiquet
     veAprobaciones
       ? supabase.from("opiniones_profesional").select("id_opinion", { count: "exact", head: true }).eq("origen", "PACIENTE").eq("estado", "PENDIENTE")
       : cero,
+    // Fechas mal cargadas de lo fraccionado (sql/correcciones-vencimiento.sql).
+    veAprobaciones ? supabase.from("correcciones_vencimiento").select("id_correccion", { count: "exact", head: true }).eq("estado", "PENDIENTE") : cero,
   ]);
 
   return {
-    solicitudes: (sol.count ?? 0) + (prof.error ? 0 : prof.count ?? 0) + (redes.error ? 0 : redes.count ?? 0) + (opiniones.error ? 0 : opiniones.count ?? 0),
+    solicitudes: (sol.count ?? 0) + (prof.error ? 0 : prof.count ?? 0) + (redes.error ? 0 : redes.count ?? 0) + (opiniones.error ? 0 : opiniones.count ?? 0) + (fechas.error ? 0 : fechas.count ?? 0),
     etiquetas: etq.count ?? 0,
     etiquetasVencidas: venc.count ?? 0,
   };

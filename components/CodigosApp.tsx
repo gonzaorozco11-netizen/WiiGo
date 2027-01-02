@@ -695,7 +695,7 @@ function Imprimir({
       <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
         No encontré ese producto para imprimir (¿está dado de baja?).{" "}
         <Link href={pedido.volver} className="font-bold underline">
-          Volver al fraccionado
+          {pedido.volver.startsWith("/vencimientos") ? "Volver a la corrección" : "Volver al fraccionado"}
         </Link>
       </div>
     );
@@ -705,14 +705,14 @@ function Imprimir({
       <>
         <div className="print:hidden mb-4 rounded-2xl border-2 border-accent bg-accent-tint p-4 flex flex-wrap items-center gap-3">
           <p className="mr-auto text-sm text-neutral-800">
-            <b>Etiquetas del fraccionado:</b>{" "}
+            <b>{pedido.volver.startsWith("/vencimientos") ? "Etiquetas con la fecha corregida:" : "Etiquetas del fraccionado:"}</b>{" "}
             {itemsPedido.length === 1
               ? `${etiquetasPedidas} de ${itemsPedido[0].producto}`
               : `${etiquetasPedidas} de ${itemsPedido.length} productos, todas juntas`}
-            . Imprimí y, cuando salgan, volvé al fraccionado.
+            . Imprimí y, cuando salgan, tocá «Volver».
           </p>
           <Link href={pedido.volver} className="rounded-xl bg-accent px-4 py-2.5 text-sm font-extrabold text-white hover:bg-accent-dark">
-            Volver al fraccionado →
+            {pedido.volver.startsWith("/vencimientos") ? "Volver a la corrección →" : "Volver al fraccionado →"}
           </Link>
         </div>
         <ConfigurarImpresion

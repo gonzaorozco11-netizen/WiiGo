@@ -28,9 +28,9 @@ export default async function CodigosPage({ searchParams }: { searchParams: Prom
       ? [{ idVariante: sp.imprimir, n: cant(sp.n) }]
       : [];
   const pedido =
-    lineas.length > 0 ? { lineas, volver: sp.volver && sp.volver.startsWith("/fraccionar") ? sp.volver : "/fraccionar" } : null;
+    lineas.length > 0 ? { lineas, volver: sp.volver && (sp.volver.startsWith("/fraccionar") || sp.volver.startsWith("/vencimientos/corregir?")) ? sp.volver : "/fraccionar" } : null;
   // Quien fracciona imprime las etiquetas de su tanda aunque no tenga Códigos (solo ese producto).
-  if (!puedeVerPantalla(sesion, "codigos") && !(pedido && puedeVerPantalla(sesion, "fraccionar"))) return <PantallaBloqueada />;
+  if (!puedeVerPantalla(sesion, "codigos") && !(pedido && (puedeVerPantalla(sesion, "fraccionar") || puedeVerPantalla(sesion, "vencimientos")))) return <PantallaBloqueada />;
 
   const supabase = getSupabaseServerClient();
 
