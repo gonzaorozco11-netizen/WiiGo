@@ -7,6 +7,7 @@
 //   cuenta como `topeVenta`, para que nadie llegue por un golpe de suerte.
 // - «Lo que no sale»: productos de WiiGo Dietética que nadie había comprado (en 90 días o nunca).
 // - Una marca sin stock no cuenta: nadie puede vender lo que no hay.
+// - Stock: resta solo lo que Gonzalo cierra como «Contaron mal» (2/1). Corregirse al recontar no resta.
 // - Ticket, stock y cajas pueden bajar hasta fin de mes: recién ahí se dan por cumplidos.
 // - Los operativos nunca ven la facturación ni la ganancia de cada producto.
 
@@ -40,8 +41,8 @@ export type MetasMes = {
 export const METAS: Record<string, MetasMes> = {
   "2027-01": {
     personas: [
-      { idUsuario: "28392b1a-6239-42e4-8eba-7dd5443264bd", ticket: [13640, 15000], dietetica: [7570, 8300], combos: 6, combosAntes: 5, fallasCaja: 1, stockAntes: 88 },
-      { idUsuario: "65436128-8935-42c0-956f-7d68ac266038", ticket: [12520, 13800], dietetica: [7130, 7800], combos: 5, combosAntes: 0, fallasCaja: 2, stockAntes: 90 },
+      { idUsuario: "28392b1a-6239-42e4-8eba-7dd5443264bd", ticket: [13640, 15000], dietetica: [7570, 8300], combos: 6, combosAntes: 5, fallasCaja: 1, stockAntes: 100 },
+      { idUsuario: "65436128-8935-42c0-956f-7d68ac266038", ticket: [12520, 13800], dietetica: [7130, 7800], combos: 5, combosAntes: 0, fallasCaja: 2, stockAntes: 99 },
     ],
     local: [13140, 14400],
     topeVenta: 60000,
@@ -205,8 +206,8 @@ export function objetivosDe(p: Persona, d: DatosMes): Objetivo[] {
       valor: p.stock == null ? "—" : `${p.stock} %`, de: `de ${d.metas.stock} %`, p: p.stock == null ? 0 : stOk ? 1 : limitar((p.stock - 50) / (d.metas.stock - 50)), ok: stOk, firme: stOk && fin,
       estado: estado(stOk, p.stock == null ? "Arranca con tu primer conteo" : `Meta ${d.metas.stock} %`, true),
       color: stOk ? "v" : p.stock != null && p.contados >= 20 && p.stock < m.stockAntes ? "r" : "a",
-      tip: "Cuenta cuando acertás a la primera. Antes de poner el número, mirá adelante, atrás, en el cajón y en el depósito.",
-      detalle: `En diciembre acertaste el ${m.stockAntes} %.`,
+      tip: "Si te equivocás y lo corregís al contar de nuevo, no resta. Resta si queda anotado un número que no era. Antes de ponerlo, mirá adelante, atrás, en el cajón y en el depósito.",
+      detalle: `En diciembre contaste bien el ${m.stockAntes} %.`,
     },
     {
       k: "ca", titulo: "Cajas justas", corto: "Cajas justas",

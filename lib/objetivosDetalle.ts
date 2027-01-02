@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fechaHoraArgentina } from "@/lib/horarios";
+import { idsMalContados } from "@/lib/objetivosDatos";
 import { DIAS_SIN_SALIR, pesos, type ClaveObj, type DatosMes, type Persona } from "@/lib/objetivosMes";
 import { nombreLindo, productosParaOfrecer } from "@/lib/objetivosProductos";
 
@@ -182,22 +183,34 @@ export async function detalleDeObjetivo(supabase: SupabaseClient, d: DatosMes, p
       .order("fecha", { ascending: false });
     type Item = { id_item: string; primer_conteo: number | null; contado: number | null; contado_en: string | null; variantes_producto: { nombre: string | null; productos: { nombre: string; imagen: string | null } | null } | null };
     const items = (data ?? []).flatMap((c) => c.conteos_stock_items as unknown as Item[]).filter((i) => i.contado_en);
-    const fallos = items.filter((i) => i.primer_conteo != null).sort((a, b) => b.contado_en!.localeCompare(a.contado_en!));
+    const malos = await idsMalContados(supabase, desde, hasta);
+    items.sort((a, b) => b.contado_en!.localeCompare(a.contado_en!));
+    const fallos = items.filter((i) => malos.has(i.id_item));
+    // Se corrigió al contar de nuevo: no resta, pero le sirve saber dónde mirar mejor.
+    const corregidos = items.filter((i) => i.primer_conteo != null && i.primer_conteo !== i.contado && !malos.has(i.id_item));
+    const fila = (i: Item, valor: string) => ({
+      id: i.id_item,
+      foto: i.variantes_producto?.productos?.imagen ?? null,
+      titulo: nombreLindo(i.variantes_producto?.productos?.nombre ?? "Producto") + (i.variantes_producto?.nombre && i.variantes_producto.nombre !== "Único" ? ` (${i.variantes_producto.nombre})` : ""),
+      sub: dia(i.contado_en!),
+      valor,
+    });
     return {
-      resumen: items.length ? [`Contaste ${items.length} productos y ${items.length - fallos.length} los acertaste a la primera.`, `En ${fallos.length} hubo que contar de nuevo.`] : ["Todavía no contaste stock este mes."],
+      resumen: items.length ? [`Contaste ${items.length} productos y ${items.length - fallos.length} quedaron bien.`, corregidos.length ? `En ${corregidos.length} te corregiste al contar de nuevo: eso no resta.` : ""].filter(Boolean) : ["Todavía no contaste stock este mes."],
       secciones: [
         {
-          titulo: "Los últimos que hubo que recontar",
-          nota: "Mirá si se repite alguno: suele quedar mercadería en el cajón o en el depósito.",
-          filas: fallos.slice(0, 12).map((i) => ({
-            id: i.id_item,
-            foto: i.variantes_producto?.productos?.imagen ?? null,
-            titulo: nombreLindo(i.variantes_producto?.productos?.nombre ?? "Producto") + (i.variantes_producto?.nombre && i.variantes_producto.nombre !== "Único" ? ` (${i.variantes_producto.nombre})` : ""),
-            sub: dia(i.contado_en!),
-            valor: `Primero ${i.primer_conteo}, después ${i.contado}`,
-          })),
+          titulo: "Los que quedaron mal contados",
+          filas: fallos.slice(0, 12).map((i) => fila(i, `Pusiste ${i.contado}`)),
           vacio: "Ninguno. Perfecto.",
         },
+        ...(corregidos.length
+          ? [{
+              titulo: "Los que corregiste (no restan)",
+              nota: "Mirá si se repite alguno: suele quedar mercadería en el cajón o en el depósito.",
+              filas: corregidos.slice(0, 12).map((i) => fila(i, `Primero ${i.primer_conteo}, después ${i.contado}`)),
+              vacio: "",
+            }]
+          : []),
       ],
     };
   }

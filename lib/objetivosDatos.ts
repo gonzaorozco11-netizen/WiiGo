@@ -77,7 +77,7 @@ async function leerMes(supabase: SupabaseClient, mes: string, cerrado: boolean, 
   const antes = new Date(new Date(desde).getTime() - DIAS_SIN_SALIR * DIA).toISOString();
   const ids = metas.personas.map((p) => p.idUsuario);
 
-  const [ventas, turnos, usuarios, marcas, vars, stock, conteos, ws, lotes, resenas] = await Promise.all([
+  const [ventas, turnos, usuarios, marcas, vars, stock, conteos, ws, lotes, malContados, resenas] = await Promise.all([
     todas<Venta>((a, b) => supabase.from("ventas").select("id_venta, fecha, total, id_turno").eq("estado", "PAGADA").gte("fecha", antes).lt("fecha", hasta).order("fecha").order("id_venta").range(a, b)),
     todas<{ id_turno: string; id_usuario_apertura: string | null; estado: string; diferencia_efectivo: number | null; fecha_apertura: string; fecha_cierre: string | null }>((a, b) =>
       supabase.from("turnos").select("id_turno, id_usuario_apertura, estado, diferencia_efectivo, fecha_apertura, fecha_cierre").gte("fecha_apertura", new Date(new Date(desde).getTime() - 3 * DIA).toISOString()).lt("fecha_apertura", hasta).order("fecha_apertura").range(a, b)
@@ -88,11 +88,12 @@ async function leerMes(supabase: SupabaseClient, mes: string, cerrado: boolean, 
       supabase.from("variantes_producto").select("id_variante, id_producto, productos(id_marca, estado)").order("id_variante").range(a, b)
     ),
     todas<{ id_variante: string; cantidad: number }>((a, b) => supabase.from("stock").select("id_variante, cantidad").gt("cantidad", 0).order("id_stock").range(a, b)),
-    todas<{ id_usuario: string | null; conteos_stock_items: { primer_conteo: number | null; contado_en: string | null }[] }>((a, b) =>
-      supabase.from("conteos_stock").select("id_usuario, conteos_stock_items(primer_conteo, contado_en)").in("id_usuario", ids).gte("fecha", `${mes}-01`).lt("fecha", `${sumarMes(mes)}-01`).order("id_conteo").range(a, b)
+    todas<{ id_usuario: string | null; conteos_stock_items: { id_item: string; contado_en: string | null }[] }>((a, b) =>
+      supabase.from("conteos_stock").select("id_usuario, conteos_stock_items(id_item, contado_en)").in("id_usuario", ids).gte("fecha", `${mes}-01`).lt("fecha", `${sumarMes(mes)}-01`).order("id_conteo").range(a, b)
     ),
     supabase.from("contactos_whatsapp").select("id_usuario, acepto_en").in("id_usuario", ids).gte("acepto_en", desde).lt("acepto_en", hasta).then((r) => (r.data ?? []) as { id_usuario: string; acepto_en: string }[]),
     todas<{ id_producto: string; vence: string }>((a, b) => supabase.from("vencimientos_lotes").select("id_producto, vence").order("id_lote").range(a, b)).catch(() => []),
+    idsMalContados(supabase, desde, hasta),
     // Sin sql/resenas-google.sql da vacío.
     supabase.from("resenas_google").select("id_usuario, dejada_en").in("id_usuario", ids).gte("pedida_en", desde).lt("pedida_en", hasta).limit(1000).then((r) => (r.data ?? []) as { id_usuario: string; dejada_en: string | null }[]),
   ]);
@@ -103,7 +104,19 @@ async function leerMes(supabase: SupabaseClient, mes: string, cerrado: boolean, 
   for (let i = 0; i < idsVenta.length; i += 150) tandas.push(idsVenta.slice(i, i + 150));
   for (const parte of await Promise.all(tandas.map((t) => todas<Linea>((a, b) => supabase.from("detalle_ventas").select("id_venta, id_marca, id_variante, cantidad, subtotal, id_combo").in("id_venta", t).order("id_detalle").range(a, b))))) lineas.push(...parte);
 
-  return calcularMes({ hoy, mes, cerrado, metas, ventas, lineas, turnos, usuarios, marcas, vars, stock, conteos, ws, lotes, resenas, visible });
+  return calcularMes({ hoy, mes, cerrado, metas, ventas, lineas, turnos, usuarios, marcas, vars, stock, conteos, ws, lotes, resenas, malContados, visible });
+}
+
+/**
+ * Los productos mal contados de verdad: dejó un número equivocado y Gonzalo cerró la diferencia con
+ * «Contaron mal» (Gonzalo, 2/1). Equivocarse en el primer intento y corregirlo al recontar no resta,
+ * y un faltante o una recepción mal cargada tampoco: ahí contó bien.
+ */
+export async function idsMalContados(supabase: SupabaseClient, desde: string, hasta: string): Promise<Set<string>> {
+  const filas = await todas<{ id_item: string }>((a, b) =>
+    supabase.from("diferencias_stock").select("id_item").eq("causa", "CONTARON_MAL").not("id_item", "is", null).gte("contado_en", desde).lt("contado_en", hasta).order("id_diferencia").range(a, b)
+  );
+  return new Set(filas.map((f) => f.id_item));
 }
 
 /** La cuenta, separada de la base para poder probarla. */
@@ -119,7 +132,8 @@ export function calcularMes(d: {
   marcas: { id_marca: string; nombre: string }[];
   vars: { id_variante: string; id_producto: string; productos: { id_marca: string; estado: string } | null }[];
   stock: { id_variante: string; cantidad: number }[];
-  conteos: { id_usuario: string | null; conteos_stock_items: { primer_conteo: number | null; contado_en: string | null }[] }[];
+  conteos: { id_usuario: string | null; conteos_stock_items: { id_item: string; contado_en: string | null }[] }[];
+  malContados: Set<string>;
   ws: { id_usuario: string; acepto_en: string }[];
   lotes: { id_producto: string; vence: string }[];
   resenas?: { id_usuario: string; dejada_en: string | null }[];
@@ -209,7 +223,7 @@ export function calcularMes(d: {
       noSaleProductos: [...(despertados.get(meta.idUsuario) ?? [])].map(([id, fecha]) => ({ id, fecha })).reverse(),
       combos: mias.reduce((s, v) => s + combosDe(v), 0),
       whatsapp: susWs.length,
-      stock: items.length ? Math.round((100 * items.filter((i) => i.primer_conteo == null).length) / items.length) : null,
+      stock: items.length ? Math.round((100 * items.filter((i) => !d.malContados.has(i.id_item)).length) / items.length) : null,
       contados: items.length,
       cajas: { cerradas: cerradas.length, mal: cerradas.filter((t) => Number(t.diferencia_efectivo ?? 0) !== 0).length },
       resenas: { anotadas: (d.resenas ?? []).filter((r) => r.id_usuario === meta.idUsuario).length, vistas: (d.resenas ?? []).filter((r) => r.id_usuario === meta.idUsuario && r.dejada_en).length },

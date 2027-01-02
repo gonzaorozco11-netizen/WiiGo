@@ -101,8 +101,8 @@ export default function ControlFechasApp({ productos }: { productos: Prod[] }) {
       <button type="button" disabled={guardando} onClick={listo} className="rounded-2xl bg-neutral-900 py-4 text-lg font-bold text-white disabled:opacity-50">
         {guardando ? "Guardando…" : "Listo, siguiente"}
       </button>
-      <Link href={`/sellos?p=${p.id}`} className="text-center text-sm font-semibold text-neutral-600">
-        Hay una fecha que no está en la lista
+      <Link href={`/sellos?p=${p.id}`} className="rounded-2xl border-2 border-neutral-900 bg-white py-3.5 text-center text-base font-bold">
+        Una fecha está mal o falta: corregirla
       </Link>
     </div>
   );
