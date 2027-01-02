@@ -75,7 +75,9 @@ export default function SellosApp({
 
   // Las fechas del producto actual (arranca con las que ya tenía, o una fila vacía si hay stock).
   const sabores = actual?.sabores ?? null;
-  const hoyFila = (cantidad = Math.max(1, actual?.hay ?? 1), idVariante: string | null = null): FilaFecha => ({ mes: new Date().getMonth() + 1, anio: new Date().getFullYear(), dia: null, cantidad, idVariante });
+  // Mes y año arrancan vacíos (2/1): venía puesto el mes actual y, sin querer, 3 productos de Fruppi y
+  // uno de Crislo quedaron como vencidos en diciembre.
+  const hoyFila = (cantidad = Math.max(1, actual?.hay ?? 1), idVariante: string | null = null): FilaFecha => ({ mes: 0, anio: 0, dia: null, cantidad, idVariante });
   // Con sabores: una fila por cada sabor que hay en la góndola (las fechas viejas sin sabor no sirven).
   const filasIniciales = (): FilaFecha[] => {
     if (!actual) return [];
@@ -102,13 +104,15 @@ export default function SellosApp({
       </label>
       <label className="flex flex-col text-xs font-bold text-neutral-600">
         Mes
-        <select value={f.mes} onChange={(e) => cambiarFila(i, { mes: Number(e.target.value) })} className="mt-1 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-base font-semibold text-neutral-900">
+        <select value={f.mes || ""} onChange={(e) => cambiarFila(i, { mes: Number(e.target.value) })} className="mt-1 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-base font-semibold text-neutral-900">
+          <option value="">Elegí</option>
           {MESES.map((m, k) => <option key={m} value={k + 1}>{m}</option>)}
         </select>
       </label>
       <label className="flex flex-col text-xs font-bold text-neutral-600">
         Año
-        <select value={f.anio} onChange={(e) => cambiarFila(i, { anio: Number(e.target.value) })} className="mt-1 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-base font-semibold text-neutral-900">
+        <select value={f.anio || ""} onChange={(e) => cambiarFila(i, { anio: Number(e.target.value) })} className="mt-1 rounded-lg border border-neutral-300 bg-white px-2 py-2 text-base font-semibold text-neutral-900">
+          <option value="">Elegí</option>
           {Array.from({ length: 8 }, (_, k) => anioHoy - 1 + k).map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
       </label>
@@ -185,6 +189,14 @@ export default function SellosApp({
     if (sinCargar.length) {
       setConfirmar(false);
       return setError(`Falta la fecha de: ${sinCargar.map((x) => x.nombre).join(", ")}.`);
+    }
+    if (pideFechas && !fe.sinFecha && fe.filas.some((f) => f.cantidad > 0 && (!f.mes || !f.anio))) {
+      setConfirmar(false);
+      return setError("Falta elegir el mes y el año de alguna fecha: mirá el paquete.");
+    }
+    if (pideFechas && !fe.sinFecha && fe.filas.some((f) => f.dia && f.dia > Number(finDeMes(f.anio, f.mes).slice(8)))) {
+      setConfirmar(false);
+      return setError("Hay una fecha que no existe: revisá el día y el mes.");
     }
     const lotes = fe.sinFecha ? [] : fe.filas.filter((f) => f.cantidad > 0).map(aLote);
     const eraPendiente = pendiente(actual);
