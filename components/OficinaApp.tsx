@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AGENTES, agenteDe, type IdAgente, type Oficina, type Tarea } from "@/lib/oficinaAgentes";
-import { aprobar, ensenar, noVa, olvidar, pedirCambio, pedirTarea } from "@/app/(app)/oficina/actions";
+import { aprobar, ensenar, noVa, olvidar, pedirCambio, pedirTarea, queEstudie } from "@/app/(app)/oficina/actions";
+import { disenosDe } from "@/lib/oficinaFotos";
 import { crearMundo } from "@/components/oficinaMundo";
 
 // La oficina en 3D (Gonzalo, 31/12): se camina, cada agente está en su área y la carpeta va de
@@ -16,6 +17,9 @@ type Mundo = ReturnType<typeof crearMundo>;
 type Area = IdAgente | "mia";
 
 const IDEAS = ["Una historia para vender algo que casi no sale", "Un reel corto con algo del local", "Una idea para que vuelvan los clientes", "Que conozcan una marca que vende poco"];
+
+/** La placa diseñada. El número de cambios va en la dirección para que no quede la vieja guardada. */
+const placaDe = (t: Tarea, d = t.pieza?.diseno ?? 0, w?: number) => `/api/oficina/pieza/${t.id}?d=${d}&v=${t.cambios}-${t.paso}${w ? `&w=${w}` : ""}`;
 
 /** Three.js se carga solo en esta pantalla, no en el resto del sistema. */
 function cargarThree(): Promise<unknown> {
@@ -126,7 +130,7 @@ export default function OficinaApp({ inicial }: { inicial: Oficina }) {
     m.pausa(tapado);
     m.estado({
       trabaja,
-      pizarron: tareas.filter((t) => t.estado !== "EN_CAMINO").slice(0, 14).map((t) => ({ id: t.id, titulo: t.pieza?.titulo || t.pedido, foto: t.pieza?.foto ?? null, estado: t.estado })),
+      pizarron: tareas.filter((t) => t.estado !== "EN_CAMINO").slice(0, 14).map((t) => ({ id: t.id, titulo: t.pieza?.titulo || t.pedido, foto: t.pieza ? placaDe(t, undefined, 420) : null, estado: t.estado })),
       carteles: Object.fromEntries([...AGENTES.map((a) => [a.id, { nombre: a.nombre, area: a.area, nota: trabaja === a.id ? "trabajando" : "", numero: 0 }]), ["mia", { nombre: "Tu pizarrón", area: "", nota: "", numero: paraVos.length }]]),
     });
   }, [tareas, trabaja, paraVos.length, tapado, vuelta]);
@@ -195,6 +199,7 @@ function PanelAgente({ id, tareas, trabaja, lecciones, alSumar, alBorrar, cerrar
   const [texto, setTexto] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [estudio, setEstudio] = useState<string | null>(null);
   const suyas = tareas.flatMap((t) => { const p = t.pasos.filter((x) => x.agente === id).pop(); return p ? [{ t, p }] : []; });
   const cerradas = suyas.filter((x) => x.t.estado === "APROBADA" || x.t.estado === "NO_VA");
   const derecho = cerradas.filter((x) => x.t.estado === "APROBADA" && !x.t.cambios).length;
@@ -206,6 +211,16 @@ function PanelAgente({ id, tareas, trabaja, lecciones, alSumar, alBorrar, cerrar
     setError(null);
     setTexto("");
     alSumar(r.leccion);
+  };
+  const suyasDeGonzalo = lecciones.filter((l) => !/^(Aprendió|Estudió): /.test(l.texto)).length;
+  const estudia = async () => {
+    setOcupado(true);
+    setError(null);
+    const r = await queEstudie(id).catch(() => ({ error: "No se pudo. Probá de nuevo.", lecciones: undefined }));
+    setOcupado(false);
+    if (r.error) return setError(r.error);
+    r.lecciones?.forEach(alSumar);
+    setEstudio(r.lecciones?.length ? `Anotó ${r.lecciones.length === 1 ? "una cosa nueva" : "dos cosas nuevas"}.` : "Leyó las noticias y nada le pareció útil para WiiGo.");
   };
   return (
     <aside className="panel" role="dialog" aria-label={`${a.nombre}, ${a.area}`}>
@@ -219,7 +234,7 @@ function PanelAgente({ id, tareas, trabaja, lecciones, alSumar, alBorrar, cerrar
       <section className="cuaderno">
         <h3>Su cuaderno</h3>
         <ul>
-          {lecciones.map((l) => <li key={l.id} className="tuya"><span>{l.texto}</span><button onClick={async () => { const r = await olvidar(l.id); if (r.error) setError(r.error); else alBorrar(l.id); }}>Olvidar</button></li>)}
+          {lecciones.map((l) => <li key={l.id} className={/^(Aprendió|Estudió): /.test(l.texto) ? "" : "tuya"}><span>{l.texto}</span><button onClick={async () => { const r = await olvidar(l.id); if (r.error) setError(r.error); else alBorrar(l.id); }}>Olvidar</button></li>)}
           {a.reglas.map((r) => <li key={r}>{r}</li>)}
         </ul>
         <label htmlFor="ens">Enseñale algo</label>
@@ -229,9 +244,11 @@ function PanelAgente({ id, tareas, trabaja, lecciones, alSumar, alBorrar, cerrar
       </section>
       <section>
         <h3>Cómo viene mejorando</h3>
-        <p><b>{lecciones.length}</b> {lecciones.length === 1 ? "lección tuya" : "lecciones tuyas"} en el cuaderno.</p>
+        <p><b>{suyasDeGonzalo}</b> {suyasDeGonzalo === 1 ? "lección" : "lecciones"} de tus correcciones y <b>{lecciones.length - suyasDeGonzalo}</b> que sacó por su cuenta.</p>
         <p>{cerradas.length ? <><b>{derecho} de {cerradas.length}</b> tareas aprobadas sin pedir cambios.</> : "Cuando apruebes las primeras vas a ver cuántas salen sin cambios."}</p>
         <p className="gris">Cómo se mide: {a.mide}</p>
+        <p className="gris">Los lunes estudia las noticias de su tema.{estudio ? ` ${estudio}` : ""}</p>
+        <button className="bot" disabled={ocupado} onClick={estudia}>{ocupado ? "Un momento…" : "Que estudie ahora"}</button>
       </section>
     </aside>
   );
@@ -256,7 +273,7 @@ function Pizarron({ tareas, abrir, pedir, cerrar }: { tareas: Tarea[]; abrir: (i
             {l.length ? l.map((t) => (
               <button key={t.id} className={`papel ${t.estado}`} onClick={() => abrir(t.id)}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {t.pieza?.foto && t.estado !== "EN_CAMINO" && <img src={t.pieza.foto} alt="" loading="lazy" />}
+                {t.pieza && t.estado !== "EN_CAMINO" && <img src={placaDe(t, undefined, 420)} alt="" loading="lazy" />}
                 <b>{t.estado !== "EN_CAMINO" && t.pieza?.titulo ? t.pieza.titulo : t.pedido.split("\n")[0]}</b>
                 <small>{t.estado === "EN_CAMINO" ? `${agenteDe(t.ruta[t.paso])?.nombre}, ${t.paso + 1} de ${t.ruta.length}` : [t.pieza?.formato, cuandoLindo(t.pieza?.cuando ?? null)].filter(Boolean).join(" · ")}</small>
               </button>
@@ -302,6 +319,7 @@ function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | nul
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [copiado, setCopiado] = useState(false);
+  const [diseno, setDiseno] = useState(t.pieza?.diseno ?? 0);
   const p = t.pieza;
   const ojos = t.pasos.filter((x) => x.ojo);
   const hacer = async (f: () => ReturnType<typeof aprobar>) => {
@@ -319,15 +337,25 @@ function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | nul
     <div className="velo" onClick={(e) => e.target === e.currentTarget && !ocupado && cerrar()}>
       <div className="carta grande" role="dialog" aria-label={p?.titulo || t.pedido}>
         <div className="cuerpo">
-          {p?.foto && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={p.foto} alt={p.producto ?? ""} />
+          {p && (
+            <div className="placas">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className="placa" src={placaDe(t, diseno, 720)} alt={`${p.titulo}. ${p.bajada ?? ""}`} />
+              {t.estado === "PARA_APROBAR" && <div className="opciones" role="group" aria-label="Opciones de diseño">{disenosDe(p).map((_, i) => (
+                <button key={i} aria-pressed={diseno === i} aria-label={`Opción ${i + 1}`} onClick={() => setDiseno(i)}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={placaDe(t, i, 420)} alt="" />
+                </button>
+              ))}</div>}
+              <a className="bot" href={placaDe(t, diseno)} download={`WiiGo - ${p.titulo}.jpg`}>Descargar</a>
+            </div>
           )}
           <div>
             <p className="gris">{t.pedido.split("\n")[0]}</p>
             <h2>{p?.titulo || "Sin pieza todavía"}</h2>
             {p && <p className="gris">{[p.formato, cuandoLindo(p.cuando), p.producto && `${p.producto}${p.precio ? `, $${p.precio.toLocaleString("es-AR")}` : ""}`].filter(Boolean).join(" · ")}</p>}
             {p?.texto && <p className="texto">{p.texto}</p>}
+            {!!p?.guion?.length && <><h3 className="tomas">Cómo se filma</h3><ol className="guion">{p.guion.map((g, i) => <li key={i}>{g}</li>)}</ol></>}
           </div>
         </div>
         {ojos.map((x) => <p key={x.orden} className="ojo"><b>{agenteDe(x.agente)?.nombre}:</b> {x.ojo}</p>)}
@@ -339,7 +367,7 @@ function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | nul
           </fieldset>
         )}
         {error && <p className="mal">{error}</p>}
-        {aviso && <div className="ojo"><p>{aviso} ¿La aprobás igual?</p><div className="fila"><button className="bot pri" disabled={ocupado} onClick={() => hacer(() => aprobar(t.id, elegidas, true))}>Aprobar igual</button><button className="bot" onClick={() => { setAviso(null); setModo("cambio"); setQuien("con"); setTexto(aviso); }}>Que la corrijan</button></div></div>}
+        {aviso && <div className="ojo"><p>{aviso} ¿La aprobás igual?</p><div className="fila"><button className="bot pri" disabled={ocupado} onClick={() => hacer(() => aprobar(t.id, elegidas, diseno, true))}>Aprobar igual</button><button className="bot" onClick={() => { setAviso(null); setModo("cambio"); setQuien("con"); setTexto(aviso); }}>Que la corrijan</button></div></div>}
         {t.estado === "PARA_APROBAR" && !aviso && (modo ? (
           <div className="pide">
             {modo === "cambio" && <label>¿A quién?<select value={quien} onChange={(e) => setQuien(e.target.value as IdAgente)}>{AGENTES.map((a) => <option key={a.id} value={a.id}>{a.nombre}, {a.area}</option>)}</select></label>}
@@ -347,9 +375,9 @@ function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | nul
             <div className="fila"><button className="bot pri" disabled={ocupado || (modo === "cambio" && !texto.trim())} onClick={() => hacer(() => (modo === "cambio" ? pedirCambio(t.id, quien, texto) : noVa(t.id, texto)))}>{ocupado ? "Un segundo…" : modo === "cambio" ? "Pedir el cambio" : "No va"}</button><button className="bot" disabled={ocupado} onClick={() => setModo("")}>Volver</button></div>
           </div>
         ) : (
-          <div className="decide"><button className="bot pri" disabled={ocupado} onClick={() => hacer(() => aprobar(t.id, elegidas))}>{ocupado ? "Un segundo…" : "Aprobar"}</button><button className="bot" disabled={ocupado} onClick={() => setModo("cambio")}>Cambiar</button><button className="bot" disabled={ocupado} onClick={() => setModo("no")}>No va</button></div>
+          <div className="decide"><button className="bot pri" disabled={ocupado} onClick={() => hacer(() => aprobar(t.id, elegidas, diseno))}>{ocupado ? "Un segundo…" : "Aprobar"}</button><button className="bot" disabled={ocupado} onClick={() => setModo("cambio")}>Cambiar</button><button className="bot" disabled={ocupado} onClick={() => setModo("no")}>No va</button></div>
         ))}
-        {t.estado === "APROBADA" && p?.texto && <div className="fila"><button className="bot pri" onClick={async () => { await navigator.clipboard.writeText(p.texto).catch(() => {}); setCopiado(true); }}>{copiado ? "Copiado" : "Copiar el texto"}</button>{p.foto && <a className="bot" href={p.foto} target="_blank" rel="noreferrer">Ver la foto</a>}</div>}
+        {t.estado === "APROBADA" && p?.texto && <div className="fila"><button className="bot pri" onClick={async () => { await navigator.clipboard.writeText([p.texto, ...(p.guion?.length ? ["", "Cómo se filma:", ...p.guion.map((g, i) => `${i + 1}. ${g}`)] : [])].join("\n")).catch(() => {}); setCopiado(true); }}>{copiado ? "Copiado" : "Copiar el texto"}</button></div>}
         <button className="cer" disabled={ocupado} onClick={cerrar}>Cerrar</button>
       </div>
     </div>

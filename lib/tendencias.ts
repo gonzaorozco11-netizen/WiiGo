@@ -36,11 +36,12 @@ export function leerNoticias(xml: string, cuantas: number) {
   }).sort((a, b) => b.fecha.getTime() - a.fecha.getTime()).slice(0, cuantas);
 }
 
-async function noticias(q: string) {
+export async function traerNoticias(q: string): Promise<string> {
   const r = await traer(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=es-419&gl=AR&ceid=AR:es-419`);
   if (!r.ok) throw new Error(`Google Noticias ${r.status}`);
-  return leerNoticias(await r.text(), 9).map((n) => ({ ...n, vistas: null as number | null }));
+  return r.text();
 }
+const noticias = async (q: string) => leerNoticias(await traerNoticias(q), 9).map((n) => ({ ...n, vistas: null as number | null }));
 
 async function videos(q: string, clave: string) {
   // Desde el comienzo del día: así el pedido es igual todo el día y sale de lo guardado.

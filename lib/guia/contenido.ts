@@ -720,10 +720,10 @@ export const GUIAS: Guia[] = [
     pasos: [
       "Tocá <b>Pedir una tarea</b> y contá qué necesitás.",
       "La carpeta pasa por las ocho áreas, de a una: Ventas, Números, Tendencias, Diseño, Finanzas, Contable, Recursos humanos y Control. Si cerrás la pantalla, sigue cuando volvés a entrar.",
-      "Cuando termina, aparece en <b>tu pizarrón</b>. Elegís <b>Aprobar</b>, <b>Cambiar</b> o <b>No va</b>.",
+      "Cuando termina, aparece en <b>tu pizarrón</b>. Nina te deja la placa diseñada en tres opciones: tocá la que te guste. Elegís <b>Aprobar</b>, <b>Cambiar</b> o <b>No va</b>, y con <b>Descargar</b> la bajás lista para subir.",
       "Al aprobar, las tareas del equipo que dejaste marcadas les llegan a los chicos en <b>Mis Tareas</b>.",
     ],
-    tip: "Cada cambio que pedís queda en el cuaderno de ese agente y lo usa desde la próxima. También podés entrar a su área y enseñarle algo. Lola, de Tendencias, mira en Google qué se hizo viral en el rubro y te deja los links. La oficina no publica sola en Instagram.",
+    tip: "Cada cambio que pedís queda en el cuaderno de ese agente y los demás sacan la regla general. Además estudian su tema todos los lunes y miran si lo que propusieron se vendió. También podés entrar a su área y enseñarle algo. Lola, de Tendencias, mira en Google qué se hizo viral en el rubro y te deja los links. La oficina no publica sola en Instagram.",
   },
   {
     id: "objetivos-equipo",

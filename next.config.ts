@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/historia-oferta/[id]": ["./assets/historias/**"],
     "/api/historia-combo/[id]": ["./assets/historias/**"],
+    "/api/oficina/pieza/[id]": ["./assets/historias/**", "./assets/oficina/**", "./public/wiigo-logo-blanco.png", "./public/wiigo-logo-negro.png"],
   },
   // Las Server Actions rechazan de entrada cualquier request de más de 1MB
   // (default de Next) — una foto de producto sacada con el celular pesa

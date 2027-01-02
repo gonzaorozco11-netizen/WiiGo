@@ -28,7 +28,7 @@ export const AGENTES: Agente[] = [
 export const RUTA: IdAgente[] = AGENTES.map((a) => a.id);
 export const agenteDe = (id: string) => AGENTES.find((a) => a.id === id);
 
-export type Pieza = { titulo: string; texto: string; formato: string; cuando: string | null; idProducto: string | null; producto: string | null; precio: number | null; foto: string | null };
+export type Pieza = { titulo: string; texto: string; formato: string; cuando: string | null; idProducto: string | null; producto: string | null; precio: number | null; foto: string | null; /** Las tomas de un reel, en orden. */ guion?: string[]; /** La línea en cursiva debajo del título. */ bajada?: string; /** «¿sabías qué?», «encuesta»… */ etiqueta?: string; /** Fotos del local (lib/oficinaFotos.ts). */ fondos?: string[]; /** La opción que eligió Gonzalo. */ diseno?: number };
 export type Paso = { orden: number; agente: IdAgente; aporte: string; ojo: string | null };
 export type TareaEquipo = { titulo: string; para: string; cuando: string | null };
 export type Tarea = {

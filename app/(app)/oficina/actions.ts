@@ -1,11 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase";
 import { obtenerSesionConPantallas } from "@/lib/roles";
 import { hayClaveIA } from "@/lib/ia";
 import { equipoParaTareas, resolverPara } from "@/lib/tareasEquipo";
 import { crearTareaOficina, leerTarea, loQueCambio } from "@/lib/oficina";
+import { aprenderDe, estudiar } from "@/lib/oficinaAprende";
 import { agenteDe, type IdAgente, type Leccion, type Tarea } from "@/lib/oficinaAgentes";
 
 // La oficina es solo del Dueño: ve los números del negocio y es quien aprueba.
@@ -31,7 +33,7 @@ export async function pedirTarea(pedido: string): RTarea {
 }
 
 /** Aprobar: queda lista para usar y las tareas elegidas le llegan al equipo en Mis Tareas. */
-export async function aprobar(id: string, tareasElegidas: number[], igual = false): RTarea {
+export async function aprobar(id: string, tareasElegidas: number[], diseno = 0, igual = false): RTarea {
   const d = await dueno();
   if (!d) return { error: NO };
   const t = await leerTarea(d.supabase, id);
@@ -39,7 +41,7 @@ export async function aprobar(id: string, tareasElegidas: number[], igual = fals
   const aviso = igual ? null : await loQueCambio(d.supabase, t.pieza);
   if (aviso) return { error: null, aviso };
   // Primero se cierra: si se toca dos veces, las tareas del equipo no se duplican.
-  const { data, error } = await d.supabase.from("oficina_tareas").update({ estado: "APROBADA", resuelto_en: new Date().toISOString() }).eq("id_tarea", id).eq("estado", "PARA_APROBAR").select("id_tarea");
+  const { data, error } = await d.supabase.from("oficina_tareas").update({ estado: "APROBADA", resuelto_en: new Date().toISOString(), ...(t.pieza ? { pieza: { ...t.pieza, diseno } } : {}) }).eq("id_tarea", id).eq("estado", "PARA_APROBAR").select("id_tarea");
   if (error) return { error: error.message };
   if (!data?.length) return { error: null, tarea: await leerTarea(d.supabase, id) };
   const elegidas = t.equipo.filter((_, i) => tareasElegidas.includes(i));
@@ -58,6 +60,12 @@ async function anotar(supabase: ReturnType<typeof getSupabaseServerClient>, agen
   const { data } = await supabase.from("oficina_lecciones").insert({ agente, texto, id_tarea: idTarea }).select("id_leccion").single();
   return data ? { id: data.id_leccion as string, agente, texto } : undefined;
 }
+
+/** Sacar la regla general lleva unos segundos: se hace después de contestar, sin hacer esperar. */
+const aprenderDespues = (supabase: ReturnType<typeof getSupabaseServerClient>, d: Parameters<typeof aprenderDe>[1]) =>
+  after(async () => {
+    await aprenderDe(supabase, d).catch((e) => console.error(`[oficina] no pudo aprender: ${e instanceof Error ? e.message : e}`));
+  });
 
 /** Pedir un cambio: vuelve a quien corresponde, pasa de nuevo por Control y queda en su cuaderno. */
 export async function pedirCambio(id: string, agente: IdAgente, texto: string): RTarea {
@@ -78,6 +86,7 @@ export async function pedirCambio(id: string, agente: IdAgente, texto: string): 
     .select("id_tarea");
   if (error) return { error: error.message };
   const leccion = data?.length ? await anotar(d.supabase, agente, limpio, id) : undefined;
+  if (leccion) aprenderDespues(d.supabase, { idTarea: id, pedido: t.pedido, pieza: t.pieza, decision: "CAMBIO", motivo: limpio, aQuien: agente });
   return { error: null, tarea: await leerTarea(d.supabase, id), leccion };
 }
 
@@ -88,7 +97,9 @@ export async function noVa(id: string, motivo: string): RTarea {
   if (error) return { error: error.message };
   const limpio = motivo.trim().slice(0, 300);
   const leccion = data?.length && limpio ? await anotar(d.supabase, "ten", `No va: ${limpio}`, id) : undefined;
-  return { error: null, tarea: await leerTarea(d.supabase, id), leccion };
+  const tarea = await leerTarea(d.supabase, id);
+  if (leccion && tarea) aprenderDespues(d.supabase, { idTarea: id, pedido: tarea.pedido, pieza: tarea.pieza, decision: "NO_VA", motivo: limpio, aQuien: "ten" });
+  return { error: null, tarea, leccion };
 }
 
 export async function ensenar(agente: IdAgente, texto: string): Promise<{ error: string | null; leccion?: Leccion }> {
@@ -98,6 +109,19 @@ export async function ensenar(agente: IdAgente, texto: string): Promise<{ error:
   if (!limpio || !agenteDe(agente)) return { error: "Escribí qué querés que aprenda." };
   const leccion = await anotar(d.supabase, agente, limpio, null);
   return leccion ? { error: null, leccion } : { error: "No se pudo guardar." };
+}
+
+/** Que estudie ahora, sin esperar al lunes. */
+export async function queEstudie(agente: IdAgente): Promise<{ error: string | null; lecciones?: Leccion[] }> {
+  const d = await dueno();
+  if (!d) return { error: NO };
+  if (!agenteDe(agente)) return { error: "No encontré a ese agente." };
+  if (!hayClaveIA()) return { error: "Falta conectar la inteligencia artificial en Vercel." };
+  try {
+    return { error: null, lecciones: await estudiar(d.supabase, agente) };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "No pudo estudiar." };
+  }
 }
 
 export async function olvidar(idLeccion: string): Promise<{ error: string | null }> {

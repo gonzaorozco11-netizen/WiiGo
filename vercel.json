@@ -58,6 +58,10 @@
       "schedule": "0 21 * * *"
     },
     {
+      "path": "/api/cron/oficina-estudiar",
+      "schedule": "0 10 * * 1"
+    },
+    {
       "path": "/api/cron/recordatorios-online",
       "schedule": "10 * * * *"
     }
