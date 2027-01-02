@@ -50,7 +50,8 @@ export const METAS: Record<string, MetasMes> = {
     // Lo fijó Gonzalo el 31/12.
     noSale: 10,
     whatsapp: 20,
-    stock: 95,
+    // Subida de 95 a 99 el 2/1: con la regla nueva, diciembre habría dado 100 y 99.
+    stock: 99,
     resenas: 15,
   },
 };
