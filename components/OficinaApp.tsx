@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AGENTES, agenteDe, type IdAgente, type Oficina, type Tarea } from "@/lib/oficinaAgentes";
+import { AGENTES, EQUIPOS, agenteDe, type IdAgente, type Oficina, type Tarea } from "@/lib/oficinaAgentes";
 import { aprobar, ensenar, noVa, olvidar, pedirCambio, pedirTarea, queEstudie } from "@/app/(app)/oficina/actions";
 import { disenosDe } from "@/lib/oficinaFotos";
 import { crearMundo } from "@/components/oficinaMundo";
@@ -160,7 +160,7 @@ export default function OficinaApp({ inicial }: { inicial: Oficina }) {
             <Link href="/" className="bot osc">Salir</Link>
             <div className="mis">
               <b>{activa ? `${agenteDe(trabaja!)?.nombre} está con tu tarea` : paraVos.length ? `Tenés ${paraVos.length} para aprobar` : "La oficina está libre"}</b>
-              {activa ? <span className="tramo">{activa.ruta.map((a, i) => <i key={i} className={i < activa.paso ? "h" : i === activa.paso ? "a" : ""} />)}</span> : <span>{paraVos.length ? "Están en tu pizarrón" : "Pedile algo y pasa por todos"}</span>}
+              {activa ? <span className="tramo">{activa.ruta.map((a, i) => <i key={i} className={i < activa.paso ? "h" : i === activa.paso ? "a" : ""} />)}</span> : <span>{paraVos.length ? "Están en tu pizarrón" : "Pedile algo al área que quieras"}</span>}
             </div>
             <button className="bot" onClick={() => setLista((v) => !v)} aria-expanded={lista}>Ir a un área</button>
           </div>
@@ -287,11 +287,12 @@ function Pizarron({ tareas, abrir, pedir, cerrar }: { tareas: Tarea[]; abrir: (i
 
 function NuevaTarea({ cerrar, lista }: { cerrar: () => void; lista: (t: Tarea) => void }) {
   const [texto, setTexto] = useState("");
+  const [area, setArea] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const mandar = async () => {
     setOcupado(true);
-    const r = await pedirTarea(texto);
+    const r = await pedirTarea(texto, area || undefined);
     setOcupado(false);
     if (r.error || !r.tarea) return setError(r.error ?? "No se pudo.");
     lista(r.tarea);
@@ -300,9 +301,10 @@ function NuevaTarea({ cerrar, lista }: { cerrar: () => void; lista: (t: Tarea) =
     <div className="velo" onClick={(e) => e.target === e.currentTarget && !ocupado && cerrar()}>
       <div className="carta" role="dialog" aria-label="Pedir una tarea">
         <h2>¿Qué necesitás?</h2>
-        <p className="gris">Pasa por los ocho, uno por uno, y después te llega para aprobar.</p>
+        <p className="gris">La hace el área que corresponde y te llega para aprobar. A las demás solo las consultan si hay plata, promos o algo que les toca.</p>
         <textarea autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={600} aria-label="Tu pedido" placeholder="Contalo como se lo dirías a una persona" />
         <div className="ideas">{IDEAS.map((i) => <button key={i} onClick={() => setTexto(i)}>{i}</button>)}</div>
+        <label className="quien">¿Quién la hace?<select value={area} onChange={(e) => setArea(e.target.value)}><option value="">Que decidan ellos</option>{EQUIPOS.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
         {error && <p className="mal">{error}</p>}
         <div className="fila"><button className="bot pri" disabled={ocupado || texto.trim().length < 5} onClick={mandar}>{ocupado ? "Armando la carpeta…" : "Mandar a la oficina"}</button><button className="bot" disabled={ocupado} onClick={cerrar}>Cancelar</button></div>
       </div>
@@ -312,7 +314,7 @@ function NuevaTarea({ cerrar, lista }: { cerrar: () => void; lista: (t: Tarea) =
 
 function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | null | undefined) => void; alSumar: (l: Oficina["lecciones"][number]) => void; cerrar: () => void }) {
   const [modo, setModo] = useState<"" | "cambio" | "no">("");
-  const [quien, setQuien] = useState<IdAgente>("dis");
+  const [quien, setQuien] = useState<IdAgente>(t.pieza ? "dis" : t.ruta[0]);
   const [texto, setTexto] = useState("");
   const [elegidas, setElegidas] = useState(t.equipo.map((_, i) => i));
   const [error, setError] = useState<string | null>(null);
@@ -321,7 +323,10 @@ function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | nul
   const [copiado, setCopiado] = useState(false);
   const [diseno, setDiseno] = useState(t.pieza?.diseno ?? 0);
   const p = t.pieza;
-  const ojos = t.pasos.filter((x) => x.ojo);
+  // Solo habla Control, y una vez: los avisos de cada uno quedan en su área (Gonzalo, 1/1).
+  const ojos = t.pasos.filter((x) => x.agente === "con").slice(-1).filter((x) => x.ojo);
+  // Sin placa (una tarea de Finanzas, por ejemplo), lo que importa es lo que contestó cada área: la última versión.
+  const respuesta = t.pasos.filter((x) => x.agente !== "con" && !t.pasos.some((y) => y.agente === x.agente && y.orden > x.orden));
   const hacer = async (f: () => ReturnType<typeof aprobar>) => {
     setOcupado(true);
     setError(null);
@@ -351,8 +356,9 @@ function Ficha({ t, poner, alSumar, cerrar }: { t: Tarea; poner: (t: Tarea | nul
             </div>
           )}
           <div>
-            <p className="gris">{t.pedido.split("\n")[0]}</p>
-            <h2>{p?.titulo || "Sin pieza todavía"}</h2>
+            {p && <p className="gris">{t.pedido.split("\n")[0]}</p>}
+            <h2>{p?.titulo || t.pedido.split("\n")[0]}</h2>
+            {!p && respuesta.map((x) => <div key={x.orden} className="texto"><b>{agenteDe(x.agente)?.nombre}, {agenteDe(x.agente)?.area}</b><Aporte texto={x.aporte} /></div>)}
             {p && <p className="gris">{[p.formato, cuandoLindo(p.cuando), p.producto && `${p.producto}${p.precio ? `, $${p.precio.toLocaleString("es-AR")}` : ""}`].filter(Boolean).join(" · ")}</p>}
             {p?.texto && <p className="texto">{p.texto}</p>}
             {!!p?.guion?.length && <><h3 className="tomas">Cómo se filma</h3><ol className="guion">{p.guion.map((g, i) => <li key={i}>{g}</li>)}</ol></>}

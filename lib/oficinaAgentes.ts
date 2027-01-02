@@ -5,7 +5,7 @@ export type IdAgente = "ven" | "num" | "ten" | "dis" | "fin" | "cta" | "rrh" | "
 
 export type Agente = { id: IdAgente; nombre: string; area: string; hace: string; mide: string; reglas: string[] };
 
-/** En este orden pasa la carpeta. Control va siempre último, antes de Gonzalo. */
+/** Los ocho. Cada tarea la hace solo el área que corresponde (EQUIPOS) y Control la revisa al final. */
 export const AGENTES: Agente[] = [
   { id: "ven", nombre: "Facu", area: "Ventas", hace: "Elige qué conviene vender, con stock y ventas reales.", mide: "Si se vende lo que propuso.",
     reglas: ["Solo productos con stock y que no estén por vencer.", "Que vendan todas las marcas, no solo Animalfit."] },
@@ -25,7 +25,24 @@ export const AGENTES: Agente[] = [
     reglas: ["Nada sale sin la aprobación de Gonzalo.", "Nunca prometer nada de salud.", "Precio, stock y ortografía, siempre."] },
 ];
 
-export const RUTA: IdAgente[] = AGENTES.map((a) => a.id);
+/**
+ * Cada área se limita a lo suyo (Gonzalo, 1/1): algo de marketing lo hace marketing y los demás no
+ * opinan, salvo que quien trabaja los consulte porque hay plata, influencers, una promo o impuestos.
+ */
+export const EQUIPOS: { id: string; nombre: string; para: string; quienes: IdAgente[] }[] = [
+  { id: "mkt", nombre: "Marketing", para: "redes, historias, reels, carteles, mensajes, influencers y campañas", quienes: ["ten", "dis"] },
+  { id: "ven", nombre: "Ventas", para: "qué vender, góndola, combos, stock y marcas", quienes: ["ven"] },
+  { id: "num", nombre: "Números", para: "entender datos, comparar períodos y medir resultados", quienes: ["num"] },
+  { id: "fin", nombre: "Finanzas", para: "costos, márgenes, gastos y si conviene gastar en algo", quienes: ["fin"] },
+  { id: "cta", nombre: "Contable", para: "impuestos, facturas, vencimientos y condiciones legales", quienes: ["cta"] },
+  { id: "rrh", nombre: "Recursos humanos", para: "turnos, tareas, capacitación y clima del equipo", quienes: ["rrh"] },
+];
+
+/** Por dónde pasa la carpeta: las áreas elegidas (dos como mucho) y Control al final. */
+export function rutaDe(areas: string[]): IdAgente[] {
+  const elegidas = [...new Set(areas)].flatMap((a) => EQUIPOS.find((e) => e.id === a) ?? []).slice(0, 2);
+  return [...(elegidas.length ? elegidas : [EQUIPOS[0]]).flatMap((e) => e.quienes), "con"];
+}
 export const agenteDe = (id: string) => AGENTES.find((a) => a.id === id);
 
 export type Pieza = { titulo: string; texto: string; formato: string; cuando: string | null; idProducto: string | null; producto: string | null; precio: number | null; foto: string | null; /** Las tomas de un reel, en orden. */ guion?: string[]; /** La línea en cursiva debajo del título. */ bajada?: string; /** «¿sabías qué?», «encuesta»… */ etiqueta?: string; /** Fotos del local (lib/oficinaFotos.ts). */ fondos?: string[]; /** La opción que eligió Gonzalo. */ diseno?: number };

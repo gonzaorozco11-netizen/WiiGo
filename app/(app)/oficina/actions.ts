@@ -8,7 +8,7 @@ import { hayClaveIA } from "@/lib/ia";
 import { equipoParaTareas, resolverPara } from "@/lib/tareasEquipo";
 import { crearTareaOficina, leerTarea, loQueCambio } from "@/lib/oficina";
 import { aprenderDe, estudiar } from "@/lib/oficinaAprende";
-import { agenteDe, type IdAgente, type Leccion, type Tarea } from "@/lib/oficinaAgentes";
+import { EQUIPOS, agenteDe, type IdAgente, type Leccion, type Tarea } from "@/lib/oficinaAgentes";
 
 // La oficina es solo del Dueño: ve los números del negocio y es quien aprueba.
 async function dueno() {
@@ -18,14 +18,14 @@ async function dueno() {
 const NO = "La oficina es solo para el Dueño.";
 type RTarea = Promise<{ error: string | null; tarea?: Tarea | null; aviso?: string; leccion?: Leccion }>;
 
-export async function pedirTarea(pedido: string): RTarea {
+export async function pedirTarea(pedido: string, area?: string): RTarea {
   const d = await dueno();
   if (!d) return { error: NO };
   const limpio = pedido.trim().slice(0, 600);
   if (limpio.length < 5) return { error: "Contame qué necesitás." };
   if (!hayClaveIA()) return { error: "Falta conectar la inteligencia artificial en Vercel." };
   try {
-    const r = await crearTareaOficina(d.supabase, limpio);
+    const r = await crearTareaOficina(d.supabase, limpio, EQUIPOS.some((e) => e.id === area) ? area : undefined);
     return "error" in r ? { error: r.error } : { error: null, tarea: await leerTarea(d.supabase, r.id) };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "No se pudo armar la carpeta." };
@@ -76,8 +76,8 @@ export async function pedirCambio(id: string, agente: IdAgente, texto: string): 
   if (!agenteDe(agente)) return { error: "Elegí a quién se lo pedís." };
   const t = await leerTarea(d.supabase, id);
   if (!t || t.estado !== "PARA_APROBAR") return { error: "Esa ya no está para cambiar.", tarea: t };
-  // Si el cambio no es de Diseño, Diseño rehace la pieza con lo nuevo antes de Control.
-  const vuelta: IdAgente[] = agente === "con" ? ["con"] : agente === "dis" ? ["dis", "con"] : [agente, "dis", "con"];
+  // Si el cambio no es de Diseño y hay una pieza, Diseño la rehace con lo nuevo antes de Control.
+  const vuelta: IdAgente[] = agente === "con" ? ["con"] : !t.pieza ? [agente, "con"] : agente === "dis" ? ["dis", "con"] : [agente, "dis", "con"];
   const { data, error } = await d.supabase
     .from("oficina_tareas")
     .update({ estado: "EN_CAMINO", ruta: [...t.ruta, ...vuelta], cambios: t.cambios + 1, pedido: `${t.pedido}\nCambio que pidió Gonzalo: ${limpio}`, error: null, trabajando_desde: null })
@@ -96,9 +96,10 @@ export async function noVa(id: string, motivo: string): RTarea {
   const { data, error } = await d.supabase.from("oficina_tareas").update({ estado: "NO_VA", resuelto_en: new Date().toISOString() }).eq("id_tarea", id).in("estado", ["PARA_APROBAR", "EN_CAMINO"]).select("id_tarea");
   if (error) return { error: error.message };
   const limpio = motivo.trim().slice(0, 300);
-  const leccion = data?.length && limpio ? await anotar(d.supabase, "ten", `No va: ${limpio}`, id) : undefined;
   const tarea = await leerTarea(d.supabase, id);
-  if (leccion && tarea) aprenderDespues(d.supabase, { idTarea: id, pedido: tarea.pedido, pieza: tarea.pieza, decision: "NO_VA", motivo: limpio, aQuien: "ten" });
+  const responsable = tarea?.ruta[0] ?? "ten";
+  const leccion = data?.length && limpio ? await anotar(d.supabase, responsable, `No va: ${limpio}`, id) : undefined;
+  if (leccion && tarea) aprenderDespues(d.supabase, { idTarea: id, pedido: tarea.pedido, pieza: tarea.pieza, decision: "NO_VA", motivo: limpio, aQuien: responsable });
   return { error: null, tarea, leccion };
 }
 

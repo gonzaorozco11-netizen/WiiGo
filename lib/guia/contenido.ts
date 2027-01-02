@@ -719,7 +719,7 @@ export const GUIAS: Guia[] = [
     nueva: "2026-12-31",
     pasos: [
       "Tocá <b>Pedir una tarea</b> y contá qué necesitás.",
-      "La carpeta pasa por las ocho áreas, de a una: Ventas, Números, Tendencias, Diseño, Finanzas, Contable, Recursos humanos y Control. Si cerrás la pantalla, sigue cuando volvés a entrar.",
+      "La hace el área que corresponde (la elegís vos o deciden ellos) y Control la revisa. A otra área solo la consultan si hay plata, influencers, una promo o algo fuera de lo común. Si cerrás la pantalla, sigue cuando volvés a entrar.",
       "Cuando termina, aparece en <b>tu pizarrón</b>. Nina te deja la placa diseñada en tres opciones: tocá la que te guste. Elegís <b>Aprobar</b>, <b>Cambiar</b> o <b>No va</b>, y con <b>Descargar</b> la bajás lista para subir.",
       "Al aprobar, las tareas del equipo que dejaste marcadas les llegan a los chicos en <b>Mis Tareas</b>.",
     ],
