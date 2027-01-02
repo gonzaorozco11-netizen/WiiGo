@@ -8,6 +8,7 @@ import {
   avisarPedidoNuevoAlDueno,
   cuantosHay,
   itemsDe,
+  llavePedido,
   totalesDe,
   type FilaPedidoOnline,
 } from "@/lib/pedidosOnline";
@@ -43,7 +44,8 @@ export async function linkDePagoTarjeta(supabase: SupabaseClient, idPedido: stri
       total,
       productos: items.map((i) => ({ nombre: `${i.nombre}${i.variante ? ` — ${i.variante}` : ""}`, cantidad: cuantosHay(i), precio: i.precioLista })),
       comprador: { id: p.id_cliente, nombre: p.nombre, email: p.email ?? "", dni: p.dni },
-      volverA: `${tienda}?pedido=${encodeURIComponent(p.codigo)}`,
+      // Con su llave: si vuelve en otro navegador ve igual que su pago entró (2/1).
+      volverA: `${tienda}?pedido=${encodeURIComponent(p.codigo)}&k=${llavePedido(p.codigo)}`,
       avisarA: `${base}/api/tienda/nave/aviso?pedido=${encodeURIComponent(p.id_pedido)}&s=${secretoAviso(p.id_pedido)}`,
       // 15 min: el pedido sin pagar se cancela a los 20 (lib/pedidosOnline.ts, 20/11).
       segundos: 900,

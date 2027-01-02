@@ -744,6 +744,12 @@ label.fc-t{display:block}
 .opcion[aria-pressed="true"] .radio{border:7px solid var(--bosque)}
 .pronto{display:inline-block;background:#f1c75b;color:#3b2f0e;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:800;vertical-align:middle}
 .resumen{background:var(--carta);border:1px solid var(--linea);border-radius:16px;padding:12px 14px;display:grid;gap:6px}
+/* Vuelve de pagar en otro navegador (2/1) */
+.pagado{background:var(--bosque);color:#f5efe3;border-radius:22px;padding:22px 18px;text-align:center;display:grid;gap:8px;justify-items:center;margin-top:12px}
+.pagado i{font-style:normal;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:#f1c75b;color:#18231a;font-size:26px;font-weight:800}
+.pagado h2{font:800 25px/1.15 var(--display);margin:0;text-wrap:balance}
+.pagado p{margin:0;font-size:15px;line-height:1.4}
+.pagado.espera{background:var(--carta);color:var(--tinta);border:1px solid var(--linea)}
 .seg-codigo{background:var(--bosque);color:#f5efe3;border-radius:22px;padding:18px;text-align:center;display:grid;gap:4px}
 .seg-codigo small{color:#c9cfbd;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 .seg-codigo b{font:700 38px/1.1 ui-monospace,"SF Mono",Menlo,Consolas,monospace;letter-spacing:.08em;color:#f1c75b}
@@ -1023,6 +1029,6 @@ label.fc-t{display:block}
 <div class="app" id="app"><p style="padding:60px 16px;text-align:center;color:#626a5e">Cargando los productos…</p></div>
 <!-- El catálogo real, armado en el servidor con lo público de cada producto (lib/tiendaCatalogo.ts). -->
 <script src="/api/tienda/catalogo"></script>
-<script src="app.js?v=61"></script>
+<script src="app.js?v=62"></script>
 </body>
 </html>

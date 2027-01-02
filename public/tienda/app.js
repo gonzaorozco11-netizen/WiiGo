@@ -1186,6 +1186,7 @@
      el servidor se lo vuelve a preguntar a Nave (accion confirmar-pago). */
   var SDK_NAVE = 'https://cdn.jsdelivr.net/npm/@ranty/ranty-sdk@4.0.10/dist/index.js';
   var sdkNave = null;
+  var CLAVE_PAGANDO = 'wiigo-pagando';
   function cargarSdkNave() {
     // import() armado con Function: así un navegador muy viejo no rompe todo app.js al leerlo.
     if (!sdkNave) { try { sdkNave = new Function('u', 'return import(u)')(SDK_NAVE); } catch (e) { sdkNave = Promise.reject(e); } sdkNave = sdkNave.catch(function (e) { sdkNave = null; throw e; }); }
@@ -1198,6 +1199,7 @@
   }
   function abrirPagoNave(info) {
     cerrarPagoNave(false);
+    try { localStorage.setItem(CLAVE_PAGANDO, JSON.stringify({ c: info.codigo, t: Date.now() })); } catch (e) {}
     S.pagoNave = { codigo: info.codigo, total: info.total, url: info.pagar, confirmando: false, listo: false };
     var caja = document.createElement('div');
     caja.id = 'pago-nave';
@@ -1235,9 +1237,78 @@
     var p = S.pagoNave; S.pagoNave = null;
     if (abandonar && p && !p.listo) {
       // Si justo se estaba confirmando, no se abandona: el servidor decide con lo que diga Nave.
-      if (!p.confirmando) apiPedido({ accion: 'abandonar', codigo: p.codigo });
-      aviso(p.confirmando ? 'Estamos confirmando tu pago. Si se aprobó, te llega un mail.' : 'No se cobró nada. Tu pedido sigue acá para cuando quieras.');
+      if (p.confirmando) { aviso('Estamos confirmando tu pago. Si se aprobó, te llega un mail.'); return; }
+      // Si pagó en otra app y cerró acá, el servidor lo ve y muestra el pedido (2/1).
+      apiPedido({ accion: 'abandonar', codigo: p.codigo }).then(function (r) {
+        if (r && r.pagado && r.pedido) pagoListo(p, r.pedido);
+        else if (r && r.ok) aviso('No se cobró nada. Tu pedido sigue acá para cuando quieras.');
+        else aviso('Si llegaste a pagar, te llega un mail. No vuelvas a pagar.');
+      });
     }
+  }
+  // El pago entró: se vacía el carrito y se ve el pedido.
+  function pagoListo(p, pedido) {
+    p.listo = true;
+    if (S.pagoNave) cerrarPagoNave(false);
+    try { localStorage.removeItem(CLAVE_PAGANDO); } catch (e) {}
+    carrito = []; sabor = {}; S.co = null; S.recoVisto = false;
+    S.pedidos = [pedido].concat((S.pedidos || []).filter(function (x) { return x.codigo !== pedido.codigo; }));
+    S.verCodigo = pedido.codigo; S.vista = 'seguir'; pintar(true);
+    aviso('¡Pago aprobado! Ya estamos con tu pedido');
+  }
+  /* Volver de pagar en otra app (Gonzalo, 2/1). Entrando desde Instagram y pagando con MODO, «Volver a
+     la tienda» abre Google, donde el cliente no está adentro: le pedía el DNI y un código justo después
+     de pagar. Ahora el link trae una llave (?pedido=WG-XXXX&k=…) y muestra que el pago entró. Y si vuelve
+     a la ventana de Instagram, la tienda pregunta sola si ya se pagó. */
+  function mirarPagoAlVolver(intento) {
+    var p = S.pagoNave; if (!p || p.listo || p.confirmando || (p.mirando && !intento)) return;
+    p.mirando = true;
+    apiPedido({ accion: 'confirmar-pago', codigo: p.codigo }).then(function (r) {
+      if (S.pagoNave !== p || p.listo) return;
+      if (r && r.pagado && r.pedido) { pagoListo(p, r.pedido); return; }
+      if (intento < 2) setTimeout(function () { mirarPagoAlVolver(intento + 1); }, 4000); else p.mirando = false;
+    });
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    mirarPagoAlVolver(0);
+    if (S.vista === 'pagado' && S.pagado && !S.pagado.pagado) mirarPagado();
+  });
+  // ¿El carrito es lo mismo que ya se pagó? (para no dejarle cargado algo que ya compró).
+  function vaciarSiYaPago(pedido) {
+    if (!carrito.length || !carrito.every(function (l) { return pedido.items.some(function (i) { return i.id === l.id && (i.v || null) === (l.v || null) && i.q === l.q; }); })) return;
+    carrito = []; sabor = {}; S.co = null;
+  }
+  var ESPERAS_PAGADO = [3, 5, 8, 12, 20], intentoPagado = 0, mirandoPagado = false;
+  function mirarPagado() {
+    if (!S.llave || mirandoPagado) return;
+    mirandoPagado = true;
+    fetch('/api/tienda/pedido?ver=' + encodeURIComponent(S.llave.c) + '&k=' + encodeURIComponent(S.llave.k), { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+      .catch(function () { return { s: 0, j: {} }; })
+      .then(function (r) {
+        mirandoPagado = false;
+        // Link viejo o mal copiado: como siempre, entrando con el DNI.
+        if (r.s === 404) { var cod = S.llave.c; S.llave = null; if (S.vista === 'pagado') { S.vista = 'seguir'; S.abrirCodigo = cod; if (S.usuario) cargarPedidos(); else { pintar(true); A.cuenta(); aviso('Entrá con tu DNI para ver tu pedido'); } } return; }
+        var nuevo = r.j.pedido, antes = JSON.stringify(S.pagado || null);
+        if (nuevo) { if (nuevo.pagado && !(S.pagado && S.pagado.pagado)) vaciarSiYaPago(nuevo); S.pagado = nuevo; }
+        if (!(S.pagado && S.pagado.pagado)) {
+          if (intentoPagado < ESPERAS_PAGADO.length) setTimeout(mirarPagado, ESPERAS_PAGADO[intentoPagado++] * 1000);
+          else S.pagadoTarda = true;
+        }
+        if (S.vista === 'pagado' && (S.pagadoTarda || JSON.stringify(S.pagado || null) !== antes)) pintar(false);
+      });
+  }
+  function vistaPagado() {
+    var p = S.pagado, mapa = '<p class="f-chico" style="text-align:center">Retirás en <a class="dir-mapa" href="' + MAPA + '" target="_blank" rel="noopener">📍 Arístides Villanueva 256</a><br>Lunes a sábado de 9 a 13 y de 17 a 21.</p>';
+    var tienda = '<button class="ver-mas" style="margin-top:10px" data-a="inicio">Volver a la tienda</button>';
+    if (!p || !p.pagado) return '<div class="pagado espera" role="status">' + (S.pagadoTarda ? '<i>⏳</i><h2>Todavía no nos llegó tu pago</h2><p><b>Si ya pagaste, no vuelvas a pagar.</b> A veces el banco tarda: apenas entra te llega un mail con tu pedido.</p><p>Si no llegaste a pagar, no se cobró nada.</p>' : '<span class="pn-rueda" aria-hidden="true"></span><h2>Estamos confirmando tu pago</h2><p>Son unos segundos. <b>No vuelvas a pagar.</b></p>') + '</div>' + tienda;
+    var cancelado = p.estado === 'CANCELADO', e = Math.max(0, p.paso);
+    if (cancelado) return '<div class="pagado espera"><i>✕</i><h2>Tu pedido #' + p.num + ' se canceló</h2><p>Te mandamos un mail con los detalles y la devolución.</p></div>' + mapa + tienda;
+    return '<div class="pagado" role="status"><i>✓</i><h2>¡Listo, ' + esc(titulo(p.nombre)) + '! Tu pago entró</h2><p>Pedido <b>#' + p.num + '</b> · ' + plata(p.total) + ' · ya está pago</p></div>' +
+      '<div class="seg-items" style="margin:14px 0">' + p.items.map(function (it) { var n = it.hay == null ? it.q : it.hay; return '<div><b>' + (n === it.q ? it.q : n + ' de ' + it.q) + '</b> × ' + esc(titulo(it.n)) + (it.v ? ' — ' + esc(it.v) : '') + '</div>'; }).join('') + '</div>' +
+      pasosAnimados(p.codigo, e) +
+      (e < 4 ? '<div class="seg-estado"><span>📩 ' + (e < 3 ? 'Te avisamos por mail cuando esté listo. ' : '') + 'Tu <b style="font:inherit;font-weight:800;color:var(--tinta)">palabra secreta</b> para retirar está en el mail que te mandamos.</span></div>' : '') + mapa + tienda;
   }
   function confirmarPagoNave(intento) {
     var p = S.pagoNave; if (!p || p.listo) return;
@@ -1246,12 +1317,7 @@
     apiPedido({ accion: 'confirmar-pago', codigo: p.codigo }).then(function (r) {
       if (S.pagoNave !== p) return;
       if (r && r.pagado && r.pedido) {
-        p.listo = true;
-        cerrarPagoNave(false);
-        carrito = []; sabor = {}; S.co = null; S.recoVisto = false;
-        S.pedidos = [r.pedido].concat((S.pedidos || []).filter(function (x) { return x.codigo !== r.pedido.codigo; }));
-        S.verCodigo = r.pedido.codigo; S.vista = 'seguir'; pintar(true);
-        aviso('¡Pago aprobado! Ya estamos con tu pedido');
+        pagoListo(p, r.pedido);
         return;
       }
       // El banco a veces tarda unos segundos en confirmarlo: se vuelve a preguntar.
@@ -1279,6 +1345,15 @@
       if (!r || !r.pedidos) return;
       var antes = JSON.stringify(S.pedidos || []);
       S.pedidos = r.pedidos;
+      // Se fue a pagar a otra app y esta ventana se recargó: si el pago entró, se ve su pedido (2/1).
+      try {
+        var pg = JSON.parse(localStorage.getItem(CLAVE_PAGANDO) || 'null');
+        if (pg) {
+          var pago = r.pedidos.filter(function (p) { return p.codigo === pg.c && p.pagoOk; })[0];
+          if (pago || Date.now() - pg.t > 36e5) localStorage.removeItem(CLAVE_PAGANDO);
+          if (pago && !S.pagoNave) { vaciarSiYaPago(pago); if (S.vista === 'inicio' && !hayCapa()) { S.verCodigo = pago.codigo; S.vista = 'seguir'; pintar(true); aviso('¡Tu pago entró! Ya estamos con tu pedido'); return; } }
+        }
+      } catch (e) {}
       // Desde el link del mail: /tienda?pedido=WG-XXXX abre el seguimiento.
       if (S.abrirCodigo) { if (r.pedidos.some(function (p) { return p.codigo === S.abrirCodigo; })) { S.verCodigo = S.abrirCodigo; S.vista = 'seguir'; } S.abrirCodigo = null; pintar(true); return; }
       if (JSON.stringify(r.pedidos) !== antes) pintar(false);
@@ -1529,7 +1604,7 @@
   }
   function cuerpoActual() {
     // La búsqueda va primero (11/12): desde Profesionales o un pedido también se ven los resultados.
-    return (S.vista === 'lista' || S.q.length >= 2) ? lista() : S.vista === 'checkout' && S.usuario && carrito.length ? checkout() : S.vista === 'seguir' ? seguimiento() : S.vista === 'nutris' ? nutris() : S.vista === 'nutri' ? perfilNutri() : S.vista === 'deportistas' ? deportistas() : S.vista === 'depo' ? fichaDepo() : S.vista === 'combos' ? vistaCombos() : inicio();
+    return (S.vista === 'lista' || S.q.length >= 2) ? lista() : S.vista === 'checkout' && S.usuario && carrito.length ? checkout() : S.vista === 'seguir' ? seguimiento() : S.vista === 'pagado' ? vistaPagado() : S.vista === 'nutris' ? nutris() : S.vista === 'nutri' ? perfilNutri() : S.vista === 'deportistas' ? deportistas() : S.vista === 'depo' ? fichaDepo() : S.vista === 'combos' ? vistaCombos() : inicio();
   }
   // Mientras se escribe en el buscador se cambia solo lo de abajo: el encabezado (con el buscador y el
   // teclado) queda quieto (27/11: «cada vez que borro una letra es como que se vuelve a cargar la tienda»).
@@ -2195,7 +2270,7 @@
     setTimeout(function () { d.classList.add('abierto'); var b = d.querySelector('.bv-entrar'); if (b) b.focus({ preventScroll: true }); }, 350);
   }
   // Desde el mail: /tienda?pedido=WG-XXXX abre el seguimiento de ese pedido.
-  try { var codigoUrl = new URLSearchParams(location.search).get('pedido'); if (codigoUrl && /^WG-[A-Z0-9]{4}$/.test(codigoUrl)) { S.abrirCodigo = codigoUrl; S.vista = 'seguir'; } } catch (e) {}
+  try { var codigoUrl = new URLSearchParams(location.search).get('pedido'), llaveUrl = new URLSearchParams(location.search).get('k'); if (codigoUrl && /^WG-[A-Z0-9]{4}$/.test(codigoUrl) && /^[0-9a-f]{32}$/.test(llaveUrl || '')) { S.llave = { c: codigoUrl, k: llaveUrl }; S.vista = 'pagado'; } else if (codigoUrl && /^WG-[A-Z0-9]{4}$/.test(codigoUrl)) { S.abrirCodigo = codigoUrl; S.vista = 'seguir'; } } catch (e) {}
   // El link que mandó un amigo (?p=<producto>): abre la ficha de ese producto.
   try { var prodUrl = new URLSearchParams(location.search).get('p'); if (prodUrl && POR_ID[prodUrl]) S.ficha = prodUrl; } catch (e) {}
   // Links directos para Instagram (15/12): ?nutris, ?nutri=<id>, ?deportistas, ?deportista=<id>.
@@ -2208,12 +2283,15 @@
     else if (qs.has('deportistas')) { S.vista = 'deportistas'; desdeLink = true; }
   } catch (e) {}
   pintar(false);
-  cartelBienvenida(!!(S.abrirCodigo || S.ficha || desdeLink));
+  cartelBienvenida(!!(S.abrirCodigo || S.llave || S.ficha || desdeLink));
+  if (S.llave) mirarPagado();
   // ¿Ya entró antes en este celu? La cookie la lee el servidor.
   api().then(function (r) { if (r && r.usuario) { S.usuario = r.usuario; pintar(false); cargarPedidos(); } else if (S.abrirCodigo) { A.cuenta(); aviso('Entrá con tu DNI para ver tu pedido'); } });
   // Mientras mira su pedido en curso, se actualiza solo cada 30 segundos (no menos: cada pregunta cuenta para el plan de Vercel).
   setInterval(function () {
     var p = S.vista === 'seguir' && pedidoVisto();
     if (p && abiertoPed(p) && document.visibilityState === 'visible') cargarPedidos();
+    // La pantalla de «Tu pago entró» también avanza sola (hasta una hora, para no gastar de más).
+    if (S.vista === 'pagado' && document.visibilityState === 'visible' && !(S.pagado && (S.pagado.estado === 'ENTREGADO' || S.pagado.estado === 'CANCELADO')) && performance.now() < 36e5) mirarPagado();
   }, 30000);
 })();

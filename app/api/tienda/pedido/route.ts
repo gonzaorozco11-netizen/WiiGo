@@ -10,7 +10,9 @@ import {
   codigoRetiro,
   datosTransferencia,
   esPagoIncompleto,
+  DIAS_LLAVE_PEDIDO,
   itemsDe,
+  llaveValida,
   palabraSecreta,
   pasoCliente,
   reservadoPorVariante,
@@ -79,7 +81,39 @@ async function vistaCliente(supabase: SupabaseClient, p: FilaPedidoOnline) {
   };
 }
 
+/**
+ * GET ?ver=WG-XXXX&k=<llave> → el pedido de quien vuelve de pagar en otro navegador (2/1), sin
+ * estar adentro. Solo lo justo: nada de DNI, mail, apellido ni palabra secreta.
+ */
+async function verConLlave(codigo: string, llave: string) {
+  if (!/^WG-[A-Z0-9]{4}$/.test(codigo) || !llaveValida(codigo, llave)) return mal("Link inválido.", 404);
+  const supabase = getSupabaseServerClient();
+  const traer = async () => (await supabase.from("pedidos_online").select(COLUMNAS_PEDIDO).eq("codigo", codigo).maybeSingle()).data as FilaPedidoOnline | null;
+  let p = await traer();
+  if (!p || new Date(p.creado).getTime() < Date.now() - DIAS_LLAVE_PEDIDO * 24 * 3600_000) return mal("Link vencido.", 404);
+  // Por si volvió antes que el aviso de Nave.
+  if (!p.pago_ok_at && (await revisarPagoTarjeta(supabase, p))) p = (await traer()) ?? p;
+  const items = itemsDe(p);
+  return NextResponse.json(
+    {
+      pedido: {
+        num: p.numero,
+        codigo: p.codigo,
+        nombre: p.nombre.split(" ")[0],
+        pagado: Boolean(p.pago_ok_at),
+        estado: p.estado,
+        paso: pasoCliente(p.estado, items),
+        total: totalesDe(items).lista,
+        items: items.map((i) => ({ id: i.idProducto, n: i.nombre, v: i.variante, q: i.cantidad, hay: i.hay })),
+      },
+    },
+    { headers: sinCache }
+  );
+}
+
 export async function GET(req: NextRequest) {
+  const ver = req.nextUrl.searchParams.get("ver");
+  if (ver) return verConLlave(ver, req.nextUrl.searchParams.get("k") ?? "");
   const idCliente = await leerCliente(req.cookies.get(COOKIE_CLIENTE)?.value);
   if (!idCliente) return NextResponse.json({ pedidos: [] }, { headers: sinCache });
   const supabase = getSupabaseServerClient();
@@ -143,7 +177,11 @@ export async function POST(req: NextRequest) {
       const { data: ahora } = await supabase.from("pedidos_online").select(COLUMNAS_PEDIDO).eq("id_pedido", fila.id_pedido).single();
       return NextResponse.json({ pagado: true, pedido: await vistaCliente(supabase, ahora as FilaPedidoOnline) }, { headers: sinCache });
     }
-    // Cerró el pago sin pagar.
+    // Cerró el pago sin pagar… o pagó en otra app (MODO) y cerró acá: primero se le pregunta a Nave (2/1).
+    if (fila.pago_ok_at || (await revisarPagoTarjeta(supabase, fila))) {
+      const { data: ahora } = await supabase.from("pedidos_online").select(COLUMNAS_PEDIDO).eq("id_pedido", fila.id_pedido).single();
+      return NextResponse.json({ pagado: true, pedido: await vistaCliente(supabase, ahora as FilaPedidoOnline) }, { headers: sinCache });
+    }
     await abandonarPagoTarjeta(supabase, fila.id_pedido);
     return NextResponse.json({ ok: true }, { headers: sinCache });
   }

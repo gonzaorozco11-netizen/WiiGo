@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { enviarMail, plantilla } from "@/lib/mail";
 import { baseUrlPublica, urlTienda } from "@/lib/urlPublica";
@@ -78,6 +78,19 @@ const PALABRAS = [
 export function palabraSecreta(codigo: string): string {
   const h = createHmac("sha256", `${process.env.AUTH_SECRET ?? ""}|palabra-retiro-v1`).update(codigo).digest();
   return PALABRAS[h.readUInt32BE(0) % PALABRAS.length];
+}
+
+// La llave del link con que se vuelve de pagar (Gonzalo, 2/1/2027): entrando desde Instagram y
+// pagando con MODO, «Volver a la tienda» abre otro navegador, donde el cliente no está adentro.
+// Con esta llave ve ESE pedido sin DNI ni código. No abre la cuenta ni muestra la palabra secreta.
+export const DIAS_LLAVE_PEDIDO = 7;
+export function llavePedido(codigo: string): string {
+  return createHmac("sha256", `${process.env.AUTH_SECRET ?? ""}|ver-pedido-v1`).update(codigo).digest("hex").slice(0, 32);
+}
+export function llaveValida(codigo: string, dada: string): boolean {
+  const buena = Buffer.from(llavePedido(codigo));
+  const otra = Buffer.from(dada);
+  return buena.length === otra.length && timingSafeEqual(buena, otra);
 }
 
 /** Compara sin mayúsculas, tildes ni espacios: «mango », «Mangó» y «MANGO» valen igual. */
