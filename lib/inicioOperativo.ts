@@ -508,18 +508,22 @@ export async function armarInicioOperativo(
   }
   // Por vencer (16/12): lo vencido y lo que vence este mes, para quien decide ofertas.
   if (puede("vencimientos")) {
-    // Gonzalo aprobó una fecha mal cargada (2/1): falta cambiarles la etiqueta.
-    for (const c of (await correccionesAbiertas(supabase, "APROBADA").catch(() => null)) ?? [])
+    // Fechas mal cargadas que Gonzalo aprobó (2/1): falta cambiarles la etiqueta. Un solo cuadro para
+    // todas (Gonzalo, 2/1: «que esté todo en uno»); el detalle de cada una está arriba en Por vencer.
+    const corregidas = (await correccionesAbiertas(supabase, "APROBADA").catch(() => null)) ?? [];
+    if (corregidas.length > 0) {
+      const una = corregidas.length === 1 ? corregidas[0] : null;
       agregar({
-        clave: `fecha-corregida-${c.id}`,
-        titulo: `Cambiar ${c.bolsitas} ${c.bolsitas === 1 ? "etiqueta" : "etiquetas"}: ${c.nombre}`,
-        detalle: "Gonzalo aprobó la fecha nueva: imprimilas y ponelas en la góndola",
-        href: `/vencimientos/corregir?id=${c.id}`,
+        clave: "fechas-corregidas",
+        titulo: una ? `Cambiar etiquetas: ${una.nombre}` : `Cambiar etiquetas: ${corregidas.length} productos`,
+        detalle: una ? "Gonzalo aprobó la fecha corregida" : corregidas.map((c) => c.nombre).join(" · "),
+        href: una ? `/vencimientos/corregir?id=${una.id}` : "/vencimientos",
         icono: "🏷️",
-        badge: c.bolsitas,
+        badge: corregidas.length,
         alerta: true,
         deshabilitado: false,
       });
+    }
     const venc = await estadoVencimientos(supabase).catch(() => null);
     if (venc) {
       const vencidos = venc.filter((p) => grupoDe(p) === "VENCIDO").length;
